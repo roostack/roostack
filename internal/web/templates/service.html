@@ -445,7 +445,10 @@
           {{if and .Enabled $.Host}}<small>Connect to <code>{{$.Host}}:{{.HostPort}}</code>{{with .Outside}}, or port {{.}}, which this server's firewall sends there{{end}}.</small>
           {{- else if .Outside}}<small>Devices will use port {{.Outside}}, which this server's firewall will send there.</small>{{end}}
         </label>
-        {{if and $.IsOwner (not .Outside)}}
+        {{if .StaysHome}}
+        {{/* The app trusts local addresses (the security review of 2026-11-19, L3). */}}
+        <p class="hint">This connection stays on your home network and the lab's VPN: {{$.Service.Title}} lets nearby addresses in more easily, and it would see everyone on the internet as nearby.</p>
+        {{else if and $.IsOwner (not .Outside)}}
         <fieldset class="port-who">
           <legend>Who can connect</legend>
           <label class="check"><input type="radio" name="exposure" value="private" {{if ne .Exposure "public"}}{{if not .AfterSetup}}checked{{end}}{{end}}><span>Your home network and the lab's VPN</span></label>

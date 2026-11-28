@@ -523,6 +523,26 @@ type Port struct {
 	// server's firewall sends it to HostPort, for whoever may reach the
 	// port (SPEC.md §8.1, "Well-known ports").
 	OutsidePort int `yaml:"outside_port"`
+	// TrustsLocal says whether the app lets clients on nearby addresses do
+	// more than others on this port, such as connect without a login. A
+	// port whose container doesn't keep clients' own addresses
+	// (Container.ClientAddresses) sees every connection from Podman's
+	// private address, so if it trusts local ones it can't be made public
+	// (StaysHome); registry packages must say, either way (Policy). Left
+	// out, in a package of the Owner's own, means not known.
+	TrustsLocal *bool `yaml:"trusts_local"`
+}
+
+// StaysHome reports whether the port can't be made public because the
+// app trusts local addresses and would see every visitor as local
+// (Port.TrustsLocal): the security review of 2026-11-19, L3.
+func (p *Package) StaysHome(port string) bool {
+	pp := p.Ports[port]
+	if pp == nil || pp.TrustsLocal == nil || !*pp.TrustsLocal {
+		return false
+	}
+	c := p.Containers[pp.Container]
+	return c == nil || !c.ClientAddresses
 }
 
 // OutsidePorts are the ports below MinHostPort a package's port may be

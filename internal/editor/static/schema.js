@@ -505,6 +505,11 @@
       {
        "name": "outside_port",
        "type": "int"
+      },
+      {
+       "name": "trusts_local",
+       "type": "bool",
+       "ptr": true
       }
      ]
     }
@@ -1882,6 +1887,11 @@
    "label": "Title",
    "help": "What the connection is, as people see it.",
    "example": "Git over SSH",
+   "link": "reference/packages#the-parts"
+  },
+  "ports.*.trusts_local": {
+   "label": "Trusts nearby addresses",
+   "help": "Whether the app lets clients on nearby addresses do more on this port than others, such as connect without a login. Unless its container keeps clients' own addresses, the app will see every connection as coming from a private address on its server, so a port that trusts them will stay on the home network and the lab's VPN. Registry packages must say, true or false.",
    "link": "reference/packages#the-parts"
   },
   "requires": {

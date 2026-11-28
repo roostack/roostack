@@ -288,7 +288,13 @@ routes:
     which Roostack keeps for web addresses. `outside_port: 53` is for DNS,
     which devices expect on port 53: the server's firewall will send it to
     the host port, for the home network and the lab's VPN devices, and the
-    port can't be made public.
+    port can't be made public. `trusts_local` says whether the app lets
+    clients on nearby addresses do more on the port, such as connect
+    without a login. Unless the container has `client_addresses`, the app
+    will see every connection as coming from a private address on its
+    server, so with `trusts_local: true` the port can't be made public, and
+    a registry package that requires Roostack 0.1.11 or later must say
+    `true` or `false`.
 
 `dns_server`
 :   For an app that answers DNS for the home network, such as Pi-hole: the

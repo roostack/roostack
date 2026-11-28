@@ -37,7 +37,7 @@ routes:
     public:
       login_paths: [/login]
 ports:
-  ssh: { title: SSH, container: web, port: 22, host_port: 2222 }
+  ssh: { title: SSH, container: web, port: 22, host_port: 2222, trusts_local: false }
 `
 
 const otherDigest = "@sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
@@ -55,6 +55,22 @@ func TestPolicy(t *testing.T) {
 		want   string
 	}{
 		{"base passes", func(*Package) {}, ""},
+
+		// Whether a port's app trusts local addresses (the security
+		// review of 2026-11-19, L3): said, unless its container keeps
+		// clients' own addresses.
+		{"trusts_local left out", func(p *Package) { p.Ports["ssh"].TrustsLocal = nil }, "ports.ssh.trusts_local: say whether the app lets nearby addresses do more"},
+		{"trusts_local true", func(p *Package) { t := true; p.Ports["ssh"].TrustsLocal = &t }, ""},
+		{"trusts_local left out, for an older Roostack", func(p *Package) {
+			p.Ports["ssh"].TrustsLocal = nil
+			p.Requires.Roostack = "0.1.10"
+		}, ""},
+		{"trusts_local left out, addresses kept", func(p *Package) {
+			p.Ports["ssh"].TrustsLocal = nil
+			p.Databases = nil
+			p.Storage = nil
+			p.Containers["web"].ClientAddresses = true
+		}, ""},
 
 		// Images pinned by digest.
 		{"image by tag only", func(p *Package) { p.Containers["web"].Image = "example.org/app:1" }, "containers.web.image: pin the image by digest"},
@@ -343,5 +359,31 @@ func TestQuadletRulesNameTheirTests(t *testing.T) {
 		if r.denies != "" && valueTests[r.denies] == nil {
 			t.Errorf("%s %v: no value test %q", r.section, r.keys, r.denies)
 		}
+	}
+}
+
+// A port whose app trusts local addresses can't be public unless its
+// container keeps clients' own addresses (the security review of
+// 2026-11-19, L3).
+func TestStaysHome(t *testing.T) {
+	p, err := Parse([]byte(policyBase))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.StaysHome("ssh") || p.StaysHome("nope") {
+		t.Error("a port whose app doesn't trust local addresses stays home")
+	}
+	yes := true
+	p.Ports["ssh"].TrustsLocal = &yes
+	if !p.StaysHome("ssh") {
+		t.Error("a port whose app trusts local addresses can be public")
+	}
+	p.Ports["ssh"].Exposure = ExposurePublic
+	if err := p.Validate(); err == nil || !strings.Contains(err.Error(), "ports.ssh.exposure: must be private, since the app trusts local addresses") {
+		t.Errorf("public by default: %v", err)
+	}
+	p.Containers["web"].ClientAddresses = true
+	if p.StaysHome("ssh") {
+		t.Error("a port whose container keeps addresses stays home")
 	}
 }

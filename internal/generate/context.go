@@ -215,6 +215,11 @@ func ResolvePorts(p *pkgspec.Package, in *instance.Instance) map[string]PortCont
 				pc.Exposure = o.Exposure
 			}
 		}
+		// A port made public before an update said its app trusts local
+		// addresses stays at home (pkgspec.Package.StaysHome).
+		if pc.Exposure == pkgspec.ExposurePublic && p.StaysHome(name) {
+			pc.Exposure = pkgspec.ExposurePrivate
+		}
 		if pc.Exposure == pkgspec.ExposurePublic && in.SettingUp {
 			pc.Exposure, pc.AfterSetup = pkgspec.ExposurePrivate, true
 		}

@@ -31,8 +31,27 @@ func (p *Package) Policy() []string {
 			add("containers.%s.memory: say how much memory it typically uses (e.g. 300 MB), for the summary shown before installing.", name)
 		}
 	}
+	// A port's container that doesn't keep clients' addresses sees every
+	// visitor as local, so the review has to know whether the app trusts
+	// local addresses (StaysHome). Only a package for a Roostack that can
+	// read trusts_local can say: older ones refuse fields they don't know,
+	// so versions already published stay as they are.
+	for _, name := range slices.Sorted(maps.Keys(p.Ports)) {
+		pp := p.Ports[name]
+		if p.Requires.Roostack == "" || !RunsOn(TrustsLocalSince, p.Requires.Roostack) {
+			continue
+		}
+		if c := p.Containers[pp.Container]; pp.TrustsLocal == nil && (c == nil || !c.ClientAddresses) {
+			add("ports.%s.trusts_local: say whether the app lets nearby addresses do more on this port, such as connect without a login (true or false), since it will see every connection as coming from a private address on its server.", name)
+		}
+	}
 	return append(problems, p.Risks()...)
 }
+
+// TrustsLocalSince is the first Roostack release that reads a port's
+// trusts_local: the policy asks for it from packages that require this
+// release or later.
+const TrustsLocalSince = "0.1.11"
 
 // Risks is the part of the policy that's about safety: what a package
 // asks for that could reach beyond its service, or change without anyone

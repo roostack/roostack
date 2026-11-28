@@ -266,6 +266,13 @@ func TestServicePortExposure(t *testing.T) {
 	if _, body := h.get("/services/vaultwarden"); !strings.Contains(body, podmans) || strings.Contains(body, "vps-sydney's address") {
 		t.Error("through an edge, a bridge network's port doesn't say whose address the app sees")
 	}
+	// A port whose app trusts local addresses says why it stays home, and
+	// offers no choice.
+	fm.ports[0].StaysHome, fm.ports[0].Exposure = true, "private"
+	if _, body := h.get("/services/vaultwarden"); !strings.Contains(body, "This connection stays on your home network and the lab's VPN") ||
+		strings.Contains(body, `value="public"`) {
+		t.Error("a port that stays home offers the internet, or doesn't say why")
+	}
 }
 
 func TestServiceSetupAndActions(t *testing.T) {
