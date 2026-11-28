@@ -18,8 +18,8 @@ var CaddyImage = cmp.Or(devCaddyImage, PublishedCaddyImage)
 // digest is zeros until the workflow first runs: a release refuses it, and
 // a development build needs CADDY_DEV_IMAGE meanwhile.
 const (
-	PublishedCaddyImage      = "ghcr.io/roostack/roostack-caddy@sha256:7bbbb68e485325d20a5e45f814e04e97a09b3a905663be14e126d8f85a87c36b"
-	CaddyContainerfileSHA256 = "7fe5fa774d6d60c1adbd5c593adb3b47cefbd02c77af6aca9f49f8d59c8b477c"
+	PublishedCaddyImage      = "ghcr.io/roostack/roostack-caddy@sha256:f855efe77a4fb2179a807daf4f054c2beb265f93b79099e9587c5ae0b2a90e4d"
+	CaddyContainerfileSHA256 = "e34595cc5484f9818b58b2552f9f13a3fade76296b2c8cc717d83ab61805920b"
 )
 
 // CaddyContainerfileLabel is the image's label holding the SHA-256 of the

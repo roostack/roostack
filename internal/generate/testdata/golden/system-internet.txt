@@ -36,10 +36,10 @@ WantedBy=default.target
 Description=Roostack: download the reverse proxy image (Caddy with its plugins)
 
 [Image]
-Image=ghcr.io/roostack/roostack-caddy@sha256:7bbbb68e485325d20a5e45f814e04e97a09b3a905663be14e126d8f85a87c36b
+Image=ghcr.io/roostack/roostack-caddy@sha256:f855efe77a4fb2179a807daf4f054c2beb265f93b79099e9587c5ae0b2a90e4d
 
 [Service]
-ExecCondition=/bin/sh -c "! /usr/bin/podman image exists ghcr.io/roostack/roostack-caddy@sha256:7bbbb68e485325d20a5e45f814e04e97a09b3a905663be14e126d8f85a87c36b"
+ExecCondition=/bin/sh -c "! /usr/bin/podman image exists ghcr.io/roostack/roostack-caddy@sha256:f855efe77a4fb2179a807daf4f054c2beb265f93b79099e9587c5ae0b2a90e4d"
 TimeoutStartSec=900
 StandardOutput=truncate:/var/lib/roostack/caddy-image.log
 StandardError=inherit
