@@ -633,6 +633,9 @@ func (p *Package) validatePort(v *validator, name string, r *Port) {
 	if r.OutsidePort != 0 && OutsidePorts[r.OutsidePort] == "" {
 		v.addf("%s.outside_port: must be one Roostack forwards (53, for DNS), or left out", at)
 	}
+	if r.DefaultExposure() == ExposurePublic && p.StaysHome(name) {
+		v.addf("%s.exposure: must be private, since the app trusts local addresses (trusts_local) and would see every visitor as local", at)
+	}
 }
 
 // checkSecretRef validates a secret reference used in container.secrets.

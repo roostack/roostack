@@ -775,6 +775,8 @@ type PortStatus struct {
 	// address (pkgspec.Container.ClientAddresses); otherwise every
 	// connection reaches it from Podman's address on its server.
 	KeepsAddresses bool
+	// StaysHome: the port can't be made public (pkgspec.Package.StaysHome).
+	StaysHome bool
 	generate.PortContext
 }
 
@@ -790,7 +792,7 @@ func (m *Manager) Ports(name string) ([]PortStatus, error) {
 		pp := p.Ports[pn]
 		c := p.Containers[pp.Container]
 		ports = append(ports, PortStatus{Name: pn, Title: pp.Title, Description: pp.Description, Outside: pp.OutsidePort,
-			KeepsAddresses: c != nil && c.ClientAddresses, PortContext: resolved[pn]})
+			KeepsAddresses: c != nil && c.ClientAddresses, StaysHome: p.StaysHome(pn), PortContext: resolved[pn]})
 	}
 	return ports, nil
 }
@@ -862,6 +864,10 @@ func (m *Manager) SetPortExposure(ctx context.Context, name, port string, public
 	if public && pp.OutsidePort != 0 {
 		return usererr.New("%s can only take connections from your home network and the lab's VPN: an open %s server on the internet would be used to attack others.",
 			pp.Title, pkgspec.OutsidePorts[pp.OutsidePort])
+	}
+	if public && p.StaysHome(port) {
+		return usererr.New("%s can only take connections from your home network and the lab's VPN: %s lets nearby addresses in more easily, and it would see everyone on the internet as nearby.",
+			pp.Title, titleOf(p, in.Title))
 	}
 	if in.Ports == nil {
 		in.Ports = map[string]instance.PortOverride{}

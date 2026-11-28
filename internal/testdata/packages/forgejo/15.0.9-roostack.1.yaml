@@ -214,6 +214,7 @@ ports:
     container: app
     port: 2222
     host_port: 2222              # port 22 is the machine's own SSH
+    trusts_local: false          # SSH keys from anywhere, nothing looser nearby
     # off by default; private (home network only) by default
 
 # Single sign-on (SPEC.md §5.2): set by Forgejo's admin command, in the

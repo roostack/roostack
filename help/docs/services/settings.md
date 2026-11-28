@@ -396,7 +396,11 @@ one: see [Move a service](../servers/move.md).
     each client's own. Then an app that trusts nearby or private addresses
     more, such as letting them in without a login, will trust everyone on
     the internet, and one that blocks an address after wrong passwords will
-    block every visitor at once.
+    block every visitor at once. So a package says whether its app trusts
+    nearby addresses on each port (`trusts_local`), and a port whose app
+    does, on a container that doesn't keep clients' addresses, stays on
+    your home network and the lab's VPN: its card says so instead of
+    offering "Anyone on the internet".
 
     Through a cloud server in the lab, its firewall sends the port on over
     WireGuard to the controller, which sends it on to the server that runs

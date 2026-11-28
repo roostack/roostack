@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -503,6 +504,27 @@ func TestPortExposure(t *testing.T) {
 	}
 	if err := m.SetPortExposure(ctx, "forgejo", "nope", true); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown port: %v", err)
+	}
+
+	// A port whose app trusts local addresses stays home, even if it was
+	// public before its package said so (the security review of
+	// 2026-11-19, L3).
+	if err := m.SetPortExposure(ctx, "forgejo", "ssh", true); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	file := m.Lab.Paths.LabPackageFile("forgejo", in.Version)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(file, bytes.Replace(data, []byte("trusts_local: false"), []byte("trusts_local: true"), 1), 0o644)
+	ports, err := m.Ports("forgejo")
+	if err != nil || len(ports) != 1 || !ports[0].StaysHome || ports[0].Exposure != pkgspec.ExposurePrivate {
+		t.Errorf("ports %+v, %v", ports, err)
+	}
+	if err := m.SetPortExposure(ctx, "forgejo", "ssh", true); err == nil || !strings.Contains(err.Error(), "lets nearby addresses in more easily") {
+		t.Errorf("made public: %v", err)
 	}
 }
 
