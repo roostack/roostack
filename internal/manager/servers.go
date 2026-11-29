@@ -330,6 +330,11 @@ func (m *Manager) startApply(reason string, caddyFirst bool) {
 	lab.SignInServers = slices.ContainsFunc(services, func(s state.Service) bool {
 		return s.Instance.HostOr(m.Lab.NodeID) != m.Lab.NodeID && generate.SSOReaches(m.Lab, s.Package, s.Instance)
 	})
+	// Services on other servers sending email through the controller's
+	// mail server.
+	lab.MailServers = slices.ContainsFunc(services, func(s state.Service) bool {
+		return s.Instance.HostOr(m.Lab.NodeID) != m.Lab.NodeID && s.Package.Mail != nil
+	})
 	// The edge passes public visitors on to the controller's Caddy, which
 	// believes it alone about who they are (SPEC.md §10.5).
 	// The lab's DNS server (SPEC.md §6.5.2): its names point at home for
@@ -385,6 +390,18 @@ func (m *Manager) startApply(reason string, caddyFirst bool) {
 						a.Secrets = map[string][]byte{}
 					}
 					a.Secrets[generate.SSOSecretName(name)] = v
+				}
+			}
+			// Its password for the controller's mail server, which checks
+			// it (SPEC.md §6.13).
+			if n != m.Node && s.Package.Mail != nil {
+				if v, err := m.mailPassword(context.Background(), name); err != nil {
+					m.Log.Error("a service's password for the mail server", "service", name, "err", err)
+				} else {
+					if a.Secrets == nil {
+						a.Secrets = map[string][]byte{}
+					}
+					a.Secrets[generate.MailSecretName(name)] = v
 				}
 			}
 			if slices.Contains(m.setUp, name) {

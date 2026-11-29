@@ -6,14 +6,17 @@ import (
 	"slices"
 
 	"roostack.cloud/roostack/internal/config"
+	"roostack.cloud/roostack/internal/trust"
 )
 
-// Services' email (SPEC.md §6.13, docs/ASSUMPTIONS.md V29): each server
-// runs a small mail server on its own address, which its containers reach
-// as MailHost (pasta's host-gateway) and nothing outside does (the
-// firewall takes it from loopback alone). An app logs in with its own
-// name and a password Roostack makes for it, and the mail server passes
-// its email on as Settings → Email says.
+// Services' email (SPEC.md §6.13, docs/ASSUMPTIONS.md V29): the
+// controller runs a small mail server on its own address, which its
+// containers reach as MailHost (pasta's host-gateway), and the lab's
+// other servers' containers over Roostack's network, as they reach the
+// sign-in page; nothing outside does (the firewall takes it from loopback
+// and the lab's servers alone). An app logs in with its own name and a
+// password Roostack makes for it, and the mail server passes its email
+// on as Settings → Email says.
 
 // MailHost is the name a service's containers reach their server's mail
 // server by, and MailPort its port: plain SMTP, never leaving the server.
@@ -71,14 +74,21 @@ func (g *gen) mailContainer(name string, add func(key, value string)) {
 	for _, k := range slices.Sorted(maps.Keys(m.Secrets[name])) {
 		add("Secret", fmt.Sprintf("%s,type=env,target=%s", MailSecretName(g.name), k))
 	}
+	if g.lab.IsNode() {
+		// The controller's, over Roostack's network, as the sign-in page.
+		add("AddHost", MailHost+":"+trust.ControllerAddr.String())
+		return
+	}
 	add("AddHost", MailHost+":host-gateway")
 }
 
-// mailSecrets is the service's password for the mail server, made on the
-// server that runs it, whose mail server checks it.
+// mailSecrets is the service's password for the mail server, which runs
+// on the controller alone: made there, and on another server handed over
+// by the controller with its assignment, as single sign-on's client
+// secret is.
 func (g *gen) mailSecrets() {
 	if g.pkg.Mail != nil {
-		g.out.Secrets = append(g.out.Secrets, Secret{Name: MailSecretName(g.name), Generate: true})
+		g.out.Secrets = append(g.out.Secrets, Secret{Name: MailSecretName(g.name), Generate: !g.lab.IsNode()})
 		g.out.Mail = true
 	}
 }

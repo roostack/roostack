@@ -618,6 +618,12 @@ type Lab struct {
 	// §5.2), over Roostack's network, so the controller's firewall and the
 	// sign-in page let the lab's servers in. Worked out by the controller.
 	SignInServers bool `yaml:"-"`
+	// MailServers: a service on a server other than the controller takes
+	// its email settings from Roostack (SPEC.md §6.13), so it reaches the
+	// controller's mail server over Roostack's network, which the
+	// controller's firewall lets the lab's servers in to. Worked out by
+	// the controller.
+	MailServers bool `yaml:"-"`
 	// HomeAddress is where the lab's names point for the home network's
 	// devices (the controller's home address), for a DNS server among
 	// the lab's services to answer them with (SPEC.md §6.5.2); "" on a

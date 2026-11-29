@@ -156,6 +156,12 @@ func Desired(lab config.Lab, services []*generate.Output, roles Roles) (fw agent
 				fw.Allow = append(fw.Allow, agent.Rule{Port: 443, Proto: "tcp", For: trust.Servers,
 					Reason: "the sign-in page, for apps on the lab's other servers"})
 			}
+			// Services on the lab's other servers send their email through
+			// the controller's mail server (SPEC.md §6.13).
+			if lab.MailServers {
+				fw.Allow = append(fw.Allow, agent.Rule{Port: generate.MailPort, Proto: "tcp", For: trust.Servers,
+					Reason: "the mail server, for services on the lab's other servers"})
+			}
 			// What the lab's other servers open to the controller alone
 			// (below) is for its Caddy alone: any other service here
 			// would leave from the controller's address too, and could
