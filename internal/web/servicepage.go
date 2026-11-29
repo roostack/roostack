@@ -11,6 +11,8 @@ import (
 
 	"roostack.cloud/roostack/internal/activity"
 	"roostack.cloud/roostack/internal/auth"
+	"roostack.cloud/roostack/internal/config"
+	"roostack.cloud/roostack/internal/mailrelay"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/pkgspec"
@@ -233,6 +235,18 @@ func (s *Server) renderServiceWith(w http.ResponseWriter, r *http.Request, extra
 			data["SSO"] = c
 		}
 	}
+	// Its email through the lab's mail server (SPEC.md §6.13).
+	if p, ok := data["Package"].(*pkgspec.Package); ok && p.Mail != nil && data["CanManage"] == true {
+		c := mailCard{Note: p.Mail.Note}
+		if s.Mail != nil {
+			m, _ := s.Mail.Settings()
+			c.Ready, c.ViaCloud = m.Configured(), m.Via == config.MailViaCloud
+		}
+		if s.MailRecent != nil {
+			c.Recent = s.MailRecent.For(name)
+		}
+		data["MailCard"] = c
+	}
 	if s.Libraries != nil {
 		if c, err := s.Libraries.ServiceLibraries(r.Context(), name); err == nil && c.Reads {
 			data["Libraries"] = c
@@ -316,4 +330,12 @@ func ordinal(n int) string {
 		suffix = "rd"
 	}
 	return strconv.Itoa(n) + suffix
+}
+
+// mailCard is a service's email on its page: how the lab sends it, and
+// what happened to its last few emails (mailrelay.Recent).
+type mailCard struct {
+	Ready, ViaCloud bool
+	Note            string
+	Recent          []mailrelay.Event
 }

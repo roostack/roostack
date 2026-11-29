@@ -68,6 +68,9 @@ type Service struct {
 	// Cloud sends through Roostack Cloud when the settings say so (nil:
 	// not linked on this server).
 	Cloud CloudMail
+	// ServiceTitle is a service's title, which its email comes from (nil
+	// or "": its name).
+	ServiceTitle func(service string) string
 }
 
 // Settings are the saved settings, and whether a password is saved.
@@ -161,7 +164,13 @@ func (s *Service) send(ctx context.Context, m config.Mail, password string, msg 
 	if err != nil {
 		return err
 	}
+	return s.deliver(ctx, m, password, from.Address, to, body)
+}
 
+// deliver hands a whole message (body: its header and body, as sent) to
+// the SMTP server, from envelope sender from to each of to.
+func (s *Service) deliver(ctx context.Context, m config.Mail, password, from string, to []string, body []byte) error {
+	var err error
 	addr := net.JoinHostPort(m.Host, strconv.Itoa(m.Port))
 	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
 	if s.TLS != nil {
@@ -201,8 +210,8 @@ func (s *Service) send(ctx context.Context, m config.Mail, password string, msg 
 			return fmt.Errorf("%s refused the username or password: %w", m.Host, err)
 		}
 	}
-	if err := c.Mail(from.Address); err != nil {
-		return fmt.Errorf("%s refused the sender %s: %w", m.Host, from.Address, err)
+	if err := c.Mail(from); err != nil {
+		return fmt.Errorf("%s refused the sender %s: %w", m.Host, from, err)
 	}
 	for _, r := range to {
 		if err := c.Rcpt(r); err != nil {

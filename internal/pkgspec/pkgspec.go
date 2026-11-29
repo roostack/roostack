@@ -55,6 +55,9 @@ type Package struct {
 	ConfigFiles map[string]*ConfigFile `yaml:"config_files"`
 	// SSO is how the app takes single sign-on (sso.go, SPEC.md §5.2).
 	SSO *SSO `yaml:"sso"`
+	// Mail is how the app takes its email settings (mail.go, SPEC.md
+	// §6.13).
+	Mail *Mail `yaml:"mail"`
 	// DNSServer names the port it answers DNS on, for an app that's a DNS
 	// server for the home network (Pi-hole): the lab can then choose it
 	// for its devices and servers (SPEC.md §6.5.2). A UDP port that
@@ -655,6 +658,14 @@ func (p *Package) ManagedEnv(container string) []string {
 			seen[k] = true
 		}
 		for k := range p.SSO.SecretEnv[container] {
+			seen[k] = true
+		}
+	}
+	if p.Mail != nil {
+		for k := range p.Mail.Env[container] {
+			seen[k] = true
+		}
+		for k := range p.Mail.Secrets[container] {
 			seen[k] = true
 		}
 	}

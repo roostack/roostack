@@ -848,6 +848,37 @@
     ]
    },
    {
+    "name": "mail",
+    "type": "object",
+    "ptr": true,
+    "fields": [
+     {
+      "name": "env",
+      "type": "map",
+      "item": {
+       "type": "map",
+       "item": {
+        "type": "string"
+       }
+      }
+     },
+     {
+      "name": "secrets",
+      "type": "map",
+      "item": {
+       "type": "map",
+       "item": {
+        "type": "string"
+       }
+      }
+     },
+     {
+      "name": "note",
+      "type": "string"
+     }
+    ]
+   },
+   {
     "name": "dns_server",
     "type": "string"
    }
@@ -1828,6 +1859,27 @@
    "label": "Title",
    "help": "The link's text.",
    "example": "Site administration",
+   "link": "reference/packages#the-parts"
+  },
+  "mail": {
+   "label": "Email",
+   "help": "How the app takes its email settings. Roostack will run a small mail server for the lab's services, give the app its own login, and pass its email on as Settings → Email says (through Roostack Cloud, or the lab's own mail server). The connection is plain SMTP on the server itself, with no TLS.",
+   "link": "reference/packages#the-parts"
+  },
+  "mail.env": {
+   "label": "Email settings",
+   "help": "Environment variables added to the named containers (container, then variable), replacing their own value of the same name. Templates have .Mail, such as {{ .Mail.Host }}, {{ .Mail.Port }}, {{ .Mail.Username }} and {{ .Mail.From }}. Set the app's own switches for no TLS here too.",
+   "link": "reference/packages#the-parts"
+  },
+  "mail.note": {
+   "label": "Note",
+   "help": "Anything about the app's email worth knowing, shown on the service's page.",
+   "example": "It emails sign-up links and two-factor codes.",
+   "link": "reference/packages#the-parts"
+  },
+  "mail.secrets": {
+   "label": "Mail password",
+   "help": "Gives a container the app's password for the mail server, which Roostack will make: container, then variable, then mail.password, such as SMTP_PASSWORD: mail.password.",
    "link": "reference/packages#the-parts"
   },
   "name": {

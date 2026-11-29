@@ -37,6 +37,9 @@ type Context struct {
 	Inputs map[string]string
 	// SSO is single sign-on's values (sso.go, SPEC.md §5.2).
 	SSO SSOContext
+	// Mail is the local mail server's settings for the app (mail.go,
+	// SPEC.md §6.13).
+	Mail MailContext
 	// Secrets are placeholders for the secret settings, in config files
 	// only, which the server fills in as it writes them (configfile.go);
 	// nil in every other template.
@@ -119,6 +122,7 @@ func buildContext(lab config.Lab, p *pkgspec.Package, in *instance.Instance) *Co
 		Databases:  map[string]DatabaseContext{},
 		Containers: map[string]ContainerContext{},
 		SSO:        ssoContext(lab, p, in),
+		Mail:       mailContext(lab, in.ID()),
 	}
 	for name := range p.Containers {
 		ctx.Containers[name] = ContainerContext{Host: containerUnitName(in.ID(), name)}

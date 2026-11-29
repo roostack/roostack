@@ -452,8 +452,11 @@ Waited for the code-quality review to finish (the maintainer, 2026-10-22); the m
   - [x] The lab reports its people's addresses to Cloud, and the page shows who has confirmed
   - [ ] End to end on test, once Cloud's side is deployed with `labs_from` (Cloud's TASKS)
   - [x] Each person turns the lab's email through Cloud on and off on their own Notifications tab, in place of the Owner's Ask again (2026-11-29, SPEC §6.13; Cloud's side on its branch `self-switch`)
-- [ ] A local mail server for services, each with its own login, passing mail to Cloud or the Owner's server; refused on the lab, with the reason on the service's page, for someone who isn't a confirmed person when through Cloud
-  - [ ] Choose the library (a dependency, with the maintainer), how containers reach it, and the package field for mail settings; then the registry's packages
+- [x] A local mail server for services, each with its own login, passing mail to Cloud or the Owner's server; refused on the lab, with the reason on the service's page, for someone who isn't a confirmed person when through Cloud (2026-11-29, SPEC §6.13 "Services' email"; go-smtp, on the controller, `mail:` in packages)
+  - [ ] Cloud's side: a service's HTML and name (its branch `service-mail`)
+  - [ ] Checked on a VM with a real service and the Owner's own SMTP server; then through Cloud on test
+  - [ ] `mail:` in the registry's packages, a few at a time
+  - [ ] Maybe: a cap per service on the Owner's own server, so a runaway service can't get the account suspended
 
 ## Keeping services away from Roostack's own user (docs/CONTAINER-ISOLATION-PLAN.md)
 

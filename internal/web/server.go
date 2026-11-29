@@ -26,6 +26,7 @@ import (
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/labdns"
 	"roostack.cloud/roostack/internal/labnet"
+	"roostack.cloud/roostack/internal/mailrelay"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/nodeid"
@@ -152,6 +153,9 @@ type Server struct {
 	DNS DNSStatus
 	// Mail sends email (SPEC.md §6.13). Nil hides Settings → Email.
 	Mail MailSender
+	// MailRecent is what the lab's mail server did with each service's
+	// email lately, for its page (SPEC.md §6.13; nil: not here).
+	MailRecent *mailrelay.Recent
 	// RunningJob names a maintenance job running on this server, which a
 	// restart waits for ("" if none; optional).
 	RunningJob func() string
