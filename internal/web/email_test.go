@@ -8,8 +8,12 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"roostack.cloud/roostack/cloudapi"
 	"roostack.cloud/roostack/internal/auth"
+	"roostack.cloud/roostack/internal/config"
+	"roostack.cloud/roostack/internal/testwait"
 )
 
 // Owners set the SMTP server (the password is never shown again) and send
@@ -114,5 +118,70 @@ func TestOwnerNeedsEmail(t *testing.T) {
 	}
 	if code, _ := ha.post("/account", url.Values{"email": {""}}, ha.srv.URL); code != http.StatusOK {
 		t.Errorf("an Admin with no address: %d", code)
+	}
+}
+
+// Email through Roostack Cloud (SPEC.md §6.13): offered once the lab is
+// linked, it keeps the SMTP server's settings for going back, checks in
+// with Cloud at once (so the lab's people are asked to confirm now), and
+// the page shows how each person stands with Cloud, everyone with an
+// address rather than only those who get problems.
+func TestEmailViaCloud(t *testing.T) {
+	h, _ := loggedIn(t, auth.RoleOwner)
+	fm := &fakeMail{m: config.Mail{Host: "smtp.example.com", Port: 587, Security: config.MailSTARTTLS, From: "roostack@lab.example.com"}}
+	h.server.Mail = fm
+	h.setSetup(&fakeSetup{p: allDone})
+	ctx := context.Background()
+	u, _ := h.store.UserByUsername(ctx, "u")
+	h.store.SetEmail(ctx, u.ID, "sam@example.com")
+
+	// Not linked: offered, but it can't be chosen.
+	if _, body := h.get("/settings/email"); !strings.Contains(body, `name="via" value="cloud" x-model="via" disabled`) ||
+		!strings.Contains(body, `Link the lab to <a href="/settings/cloud">Roostack Cloud</a> first`) {
+		t.Errorf("not linked: %s", body)
+	}
+	if code, body := h.post("/settings/email", url.Values{"via": {"cloud"}}, h.srv.URL); code != http.StatusBadRequest ||
+		!strings.Contains(body, "Link the lab to Roostack Cloud first") || fm.m.Via != "" {
+		t.Errorf("chosen while not linked: %d, %+v", code, fm.m)
+	}
+
+	link, f := newCloudWith(t)
+	h.server.Cloud = link
+	link.Report = func(context.Context) (cloudapi.LabReport, error) {
+		return cloudapi.LabReport{Emails: []string{"sam@example.com"}}, nil
+	}
+	if _, err := link.Start(ctx, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.Confirm(link.Status().Waiting.Code)
+	testwait.For(t, 10*time.Second, func() bool { return link.Status().Linked })
+	if _, body := h.get("/settings/email"); strings.Contains(body, `value="cloud" x-model="via" disabled`) {
+		t.Error("linked, it can be chosen")
+	}
+	h.post("/settings/email", url.Values{"via": {"cloud"}}, h.srv.URL)
+	if fm.m.Via != config.MailViaCloud || fm.m.Host != "smtp.example.com" {
+		t.Errorf("saved %+v", fm.m)
+	}
+	// It checked in at once, reporting the lab's people.
+	testwait.For(t, 10*time.Second, func() bool { return len(f.Reported(link.Status().LabID)) > 0 })
+	_, body := h.get("/settings/email")
+	for _, want := range []string{`data-via="cloud"`, "each person gets the lab's email, and Cloud's own about the lab",
+		`x-bind:disabled="via !== 'own'" x-cloak`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page through Cloud has no %q", want)
+		}
+	}
+	if _, body := h.get("/settings"); !strings.Contains(body, "Sends through Roostack Cloud") {
+		t.Error("the overview says email goes through Roostack Cloud")
+	}
+	if entries, _ := h.store.RecentAudit(ctx, 5); len(entries) == 0 || entries[0].Detail != "email set to go through Roostack Cloud" {
+		t.Errorf("the history: %+v", entries)
+	}
+
+	// Back to the SMTP server.
+	form := url.Values{"via": {"own"}, "host": {"smtp.example.com"}, "port": {"587"}, "security": {"starttls"}, "from": {"roostack@lab.example.com"}}
+	h.post("/settings/email", form, h.srv.URL)
+	if fm.m.Via != "" || fm.m.Host != "smtp.example.com" {
+		t.Errorf("back to the SMTP server: %+v", fm.m)
 	}
 }

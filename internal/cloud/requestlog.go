@@ -79,6 +79,10 @@ var recordedFields = map[string]bool{
 	// API (dns/cloud.go): the lab's address at home or its public one,
 	// which public DNS shows anyway.
 	"value": true,
+	// LabMail: an email the lab sends through Cloud to one of its people
+	// (SPEC.md §6.13). Whom it's to and its subject show; its text is the
+	// email itself, long, and the lab's own business.
+	"to": true, "subject": true, "text": false,
 }
 
 // notRecorded stands for a value the log leaves out.

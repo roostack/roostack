@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"mime"
 	"net"
+	"net/http"
 	"net/mail"
 	"net/smtp"
 	"os"
@@ -22,6 +23,8 @@ import (
 	"strings"
 	"time"
 
+	"roostack.cloud/roostack/cloudapi"
+	"roostack.cloud/roostack/internal/cloud"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/fsutil"
 	"roostack.cloud/roostack/internal/usererr"
@@ -30,6 +33,17 @@ import (
 
 // ErrNotConfigured means no SMTP server is set up.
 var ErrNotConfigured = errors.New("email isn't set up")
+
+// ErrNotConfirmed means Roostack Cloud didn't send an email because its
+// address hasn't confirmed it wants the lab's email: Cloud asks each of
+// the lab's people once (SPEC.md §6.13). Whoever sends it carries on
+// without, rather than trying again and again.
+var ErrNotConfirmed = errors.New("the address hasn't confirmed it wants the lab's email through Roostack Cloud")
+
+// CloudMail sends the lab's email through Roostack Cloud (cloud.Service).
+type CloudMail interface {
+	SendMail(ctx context.Context, m cloudapi.LabMail) error
+}
 
 // Message is one email.
 type Message struct {
@@ -51,6 +65,9 @@ type Service struct {
 	// TLS checks the server's certificate (nil: against the system's
 	// certificate authorities; tests trust their own).
 	TLS *tls.Config
+	// Cloud sends through Roostack Cloud when the settings say so (nil:
+	// not linked on this server).
+	Cloud CloudMail
 }
 
 // Settings are the saved settings, and whether a password is saved.
@@ -63,8 +80,12 @@ func (s *Service) Settings() (config.Mail, bool) {
 // Save stores the settings; password replaces the saved one unless it's
 // empty (keepPassword) or clearPassword is set.
 func (s *Service) Save(m config.Mail, password string, clearPassword bool) error {
-	if err := check(m); err != nil {
-		return err
+	// Through Roostack Cloud, the SMTP server's settings are only kept, as
+	// they were, for going back to it.
+	if m.Via != config.MailViaCloud {
+		if err := check(m); err != nil {
+			return err
+		}
 	}
 	if err := config.Update(s.LabPath, func(l *config.Lab) { l.Mail = m }); err != nil {
 		return err
@@ -102,6 +123,9 @@ func (s *Service) Send(ctx context.Context, msg Message) error {
 	m, _ := s.Settings()
 	if !m.Configured() {
 		return ErrNotConfigured
+	}
+	if m.Via == config.MailViaCloud {
+		return s.sendCloud(ctx, msg)
 	}
 	password, err := os.ReadFile(s.PasswordFile)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -221,4 +245,36 @@ func compose(from *mail.Address, to []string, msg Message) ([]byte, error) {
 	b.WriteString("Auto-Submitted: auto-generated\r\n\r\n")
 	b.Write(body)
 	return b.Bytes(), nil
+}
+
+// sendCloud sends msg through Roostack Cloud, one email to each address:
+// its plain text, from which Cloud makes the HTML (msg.HTML isn't sent),
+// under the lab's name. Each refusal is said in words for the Owner,
+// ErrNotConfirmed for an address that hasn't confirmed.
+func (s *Service) sendCloud(ctx context.Context, msg Message) error {
+	if s.Cloud == nil {
+		return &usererr.Error{Msg: "Email is set to go through Roostack Cloud, but this server can't reach it. Choose your own mail server in Settings → Email."}
+	}
+	var errs []error
+	for _, to := range msg.To {
+		err := s.Cloud.SendMail(ctx, cloudapi.LabMail{To: to, Subject: msg.Subject, Text: msg.Body})
+		var ce *cloud.Error
+		switch {
+		case err == nil:
+		case errors.Is(err, cloud.ErrNotLinked):
+			err = &usererr.Error{Msg: "Email is set to go through Roostack Cloud, but this lab isn't linked to it any more. Link it again, or choose your own mail server in Settings → Email."}
+		case errors.As(err, &ce) && ce.Code == cloudapi.MailNotConfirmed:
+			err = fmt.Errorf("%w: %w", &usererr.Error{Msg: to + " hasn't confirmed they want this lab's email yet: Roostack Cloud emailed them a link to confirm."}, ErrNotConfirmed)
+		case errors.As(err, &ce) && ce.Code == cloudapi.MailLimit:
+			err = &usererr.Error{Msg: "This lab has sent as many emails through Roostack Cloud today as it can, so it can send more tomorrow."}
+		case errors.As(err, &ce) && ce.Status == http.StatusNotFound:
+			err = &usererr.Error{Msg: "This Roostack Cloud doesn't send labs' email. Choose your own mail server in Settings → Email."}
+		case errors.As(err, &ce):
+			err = &usererr.Error{Msg: "Roostack Cloud didn't send it: " + ce.Message}
+		}
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }

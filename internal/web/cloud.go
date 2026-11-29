@@ -42,6 +42,9 @@ type CloudLink interface {
 	// (the Owner's choice, SPEC.md §6.16).
 	RelayPaused() time.Time
 	ResumeRelay(ctx context.Context) error
+	// Check checks in with Cloud now, which also reports the lab's people
+	// (after email is set to go through Cloud, SPEC.md §6.13).
+	Check(ctx context.Context) error
 }
 
 // cloudSuffix is the suffix the lab's Cloud gives names, for the pages.

@@ -429,12 +429,18 @@ func (c *controller) wireCloud() error {
 		go link.RefreshRelay(c.ctx, 5*time.Minute)
 		// Roostack Cloud backup as a destination (SPEC.md §6.9).
 		mgr.CloudBackup = link
-		// What the lab tells Cloud after each check-in (SPEC.md §6.6): who
-		// gets its problems by email, whom Cloud's emails about the lab go
-		// to too, each server's last backup there, and how much public
+		// What the lab tells Cloud after each check-in (SPEC.md §6.6): its
+		// people, whom Cloud's emails about the lab go to once each
+		// confirms (everyone with an address when the lab's email goes
+		// through Cloud, SPEC.md §6.13, otherwise those who get its
+		// problems), each server's last backup there, and how much public
 		// access is paused (link adds the lab's name).
 		link.Report = func(ctx context.Context) (cloudapi.LabReport, error) {
-			emails, err := attention.ProblemRecipients(ctx, c.st)
+			people := attention.ProblemRecipients
+			if l, err := config.Load(c.labPath); err == nil && l.Mail.Via == config.MailViaCloud {
+				people = attention.LabPeople
+			}
+			emails, err := people(ctx, c.st)
 			if err != nil {
 				return cloudapi.LabReport{}, err
 			}
@@ -778,6 +784,9 @@ func (c *controller) startCloud() {
 // as the pages have the lab.
 func (c *controller) wireNotifier() {
 	m := &mail.Service{LabPath: c.labPath, PasswordFile: c.lab.Paths.MailPasswordFile()}
+	if c.link != nil {
+		m.Cloud = c.link // email through Roostack Cloud, when chosen
+	}
 	c.srv.Mail = m
 	// The photo migration emails (SPEC.md §8.5).
 	photos := c.mgr.Photos()

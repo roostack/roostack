@@ -874,6 +874,14 @@ func fail(w http.ResponseWriter, status int, msg string) {
 	json.NewEncoder(w).Encode(cloudapi.ErrorBody{Error: msg})
 }
 
+// Reported are the addresses of the lab's last report, nil before it
+// reports, safe to ask while the lab is reporting.
+func (f *Fake) Reported(labID string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Reports[labID].Emails
+}
+
 // failCode is fail with a code for the lab (cloudapi.ErrorBody.Code).
 func failCode(w http.ResponseWriter, status int, code, msg string) {
 	w.Header().Set("Content-Type", "application/json")
