@@ -430,6 +430,40 @@ routes:
       note: Phone apps still sign in with the app's own password.
     ```
 
+`mail`
+:   How the app takes its email settings. Roostack runs a small mail
+    server for the lab's services, on the controller, and will give the
+    app its own login there and pass its email on the way **Settings →
+    Email** says: through Roostack Cloud, only to the lab's people who
+    have confirmed they want its email, or through the lab's own mail
+    server, to anyone, from the lab's address under the app's name. The
+    settings are given whether or not the lab can send email yet, so
+    nothing needs restarting when it can; until then the mail server will
+    refuse the app's email, and the service's page will say why.
+
+    - `env`: variables for the named containers (container, then
+      variable), replacing their own value of the same name. Templates
+      have `.Mail` (below). The connection is plain SMTP on the server
+      itself, with no TLS, so set the app's own switches for that here.
+    - `secrets`: the app's password for the mail server, which Roostack
+      will make: `SMTP_PASSWORD: mail.password`.
+    - `note`: anything about the app's email worth knowing, shown on the
+      service's page.
+
+    ```yaml
+    mail:
+      env:
+        app:
+          SMTP_HOST: "{{ .Mail.Host }}"
+          SMTP_PORT: "{{ .Mail.Port }}"
+          SMTP_SECURITY: "off"
+          SMTP_USERNAME: "{{ .Mail.Username }}"
+          SMTP_FROM: "{{ .Mail.From }}"
+      secrets:
+        app:
+          SMTP_PASSWORD: mail.password
+    ```
+
 `config_files`
 :   Files the app reads its settings from, for an app that takes them
     from a file rather than its environment. Roostack will write each one
@@ -621,6 +655,9 @@ Values in `env`, `when`, hooks, and config files are Go templates:
 | `.SSO.ProviderName` / `.ButtonText` | The lab's name / `Sign in with` and the lab's name |
 | `.SSO.UserGroup` / `.AdminGroup` | `users` and `admins` (or the names `sso.oidc.groups` gives): the `groups` claim (with the `groups` scope) has `users` for everyone with access, and `admins` too for the lab's Owners and Admins |
 | `.SSO.ClientSecret` | The app's client secret, in `sso.secret_env` and config files only: anywhere else it would land in a file Roostack writes |
+| `.Mail.Host` / `.Port` | The lab's mail server for its services: `roostack-mail` and `2525` |
+| `.Mail.Username` | The app's login there: the service's name (its password is `mail.password`) |
+| `.Mail.From` | A sender address for the app, such as `vaultwarden@smith.family`: the email will come from the lab's own address anyway, under the app's name |
 | `.Secrets.<key>` | A secret setting, in config files only, filled in on the server as Roostack writes the file |
 
 Two functions help: `json` writes a value as a JSON string, quoted and

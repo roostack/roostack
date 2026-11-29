@@ -293,6 +293,20 @@
     {{with .PublicService}}{{if and $.CanManage (not .Paused)}}<p><a class="button outline-danger small" href="/pause?scope=some&amp;service={{$.Service.Name}}&amp;next=/services/{{$.Service.Name}}">{{icon "pause"}}Pause public access to {{$.Service.Title}}…</a></p>{{end}}{{end}}
   </section>
   {{with .SSO}}{{template "sso-card" .}}{{end}}
+  {{with .MailCard}}<section class="card" id="email">
+    <div class="card-head"><h2>Email</h2></div>
+    <p>{{$.Service.Title}} sends its email through the lab's own mail server, which Roostack set up for it.
+      {{- if not .Ready}} Roostack can't send email yet, so it will refuse {{$.Service.Title}}'s until an Owner sets it up in <a href="/settings/email">Settings → Email</a>.
+      {{- else if .ViaCloud}} It goes through Roostack Cloud, only to the lab's people who have confirmed they want its email.
+      {{- else}} It goes through the lab's own mail server in <a href="/settings/email">Settings → Email</a>, to anyone, from the lab's address.{{end}}</p>
+    {{with .Note}}<p class="hint">{{.}}</p>{{end}}
+    {{with .Recent}}<details class="technical"><summary>Its last emails</summary>
+      <table class="records"><tr><th>When</th><th>To</th><th>What happened</th></tr>
+      {{range .}}<tr><td>{{when .At}}</td><td>{{.To}}{{with .Subject}}<br><small class="hint">{{.}}</small>{{end}}</td>
+        <td>{{if .Refused}}<span class="dot dot-bad" aria-hidden="true"></span>Refused: {{.Refused}}{{else if .Failed}}<span class="dot dot-warn" aria-hidden="true"></span>Not sent this time, so {{$.Service.Title}} will try again{{else}}<span class="dot dot-ok" aria-hidden="true"></span>Sent{{end}}</td></tr>{{end}}
+      </table></details>
+    {{else}}<p class="hint">It hasn't sent any email since Roostack last started.</p>{{end}}
+  </section>{{end}}
   <section class="card">
     <div class="card-head"><h2 id="settings">Settings</h2>{{if .CanManage}}<a class="button secondary small" href="/services/{{.Service.Name}}/settings">Edit settings</a>{{end}}</div>
     <dl class="facts">
