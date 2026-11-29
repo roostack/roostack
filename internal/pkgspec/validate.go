@@ -104,6 +104,7 @@ func (p *Package) Validate() error {
 	}
 	p.validateHooks(v)
 	p.validateSSO(v)
+	p.validateMail(v)
 	p.validateConfigFiles(v)
 	if d := p.DNSServer; d != "" {
 		if pp := p.Ports[d]; pp == nil || pp.Proto() != "udp" || pp.OutsidePort != 53 {

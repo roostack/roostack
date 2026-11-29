@@ -173,6 +173,9 @@ type Output struct {
 	// off, so the lab serves it (privately): an app its sso hook set may
 	// keep its button after being turned off (SSOReaches).
 	SSOReach bool
+	// Mail: the service takes its email settings from Roostack, so its
+	// server's mail server takes its login (mail.go, SPEC.md §6.13).
+	Mail bool
 }
 
 // RouteMonitor is how monitoring checks one route: an HTTPS request for
@@ -395,6 +398,7 @@ func (g *gen) run() error {
 	}
 	g.secrets()
 	g.ssoSecrets()
+	g.mailSecrets()
 	g.storage()
 	return nil
 }
@@ -490,6 +494,7 @@ func (g *gen) container(name string, c *pkgspec.Container) error {
 	if err != nil {
 		return err
 	}
+	env = g.mailEnv(name, env)
 	for _, k := range slices.Sorted(maps.Keys(env)) {
 		v, err := g.ctx.render(at+".env."+k, env[k])
 		if err != nil {
@@ -501,6 +506,7 @@ func (g *gen) container(name string, c *pkgspec.Container) error {
 		cs.Add("Secret", fmt.Sprintf("%s,type=env,target=%s", secretName(svc, c.Secrets[k]), k))
 	}
 	g.ssoContainer(name, func(k, v string) { cs.Add(k, v) })
+	g.mailContainer(name, func(k, v string) { cs.Add(k, v) })
 	// The Owner's extra variables, after the package's own (SPEC.md §8.1,
 	// "Extra environment variables"); Add escapes systemd's %.
 	for _, e := range g.inst.Env {
