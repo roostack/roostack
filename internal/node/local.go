@@ -886,6 +886,7 @@ func (n *Local) lab(a Assignment) config.Lab {
 		}
 	}
 	lab.Direct, lab.DirectHome, lab.SignInServers, lab.MailServers = a.Lab.Direct, a.Lab.DirectHome, a.Lab.SignInServers, a.Lab.MailServers
+	lab.MailReady = a.Lab.MailReady
 	if lab.IsNode() {
 		lab.Pass = a.Edge
 	}

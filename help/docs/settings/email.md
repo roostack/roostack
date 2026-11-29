@@ -70,6 +70,22 @@ doesn't arrive, look in your spam folder; if Roostack shows an error, it
 will say which step failed (reaching the server, the password, or the
 sender address).
 
+## Services' email
+
+Some services send email of their own, such as Forgejo's notifications
+or a password reset in Paperless-ngx. Roostack will give each one a login
+on a small mail server it runs for the lab's services, and send their
+email the way you chose here. Until you set email up, those services have
+no email settings and behave as they do without email; once you save,
+Roostack will restart them with the settings.
+
+Through Roostack Cloud, a service's email goes only to the lab's people
+who have confirmed, even when the service tries to email someone else:
+that email won't be sent, and the service's page will say so. Through
+your own mail server, it can go to anyone, from your **Send from**
+address under the service's name. Each service's page lists its last ten
+emails, sent or refused.
+
 ## Who gets email
 
 Each person adds their own address on their account's **Email and

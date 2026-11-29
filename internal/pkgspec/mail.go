@@ -7,12 +7,13 @@ import (
 
 // Mail is how the app takes its email settings (SPEC.md §6.13, "Sending
 // through Roostack Cloud, and services' email"): Roostack runs a small
-// mail server on each server that only its services reach, each with a
-// login of its own, and passes their email on as Settings → Email says
-// (through Roostack Cloud, or the Owner's own mail server). The settings
-// are given whether or not the lab can send email yet, so nothing need
-// restart when it can; until then the mail server refuses the app's
-// email, saying why.
+// mail server on the controller that only the lab's services reach, each
+// with a login of its own, and passes their email on as Settings → Email
+// says (through Roostack Cloud, or the Owner's own mail server). The
+// settings are given only once the lab can send email
+// (config.Lab.MailReady), since many apps turn things on only with them;
+// until then the app behaves as it does without email, and it's restarted
+// with them when the lab can.
 type Mail struct {
 	// Env is added to the named containers, replacing their own value of
 	// the same name. Templates have .Mail (generate.MailContext): the

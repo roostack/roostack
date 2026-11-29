@@ -52,9 +52,13 @@ func mailContext(lab config.Lab, name string) MailContext {
 }
 
 // mailEnv is a container's env with the package's mail env added,
-// replacing values of the same name.
+// replacing values of the same name, once the lab can send email: until
+// then the app is given no email settings, and behaves as it does without
+// email (an app may turn things on only with them, such as invitations
+// accepted from an emailed link), and Roostack will restart it with them
+// when an Owner sets email up.
 func (g *gen) mailEnv(name string, env map[string]string) map[string]string {
-	if g.pkg.Mail == nil || g.pkg.Mail.Env[name] == nil {
+	if g.pkg.Mail == nil || g.pkg.Mail.Env[name] == nil || !g.lab.MailReady {
 		return env
 	}
 	out := maps.Clone(env)
@@ -66,10 +70,10 @@ func (g *gen) mailEnv(name string, env map[string]string) map[string]string {
 }
 
 // mailContainer gives a container the package names its password, and
-// the mail server's name in its hosts file.
+// the mail server's name in its hosts file, once the lab can send email.
 func (g *gen) mailContainer(name string, add func(key, value string)) {
 	m := g.pkg.Mail
-	if m == nil || m.Env[name] == nil && m.Secrets[name] == nil {
+	if m == nil || m.Env[name] == nil && m.Secrets[name] == nil || !g.lab.MailReady {
 		return
 	}
 	for _, k := range slices.Sorted(maps.Keys(m.Secrets[name])) {

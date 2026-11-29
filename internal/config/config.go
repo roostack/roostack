@@ -624,6 +624,13 @@ type Lab struct {
 	// controller's firewall lets the lab's servers in to. Worked out by
 	// the controller.
 	MailServers bool `yaml:"-"`
+	// MailReady: the lab can send email (Mail.Configured on the
+	// controller), so services are given the lab's mail server's settings
+	// (SPEC.md §6.13); until then they're given none, and behave as apps
+	// without email do. Load sets it from this file's settings (a node's
+	// has none); each server's assignment says it as the controller has it
+	// now.
+	MailReady bool `yaml:"-"`
 	// HomeAddress is where the lab's names point for the home network's
 	// devices (the controller's home address), for a DNS server among
 	// the lab's services to answer them with (SPEC.md §6.5.2); "" on a
@@ -1040,6 +1047,7 @@ func Load(path string) (Lab, error) {
 	if err := dec.Decode(&lab); err != nil && !errors.Is(err, io.EOF) {
 		return lab, fmt.Errorf("%s: %w", path, err)
 	}
+	lab.MailReady = lab.Mail.Configured()
 	return lab, lab.Validate()
 }
 

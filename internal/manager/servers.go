@@ -330,9 +330,10 @@ func (m *Manager) startApply(reason string, caddyFirst bool) {
 	lab.SignInServers = slices.ContainsFunc(services, func(s state.Service) bool {
 		return s.Instance.HostOr(m.Lab.NodeID) != m.Lab.NodeID && generate.SSOReaches(m.Lab, s.Package, s.Instance)
 	})
-	// Services on other servers sending email through the controller's
-	// mail server.
-	lab.MailServers = slices.ContainsFunc(services, func(s state.Service) bool {
+	// Services getting the mail server's settings once the lab can send
+	// email, and those on other servers reaching the controller's.
+	lab.MailReady = m.labNow().MailReady
+	lab.MailServers = lab.MailReady && slices.ContainsFunc(services, func(s state.Service) bool {
 		return s.Instance.HostOr(m.Lab.NodeID) != m.Lab.NodeID && s.Package.Mail != nil
 	})
 	// The edge passes public visitors on to the controller's Caddy, which

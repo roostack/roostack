@@ -453,9 +453,11 @@ Waited for the code-quality review to finish (the maintainer, 2026-10-22); the m
   - [ ] End to end on test, once Cloud's side is deployed with `labs_from` (Cloud's TASKS)
   - [x] Each person turns the lab's email through Cloud on and off on their own Notifications tab, in place of the Owner's Ask again (2026-11-29, SPEC §6.13; Cloud's side on its branch `self-switch`)
 - [x] A local mail server for services, each with its own login, passing mail to Cloud or the Owner's server; refused on the lab, with the reason on the service's page, for someone who isn't a confirmed person when through Cloud (2026-11-29, SPEC §6.13 "Services' email"; go-smtp, on the controller, `mail:` in packages)
-  - [ ] Cloud's side: a service's HTML and name (its branch `service-mail`)
-  - [ ] Checked on a VM with a real service and the Owner's own SMTP server; then through Cloud on test
-  - [ ] `mail:` in the registry's packages, a few at a time
+  - [x] Cloud's side: a service's HTML and name (merged 2026-11-29, on test with migration 65)
+  - [x] Checked on a VM with real services and the Owner's own SMTP server (docs/ASSUMPTIONS.md V30, V31)
+  - [ ] Through Cloud on test, with a lab linked to a test account
+  - [x] Services get the mail settings only once the lab can send email, restarted with them when an Owner sets it up (2026-11-30, the maintainer's choice: apps such as Vaultwarden turn things on only with them)
+  - [ ] `mail:` in the registry's packages, a few at a time: Forgejo, Gitea, BookStack, Paperless-ngx, and Mealie published (2026-11-29); Vaultwarden and Ghost next, once Roostack with the setting above is released
   - [ ] Maybe: a cap per service on the Owner's own server, so a runaway service can't get the account suspended
 
 ## Keeping services away from Roostack's own user (docs/CONTAINER-ISOLATION-PLAN.md)

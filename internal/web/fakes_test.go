@@ -579,6 +579,10 @@ func (f *fakeServers) ApplyBecause(reason string) {
 	f.serverOps = append(f.serverOps, "apply: "+reason)
 }
 
+func (f *fakeServers) SetMailReady(ready bool) {
+	f.serverOps = append(f.serverOps, fmt.Sprintf("mail ready: %v", ready))
+}
+
 func (f *fakeServers) RemoveServer(_ context.Context, id string) error {
 	if id == "n-9876543210" {
 		return &usererr.Error{Msg: "vps is still running Forgejo. Remove it first or move it to another server."}
