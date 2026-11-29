@@ -30,11 +30,13 @@ confirmed, not confirmed yet, or turned down. Someone who hasn't confirmed
 gets nothing, and Roostack won't try their notifications again and again.
 A test email to someone who hasn't confirmed will say so.
 
-If someone said no, stopped the emails, or didn't answer within 14 days,
-**Ask again** beside them will have Roostack Cloud send them the question
-once more. Roostack Cloud will ask the same person again for your lab at
-most once every 30 days, and never someone who asked never to be asked
-again.
+Each person can turn the lab's email through Roostack Cloud off and on
+again themselves, on the **Notifications** tab of [Your
+account](people.md#your-account). Turned off, it stops at once. Turned
+on, it starts again at once if they've confirmed before; if they never
+have, Roostack Cloud will email them its question first. Someone who
+asked never to be asked again, by any lab, can only undo that by writing
+to Roostack Cloud.
 
 Your mail server's settings are kept when you choose Roostack Cloud, so
 you can go back to them. Roostack Cloud sends only to the lab's own

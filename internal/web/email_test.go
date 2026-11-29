@@ -13,7 +13,6 @@ import (
 	"roostack.cloud/roostack/cloudapi"
 	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/config"
-	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/testwait"
 )
 
@@ -194,11 +193,13 @@ func TestEmailViaCloud(t *testing.T) {
 	}
 }
 
-// Asking again (SPEC.md §6.13): someone who turned down Roostack Cloud's
-// email, or didn't answer in time, has an Ask again button, which asks
-// Cloud to ask them again; Cloud's refusals are said in words. Someone
-// who has confirmed, or is still waiting, has none.
-func TestEmailAskAgain(t *testing.T) {
+// Each person turns the lab's email through Roostack Cloud on and off
+// themselves, on their own Notifications page (SPEC.md §6.13; the
+// maintainer: freely, once signed in as themselves): off at once; on at
+// once for an address that confirmed before, otherwise Cloud's question
+// is sent; never for one that asked never to be asked. The Owner's Email
+// page has no button of its own for it.
+func TestCloudMailSwitch(t *testing.T) {
 	h, _ := loggedIn(t, auth.RoleOwner)
 	fm := &fakeMail{m: config.Mail{Via: config.MailViaCloud}}
 	h.server.Mail = fm
@@ -206,18 +207,14 @@ func TestEmailAskAgain(t *testing.T) {
 	ctx := context.Background()
 	u, _ := h.store.UserByUsername(ctx, "u")
 	h.store.SetEmail(ctx, u.ID, "sam@example.com")
-	kimID, err := h.store.CreateUser(ctx, store.User{Username: "kim", PasswordHash: "x", Role: auth.RoleMember})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.store.SetEmail(ctx, kimID, "kim@example.com")
 
 	link, f := newCloudWith(t)
 	h.server.Cloud = link
 	link.Report = func(context.Context) (cloudapi.LabReport, error) {
-		return cloudapi.LabReport{Emails: []string{"sam@example.com", "kim@example.com"}}, nil
+		return cloudapi.LabReport{Emails: []string{"sam@example.com"}}, nil
 	}
-	f.Confirmed = map[string]string{"sam@example.com": cloudapi.RecipientConfirmed, "kim@example.com": cloudapi.RecipientDeclined}
+	f.Confirmed = map[string]string{"sam@example.com": cloudapi.RecipientConfirmed}
+	f.EverConfirmed = map[string]bool{"sam@example.com": true}
 	if _, err := link.Start(ctx, "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -226,31 +223,43 @@ func TestEmailAskAgain(t *testing.T) {
 	if err := link.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
-	_, body := h.get("/settings/email")
-	if strings.Count(body, "Ask again</button>") != 1 || !strings.Contains(body, `name="email" value="kim@example.com"`) ||
-		!strings.Contains(body, "Turned down Roostack Cloud") {
-		t.Fatalf("only kim can be asked again: %s", body)
+	if _, body := h.get("/account/notifications"); !strings.Contains(body, "The lab's email comes to you through Roostack Cloud.") ||
+		!strings.Contains(body, "Turn it off</button>") {
+		t.Fatalf("confirmed: %s", body)
+	}
+	if _, body := h.get("/settings/email"); strings.Contains(body, "/account/notifications/cloud") || !strings.Contains(body, "on their own Notifications page") {
+		t.Error("the Owner's Email page has no switch of its own")
 	}
 
-	f.AskTooSoon = true
-	if code, body := h.post("/settings/email/ask", url.Values{"email": {"kim@example.com"}}, h.srv.URL); code != http.StatusBadRequest ||
-		!strings.Contains(body, "in the last 30 days") || len(f.AskedAgain) != 0 {
-		t.Errorf("too soon: %d", code)
+	// Off, then on again: at once, as Sam confirmed before.
+	_, body := h.post("/account/notifications/cloud", url.Values{"on": {"0"}}, h.srv.URL)
+	if f.Confirmed["sam@example.com"] != cloudapi.RecipientDeclined || !strings.Contains(body, "won&#39;t send you the lab&#39;s email") ||
+		!strings.Contains(body, "Turn it on</button>") {
+		t.Errorf("off: %v", f.Confirmed)
 	}
-	f.AskTooSoon = false
-	if code, body := h.post("/settings/email/ask", url.Values{"email": {"sam@example.com"}}, h.srv.URL); code != http.StatusBadRequest ||
-		!strings.Contains(body, "doesn&#39;t need asking again") {
-		t.Errorf("someone who confirmed: %d", code)
+	_, body = h.post("/account/notifications/cloud", url.Values{"on": {"1"}}, h.srv.URL)
+	if f.Confirmed["sam@example.com"] != cloudapi.RecipientConfirmed || len(f.AskedAgain) != 0 || !strings.Contains(body, "through Roostack Cloud again") {
+		t.Errorf("on again: %v, asked %v", f.Confirmed, f.AskedAgain)
 	}
-	_, body = h.post("/settings/email/ask", url.Values{"email": {"kim@example.com"}}, h.srv.URL)
-	if len(f.AskedAgain) != 1 || f.AskedAgain[0] != "kim@example.com" || !strings.Contains(body, "Roostack Cloud will ask kim@example.com again") ||
-		strings.Contains(body, "Ask again</button>") || !strings.Contains(body, "Cloud will email a link to confirm") {
-		t.Errorf("asked again: %v", f.AskedAgain)
-	}
-	if entries, _ := h.store.RecentAudit(ctx, 5); len(entries) == 0 || entries[0].Detail != "Roostack Cloud asked to ask kim@example.com again" {
+	if entries, _ := h.store.RecentAudit(ctx, 5); len(entries) == 0 || entries[0].Detail != "turned on the lab's email through Roostack Cloud" {
 		t.Errorf("the history: %+v", entries)
 	}
-	// Didn't answer in time: also asked again.
+
+	// Never confirmed: on sends Cloud's question.
+	f.EverConfirmed, f.Confirmed["sam@example.com"], f.AskedAt = nil, cloudapi.RecipientDeclined, time.Now()
+	_, body = h.post("/account/notifications/cloud", url.Values{"on": {"1"}}, h.srv.URL)
+	if len(f.AskedAgain) != 1 || !strings.Contains(body, "a link to confirm") || !strings.Contains(body, "Send the link again</button>") {
+		t.Errorf("never confirmed: asked %v", f.AskedAgain)
+	}
+
+	// Never ask me again holds.
+	f.Never = map[string]bool{"sam@example.com": true}
+	if code, body := h.post("/account/notifications/cloud", url.Values{"on": {"1"}}, h.srv.URL); code != http.StatusBadRequest ||
+		!strings.Contains(body, "never to ask you again") {
+		t.Errorf("never: %d", code)
+	}
+
+	// A question that ran out shows as unanswered.
 	if !unanswered(cloudapi.RecipientStatus{State: cloudapi.RecipientWaiting, Asked: time.Now().Add(-15 * 24 * time.Hour)}) ||
 		unanswered(cloudapi.RecipientStatus{State: cloudapi.RecipientWaiting, Asked: time.Now().Add(-time.Hour)}) ||
 		unanswered(cloudapi.RecipientStatus{State: cloudapi.RecipientWaiting}) {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	netmail "net/mail"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,7 +50,6 @@ func (s *Server) renderEmail(w http.ResponseWriter, r *http.Request, extra map[s
 	}
 	data["Mail"], data["HasPassword"] = m, hasPassword
 	data["TestTo"], data["Saved"] = currentUser(r).Email, r.URL.Query().Get("saved") == "1"
-	data["Asked"] = r.URL.Query().Get("asked")
 	// Who gets what: each person's address and groups, and how those
 	// getting problems stand with Roostack Cloud (SPEC.md §6.6).
 	var cloudSt cloud.Status
@@ -67,8 +65,6 @@ func (s *Server) renderEmail(w http.ResponseWriter, r *http.Request, extra map[s
 			// CloudNext: Cloud hasn't been told it yet.
 			Cloud     *cloudapi.RecipientStatus
 			CloudNext bool
-			// AskAgain: the Owner may ask Cloud to ask them again.
-			AskAgain bool
 		}
 		var list []recipient
 		for i := range users {
@@ -86,7 +82,6 @@ func (s *Server) renderEmail(w http.ResponseWriter, r *http.Request, extra map[s
 			if cloudSt.Linked && u.Email != "" && (m.Via == config.MailViaCloud || chosen[attention.GroupProblems]) {
 				if j := slices.IndexFunc(cloudSt.Recipients, func(c cloudapi.RecipientStatus) bool { return strings.EqualFold(c.Email, u.Email) }); j >= 0 {
 					rc.Cloud = &cloudSt.Recipients[j]
-					rc.AskAgain = mayAskAgain(rc.Cloud)
 				} else {
 					rc.CloudNext = true
 				}
@@ -98,7 +93,7 @@ func (s *Server) renderEmail(w http.ResponseWriter, r *http.Request, extra map[s
 	for k, v := range extra {
 		data[k] = v
 	}
-	if extra["Error"] != nil || extra["TestError"] != nil || extra["AskError"] != nil {
+	if extra["Error"] != nil || extra["TestError"] != nil {
 		w.WriteHeader(http.StatusBadRequest)
 	}
 	s.render(w, "settings-email", withArea(data, "email"))
@@ -208,48 +203,11 @@ func ownerNeedsEmail(u *store.User) bool {
 }
 
 // askLinkFor is how long Cloud's question to one of the lab's people
-// works: past it unanswered, it's Didn't answer, and the Owner may ask
-// again.
+// works: past it unanswered, it's Didn't answer, and they may ask for it
+// again themselves.
 const askLinkFor = 14 * 24 * time.Hour
 
 // unanswered says Cloud's question to r ran out unanswered.
 func unanswered(r cloudapi.RecipientStatus) bool {
 	return r.State == cloudapi.RecipientWaiting && !r.Asked.IsZero() && time.Since(r.Asked) > askLinkFor
-}
-
-// mayAskAgain says the Owner may ask Cloud to ask r again: after a no, a
-// stop, or a question that ran out (Cloud says whether it's too soon).
-func mayAskAgain(r *cloudapi.RecipientStatus) bool {
-	return r != nil && (r.State == cloudapi.RecipientDeclined || unanswered(*r))
-}
-
-// emailAskSubmit asks Roostack Cloud to ask one of the lab's people again
-// whether they want its email (SPEC.md §6.13).
-func (s *Server) emailAskSubmit(w http.ResponseWriter, r *http.Request) {
-	if s.Mail == nil || s.Cloud == nil {
-		http.NotFound(w, r)
-		return
-	}
-	email := strings.ToLower(strings.TrimSpace(r.FormValue("email")))
-	err := s.Cloud.AskAgain(r.Context(), email)
-	var ce *cloud.Error
-	switch {
-	case err == nil:
-		s.Store.Audit(r.Context(), currentUser(r), "email", "Roostack Cloud asked to ask "+email+" again")
-		redirect(w, r, "/settings/email?asked="+url.QueryEscape(email)+"#who")
-		return
-	case errors.As(err, &ce) && ce.Code == cloudapi.AskTooSoon:
-		err = usererr.New("Roostack Cloud has asked %s again in the last 30 days, so it will be able to ask again after that.", email)
-	case errors.As(err, &ce) && ce.Code == cloudapi.AskNever:
-		err = usererr.New("%s asked Roostack Cloud never to ask them again, for any lab. If they change their mind, they can write to Roostack Cloud.", email)
-	case errors.As(err, &ce) && ce.Code == cloudapi.AskNotNeeded:
-		err = usererr.New("%s doesn't need asking again: they've confirmed, or their question is still waiting for an answer.", email)
-	case errors.As(err, &ce) && ce.Status == http.StatusNotFound:
-		err = usererr.New("This Roostack Cloud can't ask people again yet.")
-	}
-	if msg, ok := usererr.Message(err); ok {
-		s.renderEmail(w, r, map[string]any{"AskError": msg})
-		return
-	}
-	s.serverError(w, err)
 }

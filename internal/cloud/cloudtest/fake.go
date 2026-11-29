@@ -135,11 +135,13 @@ type Fake struct {
 	Mails     []cloudapi.LabMail
 	NoMail    bool
 	MailLimit bool
-	// AskedAgain are the addresses labs asked Cloud to ask again, in
-	// order: a declined one goes back to waiting (Confirmed); AskTooSoon
-	// refuses every one as asked too recently.
-	AskedAgain []string
-	AskTooSoon bool
+	// EverConfirmed are the addresses that have confirmed at some time,
+	// which a RecipientChoice turns on again at once; others turned on
+	// are asked (AskedAgain). Never are those that asked never to be
+	// asked.
+	EverConfirmed map[string]bool
+	AskedAgain    []string
+	Never         map[string]bool
 	// Bans are each relayed lab's CrowdSec bans as last sent.
 	Bans map[string][]string
 	// RelayStats is what the relay's statistics answer, and StatsQuery
@@ -419,7 +421,7 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			reply(w, cloudapi.NameAvailability{Available: true})
 		}
-	case known && rt.Lab && !(rt.Path == cloudapi.PathLabReport && f.NoReports) && !(rt.Path == cloudapi.PathLabNameRelease && f.NoKeep) && !(rt.Path == cloudapi.PathLabMail && f.NoMail) && !(rt.Path == cloudapi.PathLabRecipientAsk && f.NoMail) &&
+	case known && rt.Lab && !(rt.Path == cloudapi.PathLabReport && f.NoReports) && !(rt.Path == cloudapi.PathLabNameRelease && f.NoKeep) && !(rt.Path == cloudapi.PathLabMail && f.NoMail) && !(rt.Path == cloudapi.PathLabRecipient && f.NoMail) &&
 		!(rt.Path == cloudapi.PathLabNews && f.NoNews) && !(rt.Path == cloudapi.PathLabPublic && f.NoPublic):
 		f.labAPI(w, r, rt)
 	case r.Method == http.MethodPost && (r.URL.Path == cloudapi.PathRestoreChallenge || r.URL.Path == cloudapi.PathRestoreAccess ||
@@ -568,18 +570,27 @@ func (f *Fake) labAPI(w http.ResponseWriter, r *http.Request, rt cloudapi.Route)
 			f.Mails = append(f.Mails, req)
 			reply(w, map[string]any{})
 		}
-	case r.Method == http.MethodPost && r.URL.Path == cloudapi.PathLabRecipientAsk:
-		var req cloudapi.RecipientAsk
+	case r.Method == http.MethodPut && r.URL.Path == cloudapi.PathLabRecipient:
+		var req cloudapi.RecipientChoice
 		json.NewDecoder(r.Body).Decode(&req)
+		if f.Confirmed == nil {
+			f.Confirmed = map[string]string{}
+		}
 		switch {
-		case f.Confirmed[req.Email] != cloudapi.RecipientDeclined:
-			failCode(w, http.StatusConflict, cloudapi.AskNotNeeded, req.Email+" doesn't need asking again.")
-		case f.AskTooSoon:
-			failCode(w, http.StatusTooManyRequests, cloudapi.AskTooSoon, "Roostack Cloud asked "+req.Email+" again recently.")
+		case !slices.Contains(f.Reports[id].Emails, req.Email):
+			failCode(w, http.StatusConflict, cloudapi.RecipientUnknown, req.Email+" isn't one of the lab's people.")
+		case req.On && f.Never[req.Email]:
+			failCode(w, http.StatusForbidden, cloudapi.RecipientNever, req.Email+" asked never to be asked again.")
+		case !req.On:
+			f.Confirmed[req.Email] = cloudapi.RecipientDeclined
+			reply(w, cloudapi.RecipientStatus{Email: req.Email, State: cloudapi.RecipientDeclined})
+		case f.EverConfirmed[req.Email] || f.Confirmed[req.Email] == cloudapi.RecipientConfirmed:
+			f.Confirmed[req.Email] = cloudapi.RecipientConfirmed
+			reply(w, cloudapi.RecipientStatus{Email: req.Email, State: cloudapi.RecipientConfirmed})
 		default:
 			delete(f.Confirmed, req.Email)
 			f.AskedAgain = append(f.AskedAgain, req.Email)
-			reply(w, map[string]any{})
+			reply(w, cloudapi.RecipientStatus{Email: req.Email, State: cloudapi.RecipientWaiting, Asked: time.Now()})
 		}
 	case r.Method == http.MethodPut && r.URL.Path == cloudapi.PathLabRecoveryIdentity:
 		var req cloudapi.RecoveryIdentity
