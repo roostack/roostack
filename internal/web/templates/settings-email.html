@@ -8,6 +8,7 @@
 <section class="card">
   {{if .Saved}}{{notice "ok" "Saved. Send a test email to check it works."}}{{end}}
   {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  {{if and (eq .Mail.Via "cloud") (not .CloudLinked)}}{{notice "warn" "Email is set to go through Roostack Cloud, but this lab isn't linked to it, so Roostack can't send email until you link it again or choose your own mail server."}}{{end}}
   {{with .Mail}}
   <form method="post" action="/settings/email" data-via="{{if eq .Via "cloud"}}cloud{{else}}own{{end}}" x-data="{ via: $el.dataset.via }">
     <fieldset>
