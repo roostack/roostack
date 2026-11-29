@@ -12,11 +12,14 @@ import (
 	"unicode/utf8"
 
 	"roostack.cloud/roostack/authkit"
+	"roostack.cloud/roostack/cloudapi"
 	"roostack.cloud/roostack/internal/attention"
 	"roostack.cloud/roostack/internal/auth"
+	"roostack.cloud/roostack/internal/cloud"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/sso"
 	"roostack.cloud/roostack/internal/store"
+	"roostack.cloud/roostack/internal/usererr"
 	"roostack.cloud/roostack/internal/words"
 )
 
@@ -71,6 +74,7 @@ func (s *Server) acctRoutes(mux *http.ServeMux, with func(acctHandler) http.Hand
 	mux.Handle("GET /account/dns-check", with(s.acctDNSCheck))
 	mux.Handle("GET /account/notifications", with(s.acctNotifications))
 	mux.Handle("POST /account/notifications", with(s.acctNotificationsSubmit))
+	mux.Handle("POST /account/notifications/cloud", with(s.acctCloudMailSubmit))
 	mux.Handle("GET /account/devices", with(s.acctDevicesPage))
 	mux.Handle("GET /account/devices/add", with(s.acctDeviceAdd))
 	mux.Handle("POST /account/devices", with(s.acctDeviceSubmit))
@@ -219,6 +223,10 @@ type acctView struct {
 	// sends it only once the person has confirmed (SPEC.md §6.13).
 	MailViaCloud bool
 	CanSetMail   bool
+	// CloudState is how the person's own address stands with Roostack
+	// Cloud, when the lab's email goes through it (nil: unknown yet),
+	// which they turn on and off themselves.
+	CloudState *cloudapi.RecipientStatus
 }
 
 type acctTab struct{ ID, Title, Href string }
@@ -725,8 +733,64 @@ func (s *Server) acctNotificationsView(a *acct) acctView {
 		m, _ := s.Mail.Settings()
 		ready, viaCloud = m.Configured(), m.Via == config.MailViaCloud
 	}
-	return acctView{Tab: "notifications", Title: "Notifications", Email: a.User.Email, NotifyGroups: attention.GroupsFor(a.User.Role),
+	v := acctView{Tab: "notifications", Title: "Notifications", Email: a.User.Email, NotifyGroups: attention.GroupsFor(a.User.Role),
 		Chosen: attention.UserGroups(a.User), MailReady: ready, MailViaCloud: viaCloud, CanSetMail: auth.Can(a.User.Role, auth.ManageHost)}
+	if viaCloud && a.User.Email != "" && s.Cloud != nil {
+		st := s.Cloud.Status()
+		if j := slices.IndexFunc(st.Recipients, func(c cloudapi.RecipientStatus) bool { return strings.EqualFold(c.Email, a.User.Email) }); j >= 0 {
+			v.CloudState = &st.Recipients[j]
+		}
+	}
+	return v
+}
+
+// acctCloudMailSubmit turns the lab's email through Roostack Cloud on or
+// off for the person's own address (SPEC.md §6.13): theirs to change
+// freely, since they've signed in as themselves (the maintainer,
+// 2026-11-29). On, an address that has confirmed for this lab before gets
+// it at once; one that never has is sent Cloud's question to confirm.
+func (s *Server) acctCloudMailSubmit(w http.ResponseWriter, r *http.Request, a *acct) {
+	if s.Cloud == nil || a.User.Email == "" {
+		http.NotFound(w, r)
+		return
+	}
+	on := r.FormValue("on") == "1"
+	st, err := s.Cloud.SetRecipient(r.Context(), a.User.Email, on)
+	var ce *cloud.Error
+	switch {
+	case err == nil:
+		what := "turned off the lab's email through Roostack Cloud"
+		if on {
+			what = "turned on the lab's email through Roostack Cloud"
+		}
+		s.Store.Audit(r.Context(), a.User, "email", what)
+		v := s.acctNotificationsView(a)
+		switch {
+		case !on:
+			v.Done = "Done: Roostack Cloud won't send you the lab's email until you turn it on again."
+		case st.State == cloudapi.RecipientConfirmed:
+			v.Done = "Done: the lab's email will come to you through Roostack Cloud again."
+		default:
+			v.Done = "Roostack Cloud will email " + a.User.Email + " a link to confirm, and the lab's email will start once you have."
+		}
+		s.renderAcct(w, r, a, http.StatusOK, v)
+		return
+	case errors.As(err, &ce) && ce.Code == cloudapi.RecipientNever:
+		err = usererr.New("You asked Roostack Cloud never to ask you again, for any lab. To change that, write to Roostack Cloud from this address.")
+	case errors.As(err, &ce) && ce.Code == cloudapi.RecipientUnknown:
+		err = usererr.New("Roostack Cloud hasn't heard of your address from the lab yet: try again in a minute.")
+	case errors.As(err, &ce) && ce.Status == http.StatusNotFound:
+		err = usererr.New("This Roostack Cloud can't change that from here yet: use the links in its emails.")
+	case errors.As(err, &ce) && ce.Status == http.StatusTooManyRequests:
+		err = usererr.New("Roostack Cloud has sent you its question several times this week, so it will be able to send it again in a few days. Look in your spam folder too.")
+	}
+	if msg, ok := usererr.Message(err); ok {
+		v := s.acctNotificationsView(a)
+		v.Error = msg
+		s.renderAcct(w, r, a, http.StatusBadRequest, v)
+		return
+	}
+	s.serverError(w, err)
 }
 
 // acctNotificationsSubmit saves which groups of notifications someone gets.

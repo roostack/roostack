@@ -65,11 +65,11 @@ const (
 	// email (LabInfo.Recipients), or refuses with a MailRefused code. A
 	// Cloud from before it answers 404.
 	PathLabMail = "/v1/lab/mail"
-	// POST RecipientAsk (mutual TLS): ask one of the lab's people again
-	// whether they want its email, after they said no, stopped it, or
-	// didn't answer in time; refused with an AskRefused code otherwise.
+	// PUT RecipientChoice → RecipientStatus (mutual TLS): one of the
+	// lab's people turns the lab's email through Cloud on or off, from
+	// their own account in the lab; refused with a RecipientRefused code.
 	// A Cloud from before it answers 404.
-	PathLabRecipientAsk = "/v1/lab/recipients/ask"
+	PathLabRecipient = "/v1/lab/recipient"
 
 	// Proving the recovery key, for a lab that has lost its controller
 	// (no certificate): POST RestoreChallengeRequest → RestoreChallenge,
@@ -132,7 +132,7 @@ var Routes = []Route{
 	{Method: "PUT", Path: PathLabPublic, Lab: true, Writes: true},
 	// Not Writes: email has a limit of its own, a day's emails per lab.
 	{Method: "POST", Path: PathLabMail, Lab: true},
-	{Method: "POST", Path: PathLabRecipientAsk, Lab: true, Writes: true},
+	{Method: "PUT", Path: PathLabRecipient, Lab: true, Writes: true},
 	{Method: "POST", Path: PathRestoreChallenge},
 	{Method: "POST", Path: PathRestoreAccess},
 	{Method: "POST", Path: PathRestoreRelink},
@@ -716,28 +716,28 @@ const (
 	MaxMailText    = 100_000
 )
 
-// RecipientAsk asks one of the lab's reported addresses again whether it
-// wants the lab's email (the Owner's choice). Cloud asks it at most once
-// every AskAgainAfter for a lab, never one that asked never to be asked
-// again, and within the limits every question has (an address 3 times a
-// week, whichever labs ask).
-type RecipientAsk struct {
+// RecipientChoice is one of the lab's people turning the lab's email
+// through Cloud on or off, from their own account in the lab (Roostack's
+// SPEC.md §6.13; the maintainer, 2026-11-29: whoever can sign in as
+// themselves may turn it on and off freely). Off stops it at once. On
+// starts it again at once for an address that has confirmed for this lab
+// before; one that never has is sent Cloud's question, within the limits
+// every question has (an address 3 times a week, whichever labs ask), as
+// that's what proves the address is theirs. Cloud answers how the
+// address stands now.
+type RecipientChoice struct {
 	Email string `json:"email"`
+	On    bool   `json:"on"`
 }
 
-// AskAgainAfter is how soon Cloud will ask the same address again for
-// the same lab.
-const AskAgainAfter = 30 * 24 * time.Hour
-
-// Why Cloud refused a RecipientAsk (ErrorBody.Code), beside the sentence.
+// Why Cloud refused a RecipientChoice (ErrorBody.Code), beside the
+// sentence.
 const (
-	// AskTooSoon: asked again for this lab within AskAgainAfter (429).
-	AskTooSoon = "too_soon"
-	// AskNever: the address asked never to be asked again (403).
-	AskNever = "never"
-	// AskNotNeeded: it has confirmed, or its question is still waiting
-	// for an answer, or the lab doesn't report it (409).
-	AskNotNeeded = "not_needed"
+	// RecipientNever: the address asked never to be asked again, by any
+	// lab (403); only a request to Cloud from it undoes that.
+	RecipientNever = "never"
+	// RecipientUnknown: the lab doesn't report the address (409).
+	RecipientUnknown = "not_reported"
 )
 
 // Why Cloud refused a LabMail (ErrorBody.Code), beside the sentence.

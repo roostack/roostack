@@ -27,20 +27,22 @@ func (s *Service) SendMail(ctx context.Context, m cloudapi.LabMail) error {
 	return s.client.do(ctx, true, http.MethodPost, cloudapi.PathLabMail, m, nil)
 }
 
-// AskAgain asks Cloud to ask one of the lab's people again whether they
-// want its email (SPEC.md §6.13), the Owner's choice after they said no,
-// stopped it, or didn't answer in time, then checks in so the page shows
-// how it stands. Cloud's refusal is an *Error with its Code
-// (cloudapi.AskTooSoon, AskNever, AskNotNeeded).
-func (s *Service) AskAgain(ctx context.Context, email string) error {
+// SetRecipient turns the lab's email through Cloud on or off for one of
+// its people (SPEC.md §6.13), their own choice from their account, then
+// checks in so the pages show how it stands. It returns how the address
+// stands at Cloud now (on, for an address that never confirmed: waiting
+// for its answer to Cloud's question). Cloud's refusal is an *Error with
+// its Code (cloudapi.RecipientNever, RecipientUnknown).
+func (s *Service) SetRecipient(ctx context.Context, email string, on bool) (cloudapi.RecipientStatus, error) {
 	s.mu.Lock()
 	linked := s.st.Linked
 	s.mu.Unlock()
 	if !linked {
-		return ErrNotLinked
+		return cloudapi.RecipientStatus{}, ErrNotLinked
 	}
-	if err := s.client.do(ctx, true, http.MethodPost, cloudapi.PathLabRecipientAsk, cloudapi.RecipientAsk{Email: email}, nil); err != nil {
-		return err
+	var st cloudapi.RecipientStatus
+	if err := s.client.do(ctx, true, http.MethodPut, cloudapi.PathLabRecipient, cloudapi.RecipientChoice{Email: email, On: on}, &st); err != nil {
+		return st, err
 	}
-	return s.Check(ctx)
+	return st, s.Check(ctx)
 }

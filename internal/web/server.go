@@ -686,7 +686,6 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("GET /settings/email", s.requireOwner(s.emailPage))
 	mux.Handle("POST /settings/email", s.requireOwner(s.emailSubmit))
 	mux.Handle("POST /settings/email/test", s.requireOwner(s.emailTestSubmit))
-	mux.Handle("POST /settings/email/ask", s.requireOwner(s.emailAskSubmit))
 	mux.Handle("GET /appearance", s.require(auth.ManageServices, s.appearancePage))
 	mux.Handle("GET /settings/storage", s.requireOwner(s.storagePage))
 	mux.Handle("GET /monitoring", s.require(auth.ManageServices, s.monitoringPage))
