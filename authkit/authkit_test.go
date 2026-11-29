@@ -113,7 +113,15 @@ func TestSealer(t *testing.T) {
 	if _, err := other.Open(a); err == nil {
 		t.Error("opened with another key")
 	}
-	if _, err := s.Open(a[:len(a)-2] + "AA"); err == nil {
+	// One character changed in the middle, where it always changes the
+	// bytes (the last ones of base64 may only be padding bits, and they
+	// were sometimes "AA" already).
+	i := len("sealed1:") + (len(a)-len("sealed1:"))/2
+	swap := byte('A')
+	if a[i] == 'A' {
+		swap = 'B'
+	}
+	if _, err := s.Open(a[:i] + string(swap) + a[i+1:]); err == nil {
 		t.Error("a changed value opened")
 	}
 	if _, err := NewSealer([]byte("short")); err == nil {
