@@ -13,6 +13,7 @@ import (
 	"roostack.cloud/roostack/cloudapi"
 	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/config"
+	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/testwait"
 )
 
@@ -190,5 +191,69 @@ func TestEmailViaCloud(t *testing.T) {
 	h.post("/settings/email", form, h.srv.URL)
 	if fm.m.Via != "" || fm.m.Host != "smtp.example.com" {
 		t.Errorf("back to the SMTP server: %+v", fm.m)
+	}
+}
+
+// Asking again (SPEC.md §6.13): someone who turned down Roostack Cloud's
+// email, or didn't answer in time, has an Ask again button, which asks
+// Cloud to ask them again; Cloud's refusals are said in words. Someone
+// who has confirmed, or is still waiting, has none.
+func TestEmailAskAgain(t *testing.T) {
+	h, _ := loggedIn(t, auth.RoleOwner)
+	fm := &fakeMail{m: config.Mail{Via: config.MailViaCloud}}
+	h.server.Mail = fm
+	h.setSetup(&fakeSetup{p: allDone})
+	ctx := context.Background()
+	u, _ := h.store.UserByUsername(ctx, "u")
+	h.store.SetEmail(ctx, u.ID, "sam@example.com")
+	kimID, err := h.store.CreateUser(ctx, store.User{Username: "kim", PasswordHash: "x", Role: auth.RoleMember})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.store.SetEmail(ctx, kimID, "kim@example.com")
+
+	link, f := newCloudWith(t)
+	h.server.Cloud = link
+	link.Report = func(context.Context) (cloudapi.LabReport, error) {
+		return cloudapi.LabReport{Emails: []string{"sam@example.com", "kim@example.com"}}, nil
+	}
+	f.Confirmed = map[string]string{"sam@example.com": cloudapi.RecipientConfirmed, "kim@example.com": cloudapi.RecipientDeclined}
+	if _, err := link.Start(ctx, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.Confirm(link.Status().Waiting.Code)
+	testwait.For(t, 10*time.Second, func() bool { return link.Status().Linked })
+	if err := link.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, body := h.get("/settings/email")
+	if strings.Count(body, "Ask again</button>") != 1 || !strings.Contains(body, `name="email" value="kim@example.com"`) ||
+		!strings.Contains(body, "Turned down Roostack Cloud") {
+		t.Fatalf("only kim can be asked again: %s", body)
+	}
+
+	f.AskTooSoon = true
+	if code, body := h.post("/settings/email/ask", url.Values{"email": {"kim@example.com"}}, h.srv.URL); code != http.StatusBadRequest ||
+		!strings.Contains(body, "in the last 30 days") || len(f.AskedAgain) != 0 {
+		t.Errorf("too soon: %d", code)
+	}
+	f.AskTooSoon = false
+	if code, body := h.post("/settings/email/ask", url.Values{"email": {"sam@example.com"}}, h.srv.URL); code != http.StatusBadRequest ||
+		!strings.Contains(body, "doesn&#39;t need asking again") {
+		t.Errorf("someone who confirmed: %d", code)
+	}
+	_, body = h.post("/settings/email/ask", url.Values{"email": {"kim@example.com"}}, h.srv.URL)
+	if len(f.AskedAgain) != 1 || f.AskedAgain[0] != "kim@example.com" || !strings.Contains(body, "Roostack Cloud will ask kim@example.com again") ||
+		strings.Contains(body, "Ask again</button>") || !strings.Contains(body, "Cloud will email a link to confirm") {
+		t.Errorf("asked again: %v", f.AskedAgain)
+	}
+	if entries, _ := h.store.RecentAudit(ctx, 5); len(entries) == 0 || entries[0].Detail != "Roostack Cloud asked to ask kim@example.com again" {
+		t.Errorf("the history: %+v", entries)
+	}
+	// Didn't answer in time: also asked again.
+	if !unanswered(cloudapi.RecipientStatus{State: cloudapi.RecipientWaiting, Asked: time.Now().Add(-15 * 24 * time.Hour)}) ||
+		unanswered(cloudapi.RecipientStatus{State: cloudapi.RecipientWaiting, Asked: time.Now().Add(-time.Hour)}) ||
+		unanswered(cloudapi.RecipientStatus{State: cloudapi.RecipientWaiting}) {
+		t.Error("unanswered")
 	}
 }
