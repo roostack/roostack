@@ -839,7 +839,8 @@
      emails about the lab go to it once it has confirmed. */}}
 {{define "cloud-recipient"}}{{if eq .State "confirmed"}}<span class="dot dot-ok" aria-hidden="true"></span>Gets Roostack Cloud's emails about the lab
 {{- else if eq .State "declined"}}<span class="dot dot-none" aria-hidden="true"></span>Turned down Roostack Cloud's emails about the lab
-{{- else if eq .State "not_kept"}}<span class="dot dot-none" aria-hidden="true"></span>Not sent Roostack Cloud's emails: it takes the first 10 addresses of a lab
+{{- else if eq .State "not_kept"}}<span class="dot dot-none" aria-hidden="true"></span>Not sent Roostack Cloud's emails: it keeps only so many addresses for a lab (25 unless it allows more)
+{{- else if unanswered .}}<span class="dot dot-none" aria-hidden="true"></span>Didn't answer Roostack Cloud's email of {{when .Asked}}
 {{- else}}<span class="dot dot-warn" aria-hidden="true"></span>Hasn't confirmed Roostack Cloud's emails about the lab yet
   {{- if .Asked.IsZero}}: Cloud will email a link to confirm{{else}}: Cloud emailed a link {{when .Asked}}{{end}}
 {{- end}}{{end}}

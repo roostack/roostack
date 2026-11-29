@@ -55,6 +55,9 @@ func templateFuncs() template.FuncMap {
 
 		// Words, times and sizes, and how pages look.
 		"when": words.When,
+		// unanswered: Cloud's question to one of the lab's people ran out
+		// unanswered (its link works 14 days).
+		"unanswered": unanswered,
 		// daysText and certWarning are monitoring's (monitor.go).
 		"daysText":    monitor.DaysText,
 		"certWarning": func(st monitor.Status) string { return st.CertWarningText(time.Now()) },
