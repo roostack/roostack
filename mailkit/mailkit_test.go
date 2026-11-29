@@ -241,3 +241,18 @@ func readParts(t *testing.T, r io.Reader, boundary string) []part {
 
 // base64Reader decodes base64 (which skips the line breaks).
 func base64Reader(r io.Reader) io.Reader { return base64.NewDecoder(base64.StdEncoding, r) }
+
+// BodyHTML puts the text and someone else's HTML side by side, each
+// quoted-printable, with no mark.
+func TestBodyHTML(t *testing.T) {
+	ct, body, err := BodyHTML("Hello — there.", "<p>Hello &mdash; there.</p>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := string(body)
+	if !strings.HasPrefix(ct, "multipart/alternative; boundary=") || !strings.Contains(b, "Content-Type: text/plain; charset=utf-8") ||
+		!strings.Contains(b, "Hello =E2=80=94 there.") || !strings.Contains(b, "Content-Type: text/html; charset=utf-8") ||
+		!strings.Contains(b, "<p>Hello &mdash; there.</p>") || strings.Contains(b, "image/png") {
+		t.Errorf("%s\\n%s", ct, b)
+	}
+}
