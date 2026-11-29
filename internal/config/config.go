@@ -1082,6 +1082,10 @@ const (
 // Mail is the SMTP server Roostack sends email through (SPEC.md §6.13).
 // Its password is kept apart, in Paths.MailPasswordFile (0600).
 type Mail struct {
+	// Via is how email goes: MailViaCloud through Roostack Cloud, for a
+	// linked lab, or "" through the SMTP server below (SPEC.md §6.13).
+	// The server's settings are kept either way, for going back to it.
+	Via      string `yaml:"via,omitempty"`
 	Host     string `yaml:"host,omitempty"`
 	Port     int    `yaml:"port,omitempty"`
 	Security string `yaml:"security,omitempty"` // MailSTARTTLS or MailTLS
@@ -1090,8 +1094,12 @@ type Mail struct {
 	From string `yaml:"from,omitempty"`
 }
 
-// Configured reports whether email can be sent.
-func (m Mail) Configured() bool { return m.Host != "" && m.From != "" }
+// MailViaCloud sends the lab's email through Roostack Cloud (Mail.Via).
+const MailViaCloud = "cloud"
+
+// Configured reports whether email can be sent: through Roostack Cloud,
+// or through an SMTP server that's set up.
+func (m Mail) Configured() bool { return m.Via == MailViaCloud || m.Host != "" && m.From != "" }
 
 // Validate checks the config is usable.
 func (l Lab) Validate() error {

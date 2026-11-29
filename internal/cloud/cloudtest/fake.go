@@ -123,11 +123,18 @@ type Fake struct {
 	NoKeep   bool
 	Released []string
 	// Confirmed are the reported addresses' states other than waiting
-	// (confirmed, declined), by address; the first 10 reported are kept,
-	// the rest not, as Cloud does (LabInfo.Recipients). AskedAt is when
+	// (confirmed, declined), by address; the first 25 reported are kept,
+	// the rest not, as Cloud does by default (LabInfo.Recipients). AskedAt is when
 	// each kept one was asked to confirm (zero: held back).
 	Confirmed map[string]string
 	AskedAt   time.Time
+	// Mails are the emails labs sent through Cloud, in order: only to
+	// confirmed addresses (Confirmed) of the lab's last report. NoMail is
+	// a Cloud from before it sent labs' email (404); MailLimit refuses
+	// every email as past the day's limit.
+	Mails     []cloudapi.LabMail
+	NoMail    bool
+	MailLimit bool
 	// Bans are each relayed lab's CrowdSec bans as last sent.
 	Bans map[string][]string
 	// RelayStats is what the relay's statistics answer, and StatsQuery
@@ -407,7 +414,7 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			reply(w, cloudapi.NameAvailability{Available: true})
 		}
-	case known && rt.Lab && !(rt.Path == cloudapi.PathLabReport && f.NoReports) && !(rt.Path == cloudapi.PathLabNameRelease && f.NoKeep) &&
+	case known && rt.Lab && !(rt.Path == cloudapi.PathLabReport && f.NoReports) && !(rt.Path == cloudapi.PathLabNameRelease && f.NoKeep) && !(rt.Path == cloudapi.PathLabMail && f.NoMail) &&
 		!(rt.Path == cloudapi.PathLabNews && f.NoNews) && !(rt.Path == cloudapi.PathLabPublic && f.NoPublic):
 		f.labAPI(w, r, rt)
 	case r.Method == http.MethodPost && (r.URL.Path == cloudapi.PathRestoreChallenge || r.URL.Path == cloudapi.PathRestoreAccess ||
@@ -540,6 +547,22 @@ func (f *Fake) labAPI(w http.ResponseWriter, r *http.Request, rt cloudapi.Route)
 		}
 		f.Reports[id] = req
 		reply(w, map[string]any{})
+	case r.Method == http.MethodPost && r.URL.Path == cloudapi.PathLabMail:
+		var req cloudapi.LabMail
+		json.NewDecoder(r.Body).Decode(&req)
+		confirmed := false
+		for _, st := range f.recipients(id) {
+			confirmed = confirmed || st.Email == req.To && st.State == cloudapi.RecipientConfirmed
+		}
+		switch {
+		case f.MailLimit:
+			failCode(w, http.StatusTooManyRequests, cloudapi.MailLimit, "This lab has sent as many emails through Roostack Cloud today as it can.")
+		case !confirmed:
+			failCode(w, http.StatusForbidden, cloudapi.MailNotConfirmed, req.To+" hasn't confirmed they want this lab's email.")
+		default:
+			f.Mails = append(f.Mails, req)
+			reply(w, map[string]any{})
+		}
 	case r.Method == http.MethodPut && r.URL.Path == cloudapi.PathLabRecoveryIdentity:
 		var req cloudapi.RecoveryIdentity
 		json.NewDecoder(r.Body).Decode(&req)
@@ -851,6 +874,21 @@ func fail(w http.ResponseWriter, status int, msg string) {
 	json.NewEncoder(w).Encode(cloudapi.ErrorBody{Error: msg})
 }
 
+// Reported are the addresses of the lab's last report, nil before it
+// reports, safe to ask while the lab is reporting.
+func (f *Fake) Reported(labID string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Reports[labID].Emails
+}
+
+// failCode is fail with a code for the lab (cloudapi.ErrorBody.Code).
+func failCode(w http.ResponseWriter, status int, code, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(cloudapi.ErrorBody{Error: msg, Code: code})
+}
+
 func serial() *big.Int {
 	n, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 	if n.BitLen() < 64 {
@@ -1047,7 +1085,7 @@ func (f *Fake) recipients(id string) []cloudapi.RecipientStatus {
 		if st, ok := f.Confirmed[e]; ok {
 			r.State = st
 		}
-		if i >= 10 {
+		if i >= 25 {
 			r = cloudapi.RecipientStatus{Email: e, State: cloudapi.RecipientNotKept}
 		}
 		out = append(out, r)

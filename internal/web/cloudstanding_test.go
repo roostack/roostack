@@ -181,8 +181,10 @@ func TestProblemRecipients(t *testing.T) {
 // (waiting to confirm, confirmed), once the lab is linked and reports.
 func TestCloudRecipients(t *testing.T) {
 	h, _, _ := notifyHarness(t, auth.RoleOwner)
-	if _, body := h.get("/settings/email"); strings.Contains(body, "Roostack Cloud") {
-		t.Error("Roostack Cloud named before the lab is linked")
+	// Before linking, Cloud is only offered (greyed out) as a way to send.
+	if _, body := h.get("/settings/email"); strings.Contains(body, "Roostack Cloud&#39;s emails about the lab") ||
+		strings.Contains(body, "Roostack Cloud's emails about the lab") || !strings.Contains(body, `value="cloud" x-model="via" disabled`) {
+		t.Error("Roostack Cloud's emails named before the lab is linked")
 	}
 	link, f := newCloudWith(t)
 	h.server.Cloud = link

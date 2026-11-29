@@ -448,8 +448,10 @@ Waited for the code-quality review to finish (the maintainer, 2026-10-22); the m
 
 ## Email through Roostack Cloud, and services' email (SPEC §6.13; proposed 2026-11-23)
 
-- [ ] Settings → Email offers Roostack Cloud (linked labs) or your own mail server; Roostack's own email through Cloud, to the lab's confirmed people (Cloud's side: its DESIGN §8)
-  - [ ] The lab reports its people's addresses to Cloud, and the page shows who has confirmed
+- [x] Settings → Email offers Roostack Cloud (linked labs) or your own mail server; Roostack's own email through Cloud, to the lab's confirmed people (2026-11-29, SPEC §6.13 "As built"; Cloud's side: its DESIGN §8, branch `lab-mail`)
+  - [x] The lab reports its people's addresses to Cloud, and the page shows who has confirmed
+  - [ ] End to end on test, once Cloud's side is deployed with `labs_from` (Cloud's TASKS)
+  - [ ] Someone who said no or stopped Cloud's email has no way to be asked again but their address leaving the report and coming back: a "ask again" for the Owner, maybe
 - [ ] A local mail server for services, each with its own login, passing mail to Cloud or the Owner's server; refused on the lab, with the reason on the service's page, for someone who isn't a confirmed person when through Cloud
   - [ ] Choose the library (a dependency, with the maintainer), how containers reach it, and the package field for mail settings; then the registry's packages
 

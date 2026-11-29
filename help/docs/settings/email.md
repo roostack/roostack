@@ -1,9 +1,40 @@
 # Email
 
-Roostack can send email through your email provider's mail server (its
-*SMTP* server). Set it up in **Settings → Email**.
+Roostack can send email in two ways, which you choose in **Settings →
+Email**:
 
-## Setting it up
+- **Through Roostack Cloud,** for a lab linked to [Roostack
+  Cloud](cloud.md): there's nothing to set up.
+- **Your own mail server:** your email provider's mail server (its *SMTP*
+  server).
+
+## Through Roostack Cloud
+
+Roostack Cloud will send your lab's email only to the lab's own people,
+and to each of them only once they've said yes. When you choose it,
+Roostack will tell Roostack Cloud the address of everyone in the lab who
+has one, and Roostack Cloud will email each address once to ask whether
+they want your lab's email. Nothing more goes to an address until its
+owner says yes, and every email after that has a link to stop them. The
+question also lets someone say they never want to be asked again, by any
+lab.
+
+The emails come from Roostack Cloud's own address for labs, under your
+lab's name, such as "Smith family (via Roostack Cloud)". They're plain
+text with the same in HTML beside it, like Roostack's own, in a simpler
+layout. Roostack Cloud won't send more than 250 emails a day for one
+lab, and keeps 25 people per lab, those who get **Problems** first.
+
+**Who gets what**, at the bottom of the page, says how each person stands:
+confirmed, not confirmed yet, or turned down. Someone who hasn't confirmed
+gets nothing, and Roostack won't try their notifications again and again.
+A test email to someone who hasn't confirmed will say so.
+
+Your mail server's settings are kept when you choose Roostack Cloud, so
+you can go back to them. Roostack Cloud sends only to the lab's own
+people; if your lab needs to email anyone else, use your own mail server.
+
+## Your own mail server
 
 Your provider's help pages list its SMTP details, usually under "set up
 mail in another app" or "SMTP". You need:

@@ -83,15 +83,17 @@ restore is still linked.
 After it checks in each day, your lab tells Roostack Cloud its name (as it
 is now, in Settings → Name and look) and three more things, and nothing else:
 
-- **The email addresses of the people here who get the lab's problems**
-  (each person's address in Your account, if they get **Problems**:
-  see [Email](email.md)). Roostack Cloud's emails about your lab then go to
-  them too, not only to the account's Owner: a name approved or refused, a
-  suspension, the lab not heard from for days, or its recovery key used.
-  Roostack Cloud will first email each address once, asking whether it may;
-  nothing more will go to an address until its owner says yes. Each email
-  after that says why that person is getting it, with a link to stop them.
-  Roostack Cloud keeps 10 addresses per lab.
+- **The email addresses of the lab's people:** those who get the lab's
+  problems (each person's address in Your account, if they get
+  **Problems**: see [Email](email.md)), or everyone with an address if your
+  lab's email goes [through Roostack Cloud](email.md#through-roostack-cloud).
+  Roostack Cloud's emails about your lab then go to them too, not only to
+  the account's Owner: a name approved or refused, a suspension, the lab
+  not heard from for days, or its recovery key used. Roostack Cloud will
+  first email each address once, asking whether it may; nothing more will
+  go to an address until its owner says yes. Each email after that says why
+  that person is getting it, with a link to stop them. Roostack Cloud keeps
+  25 addresses per lab.
 - **Each server's last backup to Roostack Cloud**, if it backs up there,
   with the server's name, so your lab's page on Roostack Cloud can show
   it.
@@ -101,7 +103,7 @@ is now, in Settings → Name and look) and three more things, and nothing else:
 
 **Emails to** on the page lists each address and how it stands: getting
 Roostack Cloud's emails, not confirmed yet (and when Roostack Cloud emailed
-the link), turned down, or past the 10 it keeps. **Settings → Email** says
+the link), turned down, or past the 25 it keeps. **Settings → Email** says
 the same under each person. **Details** says when your lab last told
 Roostack Cloud. Someone who stops getting Problems emails or removes their
 address will drop off at the next day's report.
