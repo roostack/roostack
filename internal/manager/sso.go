@@ -190,15 +190,28 @@ type SecretKeeper interface {
 	Replace(ctx context.Context, name string, value []byte) error
 }
 
+// mailPassword is a service's password for the controller's mail server,
+// when it runs on another server (SPEC.md §6.13): made the first time and
+// kept here as a Podman secret of the same name, which the mail server
+// checks the service's login against, as for its own services.
+func (m *Manager) mailPassword(ctx context.Context, service string) ([]byte, error) {
+	return m.keptSecret(ctx, generate.MailSecretName(service))
+}
+
 // clientSecret is an OIDC app's client secret for its server, when it
 // runs on another one (SPEC.md §5.2): the controller makes it the first
 // time and keeps it as a Podman secret of the same name, which the
 // sign-in page checks the app's requests against, as for its own apps.
 func (m *Manager) clientSecret(ctx context.Context, service string) ([]byte, error) {
+	return m.keptSecret(ctx, generate.SSOSecretName(service))
+}
+
+// keptSecret is a random secret the controller keeps as a Podman secret
+// of that name, made the first time it's asked for.
+func (m *Manager) keptSecret(ctx context.Context, name string) ([]byte, error) {
 	if m.ClientSecrets == nil {
 		return nil, errors.New("no secrets on the controller")
 	}
-	name := generate.SSOSecretName(service)
 	if v, err := m.ClientSecrets.Read(ctx, name); err == nil && len(v) > 0 {
 		return v, nil
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/pkgspec"
 	"roostack.cloud/roostack/internal/pkgtest"
@@ -64,6 +65,22 @@ func TestMail(t *testing.T) {
 		if f.Content != unit && strings.Contains(f.Content, "roostack-mail") {
 			t.Errorf("%s has the mail server too", f.Name)
 		}
+	}
+
+	// On another server: the controller's mail server over Roostack's
+	// network, and the password the controller hands over.
+	node := testLab()
+	node.Role, node.NodeID = config.RoleNode, "server-2"
+	out, err = Service(node, p, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, f := range out.Quadlets {
+		found = found || strings.Contains(f.Content, "AddHost=roostack-mail:100.96.0.1\n")
+	}
+	if !found || !slices.Contains(out.Secrets, Secret{Name: "roostack-vaultwarden-mail-password"}) {
+		t.Errorf("on another server: secrets %+v", out.Secrets)
 	}
 
 	// A mail part naming an unknown container, or a secret that isn't the
