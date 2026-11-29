@@ -26,3 +26,21 @@ func (s *Service) SendMail(ctx context.Context, m cloudapi.LabMail) error {
 	}
 	return s.client.do(ctx, true, http.MethodPost, cloudapi.PathLabMail, m, nil)
 }
+
+// AskAgain asks Cloud to ask one of the lab's people again whether they
+// want its email (SPEC.md §6.13), the Owner's choice after they said no,
+// stopped it, or didn't answer in time, then checks in so the page shows
+// how it stands. Cloud's refusal is an *Error with its Code
+// (cloudapi.AskTooSoon, AskNever, AskNotNeeded).
+func (s *Service) AskAgain(ctx context.Context, email string) error {
+	s.mu.Lock()
+	linked := s.st.Linked
+	s.mu.Unlock()
+	if !linked {
+		return ErrNotLinked
+	}
+	if err := s.client.do(ctx, true, http.MethodPost, cloudapi.PathLabRecipientAsk, cloudapi.RecipientAsk{Email: email}, nil); err != nil {
+		return err
+	}
+	return s.Check(ctx)
+}

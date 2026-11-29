@@ -135,6 +135,11 @@ type Fake struct {
 	Mails     []cloudapi.LabMail
 	NoMail    bool
 	MailLimit bool
+	// AskedAgain are the addresses labs asked Cloud to ask again, in
+	// order: a declined one goes back to waiting (Confirmed); AskTooSoon
+	// refuses every one as asked too recently.
+	AskedAgain []string
+	AskTooSoon bool
 	// Bans are each relayed lab's CrowdSec bans as last sent.
 	Bans map[string][]string
 	// RelayStats is what the relay's statistics answer, and StatsQuery
@@ -414,7 +419,7 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			reply(w, cloudapi.NameAvailability{Available: true})
 		}
-	case known && rt.Lab && !(rt.Path == cloudapi.PathLabReport && f.NoReports) && !(rt.Path == cloudapi.PathLabNameRelease && f.NoKeep) && !(rt.Path == cloudapi.PathLabMail && f.NoMail) &&
+	case known && rt.Lab && !(rt.Path == cloudapi.PathLabReport && f.NoReports) && !(rt.Path == cloudapi.PathLabNameRelease && f.NoKeep) && !(rt.Path == cloudapi.PathLabMail && f.NoMail) && !(rt.Path == cloudapi.PathLabRecipientAsk && f.NoMail) &&
 		!(rt.Path == cloudapi.PathLabNews && f.NoNews) && !(rt.Path == cloudapi.PathLabPublic && f.NoPublic):
 		f.labAPI(w, r, rt)
 	case r.Method == http.MethodPost && (r.URL.Path == cloudapi.PathRestoreChallenge || r.URL.Path == cloudapi.PathRestoreAccess ||
@@ -561,6 +566,19 @@ func (f *Fake) labAPI(w http.ResponseWriter, r *http.Request, rt cloudapi.Route)
 			failCode(w, http.StatusForbidden, cloudapi.MailNotConfirmed, req.To+" hasn't confirmed they want this lab's email.")
 		default:
 			f.Mails = append(f.Mails, req)
+			reply(w, map[string]any{})
+		}
+	case r.Method == http.MethodPost && r.URL.Path == cloudapi.PathLabRecipientAsk:
+		var req cloudapi.RecipientAsk
+		json.NewDecoder(r.Body).Decode(&req)
+		switch {
+		case f.Confirmed[req.Email] != cloudapi.RecipientDeclined:
+			failCode(w, http.StatusConflict, cloudapi.AskNotNeeded, req.Email+" doesn't need asking again.")
+		case f.AskTooSoon:
+			failCode(w, http.StatusTooManyRequests, cloudapi.AskTooSoon, "Roostack Cloud asked "+req.Email+" again recently.")
+		default:
+			delete(f.Confirmed, req.Email)
+			f.AskedAgain = append(f.AskedAgain, req.Email)
 			reply(w, map[string]any{})
 		}
 	case r.Method == http.MethodPut && r.URL.Path == cloudapi.PathLabRecoveryIdentity:

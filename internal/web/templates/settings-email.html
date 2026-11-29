@@ -62,6 +62,8 @@
 {{with .Recipients}}
 <section class="card section" id="who">
   <h2>Who gets what</h2>
+  {{with $.Asked}}{{notice "ok" (printf "Roostack Cloud will ask %s again, within its limits." .)}}{{end}}
+  {{with $.AskError}}<p class="error" role="alert">{{.}}</p>{{end}}
   <p class="hint">Each person chooses on their account's <a href="/account/notifications">Email and notifications</a> page.
     Everyone with an address also gets security emails about their own account.{{if eq $.Mail.Via "cloud"}} Through Roostack Cloud,
     each person gets the lab's email, and Cloud's own about the lab, once they've confirmed from a link Cloud emails them.
@@ -72,7 +74,9 @@
       <small class="hint">{{if .Email}}{{.Email}} · {{if .Groups}}{{range $i, $g := .Groups}}{{if $i}}, {{end}}{{$g}}{{end}}{{else}}their own account's security only{{end}}
         {{- else}}No address: no email{{end}}</small>
       {{- with .Cloud}}<br><small class="hint">{{template "cloud-recipient" .}}</small>
-      {{- else}}{{if .CloudNext}}<br><small class="hint">Roostack Cloud will hear of them at the lab's next daily check-in</small>{{end}}{{end}}</span></li>{{end}}
+      {{- else}}{{if .CloudNext}}<br><small class="hint">Roostack Cloud will hear of them at the lab's next daily check-in</small>{{end}}{{end}}</span>
+      {{- if .AskAgain}}<form method="post" action="/settings/email/ask"><input type="hidden" name="email" value="{{.Email}}">
+        <button type="submit" class="secondary small">Ask again</button></form>{{end}}</li>{{end}}
   </ul>
 </section>
 {{end}}
