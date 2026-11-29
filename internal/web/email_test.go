@@ -145,6 +145,13 @@ func TestEmailViaCloud(t *testing.T) {
 		t.Errorf("chosen while not linked: %d, %+v", code, fm.m)
 	}
 
+	// Chosen, then unlinked: the page says email can't go out.
+	fm.m.Via = config.MailViaCloud
+	if _, body := h.get("/settings/email"); !strings.Contains(body, "until you link it again or choose your own mail server") {
+		t.Error("chosen but not linked: no warning")
+	}
+	fm.m.Via = ""
+
 	link, f := newCloudWith(t)
 	h.server.Cloud = link
 	link.Report = func(context.Context) (cloudapi.LabReport, error) {
