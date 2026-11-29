@@ -394,5 +394,7 @@ func oneLine(s string) string {
 // errorLog sends go-smtp's own errors to the log.
 type errorLog struct{ log *slog.Logger }
 
-func (e errorLog) Printf(format string, v ...any) { e.log.Warn("mail server: " + fmt.Sprintf(format, v...)) }
-func (e errorLog) Println(v ...any)               { e.log.Warn("mail server: " + fmt.Sprint(v...)) }
+func (e errorLog) Printf(format string, v ...any) {
+	e.log.Warn("mail server: " + fmt.Sprintf(format, v...))
+}
+func (e errorLog) Println(v ...any) { e.log.Warn("mail server: " + fmt.Sprint(v...)) }

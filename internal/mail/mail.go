@@ -68,6 +68,9 @@ type Service struct {
 	// Cloud sends through Roostack Cloud when the settings say so (nil:
 	// not linked on this server).
 	Cloud CloudMail
+	// ServiceTitle is a service's title, which its email comes from (nil
+	// or "": its name).
+	ServiceTitle func(service string) string
 }
 
 // Settings are the saved settings, and whether a password is saved.
