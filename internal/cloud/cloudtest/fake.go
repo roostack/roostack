@@ -373,6 +373,13 @@ func (f *Fake) Identity(labID string) []byte {
 }
 
 // Labs are the linked labs' IDs.
+// Count is how many "METHOD path" requests the fake has had.
+func (f *Fake) Count(request string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.Requests[request]
+}
+
 func (f *Fake) Labs() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

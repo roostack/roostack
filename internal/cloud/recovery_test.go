@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"roostack.cloud/roostack/cloudapi"
+	"roostack.cloud/roostack/internal/cloud/cloudtest"
 	"roostack.cloud/roostack/internal/testwait"
 )
 
@@ -31,6 +32,20 @@ func TestRecoveryIdentity(t *testing.T) {
 	}
 }
 
+// waitRegistered waits until the lab has registered its recovery identity
+// after linking, in the background: Cloud has it, and the lab has saved
+// that it did, so nothing is still writing to its folder when the test
+// ends or racing a check that would register it again.
+func waitRegistered(t *testing.T, f *cloudtest.Fake, s *Service, labID string) {
+	t.Helper()
+	testwait.For(t, 10*time.Second, func() bool {
+		s.mu.Lock()
+		saved := s.st.RecoveryIdentity
+		s.mu.Unlock()
+		return saved != nil && bytes.Equal(f.Identity(labID), saved)
+	})
+}
+
 // A linked lab registers its recovery identity; with the recovery key
 // alone, a new install can then read the lab's backups in Cloud. A new
 // recovery key replaces the identity, and the old key stops working. A
@@ -44,7 +59,10 @@ func TestRestoreFromCloud(t *testing.T) {
 	labID := s.Status().LabID
 	f.RestoreRepositories = map[string][]string{labID: {"s3:https://storage.test/b/labs/l/n-1"}}
 	id, _ := RecoveryIdentity(key)
-	testwait.For(t, 10*time.Second, func() bool { return bytes.Equal(f.Identities[labID], id.Public().(ed25519.PublicKey)) })
+	waitRegistered(t, f, s, labID)
+	if !bytes.Equal(f.Identity(labID), id.Public().(ed25519.PublicKey)) {
+		t.Error("Cloud has another identity for the lab")
+	}
 	// The registration was signed over the lab's ID (review M10): one
 	// signed for another lab's, or unsigned, is refused.
 	other, _ := RecoveryIdentity("another lab's key")
@@ -80,7 +98,7 @@ func TestRestoreFromCloud(t *testing.T) {
 
 	// A new recovery key: told at the next check (or at once, by the key
 	// change), and only once.
-	registered := f.Requests["PUT "+cloudapi.PathLabRecoveryIdentity]
+	registered := f.Count("PUT " + cloudapi.PathLabRecoveryIdentity)
 	key = "the second recovery key"
 	if err := s.Check(ctx); err != nil {
 		t.Fatal(err)
@@ -88,7 +106,7 @@ func TestRestoreFromCloud(t *testing.T) {
 	if err := s.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n := f.Requests["PUT "+cloudapi.PathLabRecoveryIdentity] - registered; n != 1 {
+	if n := f.Count("PUT "+cloudapi.PathLabRecoveryIdentity) - registered; n != 1 {
 		t.Errorf("registered %d times for the new key, want 1", n)
 	}
 	if _, err := fresh.RestoreAccess(ctx, "the first recovery key"); err == nil {
@@ -108,7 +126,7 @@ func TestRestoreFromCloud(t *testing.T) {
 	}
 	link(t, f, s, "")
 	newID := s.Status().LabID
-	testwait.For(t, 10*time.Second, func() bool { return f.Identities[newID] != nil })
+	waitRegistered(t, f, s, newID)
 	acc, err = fresh.RestoreAccess(ctx, key)
 	if err != nil || len(acc.Labs) != 2 || acc.Labs[0].LabID != newID || !acc.Labs[0].UnlinkedAt.IsZero() ||
 		acc.Labs[1].LabID != labID || acc.Labs[1].UnlinkedAt.IsZero() || len(acc.Labs[1].Repositories) != 1 {
@@ -126,7 +144,7 @@ func TestRelinkWithRecoveryKey(t *testing.T) {
 	s.RecoveryKey = func() (string, error) { return "a recovery key", nil }
 	link(t, f, s, "")
 	labID := s.Status().LabID
-	testwait.For(t, 10*time.Second, func() bool { return f.Identities[labID] != nil })
+	waitRegistered(t, f, s, labID)
 	before := s.Status().CertFingerprint
 
 	f.Revoke(labID)
