@@ -398,3 +398,6 @@ func (e errorLog) Printf(format string, v ...any) {
 	e.log.Warn("mail server: " + fmt.Sprintf(format, v...))
 }
 func (e errorLog) Println(v ...any) { e.log.Warn("mail server: " + fmt.Sprint(v...)) }
+
+// Add records an event, as the server does (for other packages' tests).
+func (r *Recent) Add(service string, e Event) { r.add(service, e) }

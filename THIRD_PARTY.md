@@ -18,6 +18,8 @@ Compiled into the `roostack` binary or served by it.
 | [libc, mathutil, memory](https://gitlab.com/cznic) | BSD-3-Clause | The modernc.org Authors | Used by SQLite for Go (Go: `modernc.org/libc`, `modernc.org/mathutil`, `modernc.org/memory`) |
 | [Go crypto, net and sys](https://go.googlesource.com/crypto) | BSD-3-Clause | The Go Authors | Password hashing (argon2id), reading SSH keys, and the lab's DNS server (Go: `golang.org/x/crypto`, `golang.org/x/net`, `golang.org/x/sys`) |
 | [YAML for Go](https://github.com/yaml/go-yaml) | MIT and Apache 2.0 | The go-yaml Authors | (Go: `go.yaml.in/yaml/v3`) |
+| [go-smtp](https://github.com/emersion/go-smtp) | MIT | The Go Authors, Gleez Technologies and emersion | The lab's own mail server for its services (Go: `github.com/emersion/go-smtp`) |
+| [go-sasl](https://github.com/emersion/go-sasl) | MIT | emersion | Used by go-smtp for services' logins (Go: `github.com/emersion/go-sasl`) |
 | [qr](https://pkg.go.dev/rsc.io/qr) | BSD-3-Clause | The Go Authors (Russ Cox) | QR codes for two-factor setup (Go: `rsc.io/qr`) |
 | [go-webauthn](https://github.com/go-webauthn/webauthn) | BSD-3-Clause | The go-webauthn Authors | Passkeys (Go: `github.com/go-webauthn/webauthn`, `github.com/go-webauthn/x`) |
 | [CBOR and float16](https://github.com/fxamacker/cbor) | MIT | Faye Amacker and Montgomery Edwards⁴⁴⁸ | Used by go-webauthn to read what a device sends (Go: `github.com/fxamacker/cbor/v2`, `github.com/x448/float16`) |

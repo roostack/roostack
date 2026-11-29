@@ -995,6 +995,16 @@ func (m *Manager) ServicePackage(name string) (*pkgspec.Package, error) {
 	return p, err
 }
 
+// ServiceTitle is an installed service's title ("" if it isn't one), for
+// the email it sends through the lab's mail server (SPEC.md §6.13).
+func (m *Manager) ServiceTitle(name string) string {
+	p, _, err := m.installedService(name)
+	if err != nil {
+		return ""
+	}
+	return p.Title
+}
+
 // installedService loads an installed service (by its name, which is its
 // package's for a first copy) and its package. The package's Title is
 // the service's own, if it has one, for the messages that use it.
