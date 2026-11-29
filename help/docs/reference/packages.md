@@ -436,10 +436,11 @@ routes:
     app its own login there and pass its email on the way **Settings →
     Email** says: through Roostack Cloud, only to the lab's people who
     have confirmed they want its email, or through the lab's own mail
-    server, to anyone, from the lab's address under the app's name. The
-    settings are given whether or not the lab can send email yet, so
-    nothing needs restarting when it can; until then the mail server will
-    refuse the app's email, and the service's page will say why.
+    server, to anyone, from the lab's address under the app's name.
+    Roostack will give the app these settings only once the lab can send
+    email, since many apps turn things on only when they have them; until
+    then the app will behave as it does without email, and when an Owner
+    sets email up, Roostack will restart the app with them.
 
     - `env`: variables for the named containers (container, then
       variable), replacing their own value of the same name. Templates

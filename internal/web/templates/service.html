@@ -295,17 +295,18 @@
   {{with .SSO}}{{template "sso-card" .}}{{end}}
   {{with .MailCard}}<section class="card" id="email">
     <div class="card-head"><h2>Email</h2></div>
-    <p>{{$.Service.Title}} sends its email through Roostack, which gave it a login of its own.
-      {{- if not .Ready}} Roostack can't send email yet, so it will refuse {{$.Service.Title}}'s until an Owner sets it up in <a href="/settings/email">Settings → Email</a>.
-      {{- else if .ViaCloud}} Roostack passes it on through Roostack Cloud, only to the lab's people who have confirmed they want its email.
-      {{- else}} Roostack passes it on through the mail server set in <a href="/settings/email">Settings → Email</a>, to anyone, from the lab's address under {{$.Service.Title}}'s name.{{end}}</p>
+    {{if not .Ready}}<p>{{$.Service.Title}} has no email settings yet, because the lab can't send email. Once an Owner sets it up in
+      <a href="/settings/email">Settings → Email</a>, Roostack will restart {{$.Service.Title}} with a login of its own on the lab's mail server.</p>
+    {{- else}}<p>{{$.Service.Title}} sends its email through Roostack, which gave it a login of its own.
+      {{- if .ViaCloud}} Roostack passes it on through Roostack Cloud, only to the lab's people who have confirmed they want its email: email to anyone else won't be sent.
+      {{- else}} Roostack passes it on through the mail server set in <a href="/settings/email">Settings → Email</a>, to anyone, from the lab's address under {{$.Service.Title}}'s name.{{end}}</p>{{end}}
     {{with .Note}}<p class="hint">{{.}}</p>{{end}}
     {{with .Recent}}<details class="technical"><summary>Its last emails</summary>
       <table class="records"><tr><th>When</th><th>To</th><th>What happened</th></tr>
       {{range .}}<tr><td>{{when .At}}</td><td>{{.To}}{{with .Subject}}<br><small class="hint">{{.}}</small>{{end}}</td>
         <td>{{if .Refused}}<span class="dot dot-bad" aria-hidden="true"></span>Refused: {{.Refused}}{{else if .Failed}}<span class="dot dot-warn" aria-hidden="true"></span>Not sent this time, so {{$.Service.Title}} will try again{{else}}<span class="dot dot-ok" aria-hidden="true"></span>Sent{{end}}</td></tr>{{end}}
       </table></details>
-    {{else}}<p class="hint">It hasn't sent any email since Roostack last started.</p>{{end}}
+    {{else}}{{if .Ready}}<p class="hint">It hasn't sent any email since Roostack last started.</p>{{end}}{{end}}
   </section>{{end}}
   <section class="card">
     <div class="card-head"><h2 id="settings">Settings</h2>{{if .CanManage}}<a class="button secondary small" href="/services/{{.Service.Name}}/settings">Edit settings</a>{{end}}</div>

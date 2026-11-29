@@ -29,14 +29,15 @@ func (m mailPackages) ServicePackage(name string) (*pkgspec.Package, error) { re
 
 // A service taking its email settings from Roostack (SPEC.md §6.13) has
 // an Email card for those who manage it: how the lab sends its email, or
-// that it can't yet, and its last emails, sent or refused with why.
+// that it has no settings until the lab can send, and its last emails,
+// sent or refused with why.
 func TestServiceMailCard(t *testing.T) {
 	h, fm := loggedIn(t, auth.RoleOwner)
 	h.server.Manager = mailPackages{fm}
 	fmail := &fakeMail{}
 	h.server.Mail = fmail
-	if _, body := h.get("/services/vaultwarden"); !strings.Contains(body, `id="email"`) || !strings.Contains(body, "Roostack can't send email yet") ||
-		!strings.Contains(body, "It emails sign-up links and two-factor codes.") || !strings.Contains(body, "hasn't sent any email") {
+	if _, body := h.get("/services/vaultwarden"); !strings.Contains(body, `id="email"`) || !strings.Contains(body, "has no email settings yet, because the lab can't send email") ||
+		!strings.Contains(body, "It emails sign-up links and two-factor codes.") || strings.Contains(body, "hasn't sent any email") {
 		t.Fatalf("not set up: %s", body)
 	}
 
@@ -48,7 +49,7 @@ func TestServiceMailCard(t *testing.T) {
 	s.Recent().Add("vaultwarden", mailrelay.Event{At: time.Now(), To: "stranger@example.com",
 		Refused: "stranger@example.com isn't one of this lab's people who have confirmed they want its email."})
 	_, body := h.get("/services/vaultwarden")
-	for _, want := range []string{"only to the lab's people who have confirmed", "Your sign-up link", "Sent", "Refused: stranger@example.com isn"} {
+	for _, want := range []string{"only to the lab's people who have confirmed", "email to anyone else won't be sent", "Your sign-up link", "Sent", "Refused: stranger@example.com isn"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("through Cloud, no %q", want)
 		}

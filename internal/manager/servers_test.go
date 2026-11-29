@@ -273,6 +273,20 @@ func TestAssignmentsPerServer(t *testing.T) {
 	if !strings.Contains(string(site), "reverse_proxy 100.96.0.2:") {
 		t.Errorf("the controller's Caddy should forward forgejo to the vps:\n%s", site)
 	}
+
+	// Each server is told whether the lab can send email, as Settings →
+	// Email has it at the time, for services' mail settings (SPEC.md
+	// §6.13).
+	for _, want := range []bool{true, false} {
+		m.SetMailReady(want) // applies, as it's changed
+		m.Wait()
+		vps.mu.Lock()
+		got := vps.last.Lab.MailReady
+		vps.mu.Unlock()
+		if got != want || m.labNow().MailReady != want {
+			t.Errorf("the lab can send email: told %v, want %v", got, want)
+		}
+	}
 	if _, err := os.Stat(filepath.Join(m.Lab.Paths.QuadletDir(), "roostack-forgejo-app.container")); err == nil {
 		t.Error("forgejo's containers must not run on the controller")
 	}

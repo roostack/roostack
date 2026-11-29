@@ -16,7 +16,8 @@ import (
 // replaces the container's own; its password comes as a Podman secret
 // Roostack makes on the service's server; the mail server's name points
 // at the server (host-gateway, docs/ASSUMPTIONS.md V29). A container the
-// mail part doesn't name gets none of it.
+// mail part doesn't name gets none of it, and until the lab can send email
+// no container does, though the password is made all the same.
 func TestMail(t *testing.T) {
 	p, err := pkgspec.Load(pkgtest.File("vaultwarden"))
 	if err != nil {
@@ -41,7 +42,23 @@ func TestMail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := Service(testLab(), p, in)
+	// Before the lab can send email: no settings, as an app without email.
+	lab := testLab()
+	out, err := Service(lab, p, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range out.Quadlets {
+		if strings.Contains(f.Content, "SMTP_") || strings.Contains(f.Content, "roostack-mail") {
+			t.Errorf("%s has email settings before the lab can send:\n%s", f.Name, f.Content)
+		}
+	}
+	if !out.Mail || !slices.Contains(out.Secrets, Secret{Name: "roostack-vaultwarden-mail-password", Generate: true}) {
+		t.Errorf("before the lab can send: mail %v, secrets %+v", out.Mail, out.Secrets)
+	}
+
+	lab.MailReady = true
+	out, err = Service(lab, p, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +87,7 @@ func TestMail(t *testing.T) {
 	// On another server: the controller's mail server over Roostack's
 	// network, and the password the controller hands over.
 	node := testLab()
-	node.Role, node.NodeID = config.RoleNode, "server-2"
+	node.Role, node.NodeID, node.MailReady = config.RoleNode, "server-2", true
 	out, err = Service(node, p, in)
 	if err != nil {
 		t.Fatal(err)

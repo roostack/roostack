@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,9 +18,11 @@ import (
 )
 
 // Owners set the SMTP server (the password is never shown again) and send
-// a test email; everyone sets their own address.
+// a test email; everyone sets their own address. Once the lab can send,
+// services that send email are given the mail server, and the page says
+// so.
 func TestEmailSettings(t *testing.T) {
-	h, _ := loggedIn(t, auth.RoleOwner)
+	h, fmgr := loggedIn(t, auth.RoleOwner)
 	fm := &fakeMail{}
 	h.server.Mail = fm
 	h.setSetup(&fakeSetup{p: allDone})
@@ -33,9 +36,16 @@ func TestEmailSettings(t *testing.T) {
 	}
 	form := url.Values{"host": {"smtp.example.com"}, "port": {"587"}, "security": {"starttls"}, "username": {"sam@example.com"},
 		"password": {"app-password"}, "from": {"roostack@lab.example.com"}}
-	h.post("/settings/email", form, h.srv.URL)
+	_, body = h.post("/settings/email", form, h.srv.URL)
 	if fm.m.Host != "smtp.example.com" || fm.password != "app-password" {
 		t.Fatalf("saved %+v", fm.m)
+	}
+	if !strings.Contains(body, "Roostack will restart the services that send email") || !slices.Contains(fmgr.serverOps, "mail ready: true") {
+		t.Errorf("services aren't given the mail server: %v", fmgr.serverOps)
+	}
+	if _, body = h.post("/settings/email", form, h.srv.URL); strings.Contains(body, "will restart the services") ||
+		!strings.Contains(body, "Saved. Send a test email to check it works.") {
+		t.Error("saved again, services restart again")
 	}
 	if _, body = h.get("/settings/email"); strings.Contains(body, "app-password") || !strings.Contains(body, "Saved: leave empty to keep it") {
 		t.Error("the password is never shown again")
@@ -173,6 +183,7 @@ func TestEmailViaCloud(t *testing.T) {
 	testwait.For(t, 10*time.Second, func() bool { return len(f.Reported(link.Status().LabID)) > 0 })
 	_, body := h.get("/settings/email")
 	for _, want := range []string{`data-via="cloud"`, "each person gets the lab's email, and Cloud's own about the lab",
+		"one a service sends to anyone else won't be sent",
 		`x-bind:disabled="via !== 'own'" x-cloak`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page through Cloud has no %q", want)

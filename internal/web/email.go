@@ -49,7 +49,7 @@ func (s *Server) renderEmail(w http.ResponseWriter, r *http.Request, extra map[s
 		m.From = "no_reply@" + s.Domain
 	}
 	data["Mail"], data["HasPassword"] = m, hasPassword
-	data["TestTo"], data["Saved"] = currentUser(r).Email, r.URL.Query().Get("saved") == "1"
+	data["TestTo"], data["Saved"] = currentUser(r).Email, r.URL.Query().Get("saved")
 	// Who gets what: each person's address and groups, and how those
 	// getting problems stand with Roostack Cloud (SPEC.md §6.6).
 	var cloudSt cloud.Status
@@ -110,6 +110,7 @@ func (s *Server) emailSubmit(w http.ResponseWriter, r *http.Request) {
 		s.emailViaCloud(w, r)
 		return
 	}
+	before, _ := s.Mail.Settings()
 	port, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("port")))
 	m := config.Mail{Host: strings.TrimSpace(r.FormValue("host")), Port: port, Security: r.FormValue("security"),
 		Username: strings.TrimSpace(r.FormValue("username")), From: strings.TrimSpace(r.FormValue("from"))}
@@ -123,7 +124,7 @@ func (s *Server) emailSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Store.Audit(r.Context(), currentUser(r), "email", "SMTP server set to "+m.Host)
-	redirect(w, r, "/settings/email?saved=1")
+	s.emailSaved(w, r, before, m)
 }
 
 // emailViaCloud sends the lab's email through Roostack Cloud from now on
@@ -132,6 +133,7 @@ func (s *Server) emailSubmit(w http.ResponseWriter, r *http.Request) {
 // confirm now rather than at the next daily check-in.
 func (s *Server) emailViaCloud(w http.ResponseWriter, r *http.Request) {
 	m, _ := s.Mail.Settings()
+	before := m
 	if s.Cloud == nil || !s.Cloud.Status().Linked {
 		s.renderEmail(w, r, map[string]any{"Error": "Link the lab to Roostack Cloud first, in Settings → Roostack Cloud."})
 		return
@@ -149,6 +151,20 @@ func (s *Server) emailViaCloud(w http.ResponseWriter, r *http.Request) {
 			s.Log.Warn("checking in with Roostack Cloud after choosing it for email", "err", err)
 		}
 	}()
+	s.emailSaved(w, r, before, m)
+}
+
+// emailSaved tells the manager whether the lab can send email now, so
+// that services get the mail server's settings once it can (SPEC.md
+// §6.13), and says so when that's new.
+func (s *Server) emailSaved(w http.ResponseWriter, r *http.Request, before, after config.Mail) {
+	if s.Manager != nil {
+		s.Manager.SetMailReady(after.Configured())
+	}
+	if !before.Configured() && after.Configured() {
+		redirect(w, r, "/settings/email?saved=ready")
+		return
+	}
 	redirect(w, r, "/settings/email?saved=1")
 }
 

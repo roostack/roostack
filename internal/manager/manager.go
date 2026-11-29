@@ -151,6 +151,9 @@ type Manager struct {
 	// saved is lab.yaml as last saved while running (saveLab); nil until
 	// the first change, when it's Lab.
 	saved atomic.Pointer[config.Lab]
+	// mailReady is whether the lab can send email, once Settings → Email
+	// has said (SetMailReady); Lab's, as lab.yaml was read, until then.
+	mailReady atomic.Pointer[bool]
 
 	// Services: those the controller is restoring (restore.go), those
 	// updating (update.go) and those being switched to their brought data
@@ -238,10 +241,31 @@ type waits struct {
 // and the registry's stops are read from here; Lab's other settings change
 // only with a restart.
 func (m *Manager) labNow() config.Lab {
-	if l := m.saved.Load(); l != nil {
-		return *l
+	l := m.Lab
+	if saved := m.saved.Load(); saved != nil {
+		l = *saved
 	}
-	return m.Lab
+	if ready := m.mailReady.Load(); ready != nil {
+		l.MailReady = *ready
+	}
+	return l
+}
+
+// SetMailReady tells the manager whether the lab can send email now, as
+// Settings → Email has it, and applies if that changed, so that services
+// get the lab's mail server's settings or lose them (SPEC.md §6.13).
+func (m *Manager) SetMailReady(ready bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.labNow().MailReady == ready {
+		return
+	}
+	m.mailReady.Store(&ready)
+	reason := "Email is set up now, so services that send email are getting the lab's mail server's settings"
+	if !ready {
+		reason = "Email isn't set up any more, so services that send email are losing the lab's mail server's settings"
+	}
+	m.startApplyLocked(reason)
 }
 
 // saveLab saves a change to lab.yaml (UpdateLab, if set) and makes it

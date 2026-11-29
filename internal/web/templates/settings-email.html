@@ -6,7 +6,8 @@
   </div>
 </div>
 <section class="card">
-  {{if .Saved}}{{notice "ok" "Saved. Send a test email to check it works."}}{{end}}
+  {{if eq .Saved "ready"}}{{notice "ok" "Saved. Roostack will restart the services that send email, giving them the lab's mail server, and you can send a test email to check it works."}}
+  {{- else if .Saved}}{{notice "ok" "Saved. Send a test email to check it works."}}{{end}}
   {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
   {{if and (eq .Mail.Via "cloud") (not .CloudLinked)}}{{notice "warn" "Email is set to go through Roostack Cloud, but this lab isn't linked to it, so Roostack can't send email until you link it again or choose your own mail server."}}{{end}}
   {{with .Mail}}
@@ -15,7 +16,8 @@
       <p class="field-label">How Roostack sends email</p>
       <label class="check"><input type="radio" name="via" value="cloud" x-model="via"{{if and (not $.CloudLinked) (ne .Via "cloud")}} disabled{{end}}>
         <span>Through Roostack Cloud<small>Nothing to set up. Roostack Cloud will send the lab's email only to its people, each once
-          they've confirmed from a link Cloud emails them, so Roostack will tell Cloud everyone's address.
+          they've confirmed from a link Cloud emails them, so Roostack will tell Cloud everyone's address. That includes services'
+          email: one a service sends to anyone else won't be sent.
           {{- if not $.CloudLinked}} Link the lab to <a href="/settings/cloud">Roostack Cloud</a> first.{{end}}</small></span></label>
       <label class="check"><input type="radio" name="via" value="own" x-model="via">
         <span>Your own mail server<small>Your email provider's SMTP details: most give a separate app password for this, so your

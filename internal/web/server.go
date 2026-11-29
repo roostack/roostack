@@ -368,6 +368,10 @@ type LabServers interface {
 	LinkPath(ctx context.Context, from, to string) string
 	LinkFailed(ctx context.Context, a, b string) bool
 	ApplyBecause(reason string)
+	// SetMailReady says whether the lab can send email now, applying if
+	// that changed so that services get the mail server's settings
+	// (SPEC.md §6.13).
+	SetMailReady(ready bool)
 	// Where each server is, at home or away, as the Owner says (SPEC.md
 	// §6.9), and what that makes a backup on another server.
 	ServerLocation(ctx context.Context, id string) string

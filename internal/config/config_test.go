@@ -169,3 +169,31 @@ func TestTestAddress(t *testing.T) {
 		t.Errorf("loading a .localhost name with a real provider: %v", err)
 	}
 }
+
+// Whether the lab can send email (MailReady) comes from its settings, and
+// is never saved.
+func TestLoadMailReady(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lab.yaml")
+	for _, c := range []struct {
+		yaml string
+		want bool
+	}{
+		{"", false},
+		{"mail:\n  via: cloud\n", true},
+		{"mail:\n  host: smtp.example.com\n  port: 587\n  security: starttls\n  from: lab@example.com\n", true},
+	} {
+		os.WriteFile(path, []byte(c.yaml), 0o640)
+		lab, err := Load(path)
+		if err != nil || lab.MailReady != c.want {
+			t.Errorf("%q: ready %v, %v", c.yaml, lab.MailReady, err)
+		}
+	}
+	lab, _ := Load(path)
+	lab.MailReady = true
+	if err := lab.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), "ready") {
+		t.Errorf("saved:\n%s", data)
+	}
+}
