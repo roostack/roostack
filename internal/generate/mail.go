@@ -38,7 +38,8 @@ type MailContext struct {
 	Username string
 	// From is a sender address for the app to use: the mail server sends
 	// as the lab's own address anyway, under the app's name, and keeps
-	// this as the email's Reply-To only if the app gave none of its own.
+	// another address as the email's Reply-To only if the app gave none
+	// of its own (this one takes no email, so it isn't kept).
 	From string
 }
 

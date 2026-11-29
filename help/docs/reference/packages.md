@@ -657,7 +657,7 @@ Values in `env`, `when`, hooks, and config files are Go templates:
 | `.SSO.ClientSecret` | The app's client secret, in `sso.secret_env` and config files only: anywhere else it would land in a file Roostack writes |
 | `.Mail.Host` / `.Port` | The lab's mail server for its services: `roostack-mail` and `2525` |
 | `.Mail.Username` | The app's login there: the service's name (its password is `mail.password`) |
-| `.Mail.From` | A sender address for the app, such as `vaultwarden@smith.family`: the email will come from the lab's own address anyway, under the app's name |
+| `.Mail.From` | A sender address for the app, such as `vaultwarden@smith.family`: the email will come from the lab's own address anyway, under the app's name. Nothing receives email at this address, so if the app's administrator sets an address of their own, replies will go there instead |
 | `.Secrets.<key>` | A secret setting, in config files only, filled in on the server as Roostack writes the file |
 
 Two functions help: `json` writes a value as a JSON string, quoted and

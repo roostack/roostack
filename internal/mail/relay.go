@@ -107,8 +107,9 @@ func (s *Service) serviceName(service string) string {
 
 // asLab is a service's email as sent through the Owner's own mail server:
 // From the lab's address under the service's name, its own From kept as
-// the Reply-To if it gave none; everything else, the body above all, as
-// it sent it.
+// the Reply-To if it gave none and the From is an address someone chose
+// (not the one Roostack gave the service, which takes no email);
+// everything else, the body above all, as it sent it.
 func (s *Service) asLab(msg mailrelay.Message, from *mail.Address) ([]byte, error) {
 	head, body, err := splitMessage(msg.Data)
 	if err != nil {
@@ -123,7 +124,7 @@ func (s *Service) asLab(msg mailrelay.Message, from *mail.Address) ([]byte, erro
 		h.Del(k)
 	}
 	h.Set("From", (&mail.Address{Name: s.serviceName(msg.Service), Address: from.Address}).String())
-	if h.Get("Reply-To") == "" && own != "" {
+	if h.Get("Reply-To") == "" && own != "" && !s.givenAddress(msg.Service, own) {
 		h.Set("Reply-To", own)
 	}
 	if h.Get("Date") == "" {
@@ -144,6 +145,25 @@ func (s *Service) asLab(msg mailrelay.Message, from *mail.Address) ([]byte, erro
 	b.WriteString("\r\n")
 	b.Write(body)
 	return b.Bytes(), nil
+}
+
+// givenAddress says whether from is the sender address Roostack gave the
+// service (generate.MailContext.From): its name at the lab's domain, or at
+// localhost.
+func (s *Service) givenAddress(service, from string) bool {
+	a, err := mail.ParseAddress(from)
+	if err != nil {
+		return false
+	}
+	local, domain, ok := strings.Cut(a.Address, "@")
+	if !ok || !strings.EqualFold(local, service) {
+		return false
+	}
+	if strings.EqualFold(domain, "localhost") {
+		return true
+	}
+	lab, err := config.Load(s.LabPath)
+	return err == nil && lab.Domain != "" && strings.EqualFold(domain, lab.Domain)
 }
 
 // deliverCloud sends a service's email through Roostack Cloud: one email
