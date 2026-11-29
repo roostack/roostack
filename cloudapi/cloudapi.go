@@ -698,22 +698,30 @@ type ErrorBody struct {
 	Code  string `json:"code,omitempty"`
 }
 
-// LabMail is one email from the lab to one of its people: a subject and
-// its plain text, from which Cloud makes the HTML beside it (mailkit's
-// FromText, with Roostack's mark), so a lab can't send HTML of its own.
-// Cloud sends it from its own address for labs' email, under the lab's
-// name, and adds the link that stops the lab's email to that address.
+// LabMail is one email from the lab to one of its people. Roostack's own
+// emails are a subject and plain text, from which Cloud makes the HTML
+// beside it (mailkit's FromText, with Roostack's mark). One of the lab's
+// services' emails (Service, its name; Roostack's SPEC.md §6.13) may also
+// carry HTML, sent as the service wrote it: it goes only to the lab's
+// own confirmed people (the maintainer, 2026-11-29), and Text may then be
+// empty. Cloud sends it from its own address for labs' email, under the
+// lab's name (and the service's), and adds the link that stops the lab's
+// email to that address.
 type LabMail struct {
 	To      string `json:"to"`
 	Subject string `json:"subject"`
 	Text    string `json:"text"`
+	HTML    string `json:"html,omitempty"`
+	Service string `json:"service,omitempty"`
 }
 
-// The most a LabMail carries: its subject in characters, its text in
-// bytes.
+// The most a LabMail carries: its subject in characters, its text and
+// its HTML in bytes, and its service's name in characters.
 const (
 	MaxMailSubject = 200
 	MaxMailText    = 100_000
+	MaxMailHTML    = 1_000_000
+	MaxMailService = 60
 )
 
 // RecipientChoice is one of the lab's people turning the lab's email

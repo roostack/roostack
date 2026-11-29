@@ -458,3 +458,21 @@ func writeBase64(w io.Writer, data []byte) {
 	}
 	io.WriteString(w, s+"\r\n")
 }
+
+// BodyHTML is an email's body from its plain text and HTML someone else
+// wrote, such as one of a lab's services' (Roostack's SPEC.md §6.13):
+// multipart/alternative, each part quoted-printable, with no mark.
+func BodyHTML(text, html string) (contentType string, body []byte, err error) {
+	var out bytes.Buffer
+	alt := multipart.NewWriter(&out)
+	if err := writeQP(alt, "text/plain; charset=utf-8", text); err != nil {
+		return "", nil, err
+	}
+	if err := writeQP(alt, "text/html; charset=utf-8", html); err != nil {
+		return "", nil, err
+	}
+	if err := alt.Close(); err != nil {
+		return "", nil, err
+	}
+	return `multipart/alternative; boundary="` + alt.Boundary() + `"`, out.Bytes(), nil
+}

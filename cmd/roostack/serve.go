@@ -30,6 +30,7 @@ import (
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/labrestore"
 	"roostack.cloud/roostack/internal/mail"
+	"roostack.cloud/roostack/internal/mailrelay"
 	"roostack.cloud/roostack/internal/maintenance"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/monitor"
@@ -783,11 +784,24 @@ func (c *controller) startCloud() {
 // and the notifier the emails about problems, from what needs attention
 // as the pages have the lab.
 func (c *controller) wireNotifier() {
-	m := &mail.Service{LabPath: c.labPath, PasswordFile: c.lab.Paths.MailPasswordFile()}
+	m := &mail.Service{LabPath: c.labPath, PasswordFile: c.lab.Paths.MailPasswordFile(), ServiceTitle: c.mgr.ServiceTitle}
 	if c.link != nil {
 		m.Cloud = c.link // email through Roostack Cloud, when chosen
 	}
 	c.srv.Mail = m
+	// The lab's mail server for its services, on the controller alone
+	// (SPEC.md §6.13): each logs in with its password, a Podman secret.
+	secrets := podman.NewSecrets()
+	relay := &mailrelay.Server{Addr: fmt.Sprintf(":%d", generate.MailPort), Deliver: m, Log: c.log,
+		Password: func(ctx context.Context, service string) ([]byte, error) {
+			return secrets.Read(ctx, generate.MailSecretName(service))
+		}}
+	c.srv.MailRecent = relay.Recent()
+	go func() {
+		if err := relay.Run(c.ctx); err != nil {
+			c.log.Error("the mail server for services", "err", err)
+		}
+	}()
 	// The photo migration emails (SPEC.md §8.5).
 	photos := c.mgr.Photos()
 	photos.Mail, photos.Users = m, c.st

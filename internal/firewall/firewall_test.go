@@ -475,6 +475,26 @@ func TestSignInServers(t *testing.T) {
 	}
 }
 
+// TestMailServers: services on the lab's other servers reach the
+// controller's mail server (SPEC.md §6.13), only while there are any; on
+// the controller alone its own containers reach it, through loopback,
+// with nothing to open (docs/ASSUMPTIONS.md V29).
+func TestMailServers(t *testing.T) {
+	lab := config.Default()
+	lab.Firewall.SSH = config.SSHFromLAN
+	lab.OverlayAddr = "100.96.0.1"
+	rule := func(r agent.Rule) bool { return r.Port == generate.MailPort }
+	if fw, _ := Desired(lab, nil, Roles{}); slices.ContainsFunc(fw.Allow, rule) {
+		t.Error("the mail server open with no service on another server")
+	}
+	lab.MailServers = true
+	fw, _ := Desired(lab, nil, Roles{})
+	if !slices.ContainsFunc(fw.Allow, func(r agent.Rule) bool { return rule(r) && r.For == trust.Servers }) || fw.Validate() != nil ||
+		!strings.Contains(fw.Ruleset(), `iifname "roostack" ip saddr 100.96.0.0/17 tcp dport 2525 accept`) {
+		t.Errorf("the mail server for the lab's servers: %+v", fw.Allow)
+	}
+}
+
 // TestDesiredLabDNS: where Roostack's own DNS server runs, port 53 is sent
 // on to it for the home network and every VPN device, and nowhere else
 // (SPEC.md §6.5.3).

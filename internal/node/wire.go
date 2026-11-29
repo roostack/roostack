@@ -80,6 +80,9 @@ type LabContext struct {
 	// SignInServers: an app on another server reaches the sign-in page
 	// (config.Lab), for the controller.
 	SignInServers bool `json:"sign_in_servers,omitempty"`
+	// MailServers: a service on another server reaches the controller's
+	// mail server (config.Lab.MailServers).
+	MailServers bool `json:"mail_servers,omitempty"`
 	// NoSharing is the Owner's CrowdSec opt-out (config.Public), for the
 	// server running Caddy.
 	NoSharing bool `json:"no_sharing,omitempty"`
