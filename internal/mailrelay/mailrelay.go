@@ -103,7 +103,7 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 		<-ctx.Done()
 		srv.Close()
 	}()
-	err := srv.Serve(l)
+	err := srv.Serve(crlfListener{l})
 	if errors.Is(err, smtp.ErrServerClosed) || ctx.Err() != nil {
 		return nil
 	}
@@ -401,3 +401,55 @@ func (e errorLog) Println(v ...any) { e.log.Warn("mail server: " + fmt.Sprint(v.
 
 // Add records an event, as the server does (for other packages' tests).
 func (r *Recent) Add(service string, e Event) { r.add(service, e) }
+
+// crlfListener's connections turn a bare LF into CRLF as they're read.
+// go-smtp ends an email only at CRLF "." CRLF, as RFC 5321 says, but some
+// apps end their lines with LF alone (BusyBox's sendmail, found on a VM,
+// 2026-11-29), and their email would never end. Normalising, as Postfix
+// does by default since the SMTP smuggling fix of 2023, means this server
+// and the one it passes the email on to read the same message the same
+// way: the email Roostack sends on always has CRLF.
+type crlfListener struct{ net.Listener }
+
+func (l crlfListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &crlfConn{Conn: c}, nil
+}
+
+// crlfConn reads its connection with each bare LF turned into CRLF.
+type crlfConn struct {
+	net.Conn
+	cr      bool // the last byte read was CR
+	pending bool // an LF is still to be given, after a CR given alone
+}
+
+func (c *crlfConn) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if c.pending {
+		p[0], c.pending, c.cr = '\n', false, false
+		return 1, nil
+	}
+	buf := make([]byte, max(len(p)/2, 1))
+	n, err := c.Conn.Read(buf)
+	out := 0
+	for _, b := range buf[:n] {
+		if b == '\n' && !c.cr {
+			if out+1 >= len(p) {
+				p[out], c.pending, c.cr = '\r', true, true
+				out++
+				break
+			}
+			p[out] = '\r'
+			out++
+		}
+		p[out] = b
+		out++
+		c.cr = b == '\r'
+	}
+	return out, err
+}

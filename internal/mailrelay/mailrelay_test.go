@@ -1,7 +1,9 @@
 package mailrelay
 
 import (
+	"bufio"
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
 	"log/slog"
@@ -140,5 +142,68 @@ func TestAllowedPeer(t *testing.T) {
 		if got := s.allowedPeer(a); got != want {
 			t.Errorf("%s: %v", addr, got)
 		}
+	}
+}
+
+// An app that ends its lines with LF alone (BusyBox's sendmail) still
+// gets its email through, with CRLF passed on.
+func TestBareLF(t *testing.T) {
+	d := &fakeDeliverer{}
+	_, addr := start(t, d)
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	r := bufio.NewReader(c)
+	expect := func(code string) {
+		t.Helper()
+		for {
+			line, err := r.ReadString('\n')
+			if err != nil {
+				t.Fatalf("waiting for %s: %v", code, err)
+			}
+			if !strings.HasPrefix(line, code) {
+				t.Fatalf("wanted %s, got %q", code, line)
+			}
+			if len(line) < 4 || line[3] != '-' {
+				return
+			}
+		}
+	}
+	say := func(s, code string) {
+		t.Helper()
+		io.WriteString(c, s)
+		expect(code)
+	}
+	expect("220")
+	say("EHLO app\n", "250")
+	say("AUTH PLAIN "+base64.StdEncoding.EncodeToString([]byte("\x00forgejo\x00s3cret"))+"\n", "235")
+	say("MAIL FROM:<forgejo@lab.example.com>\n", "250")
+	say("RCPT TO:<sam@example.com>\n", "250")
+	say("DATA\n", "354")
+	say("Subject: Bare\n\nLine one\nLine two\n.\n", "250")
+	if len(d.sent) != 1 || string(d.sent[0].Data) != "Subject: Bare\r\n\r\nLine one\r\nLine two\r\n" {
+		t.Fatalf("delivered %q", d.sent)
+	}
+}
+
+// crlfConn turns bare LFs into CRLF however small the reads, and leaves
+// CRLF as it is.
+func TestCRLFConn(t *testing.T) {
+	a, b := net.Pipe()
+	go func() { io.WriteString(a, "a\nb\r\nc\n\n"); a.Close() }()
+	c := &crlfConn{Conn: b}
+	var got []byte
+	p := make([]byte, 1)
+	for {
+		n, err := c.Read(p)
+		got = append(got, p[:n]...)
+		if err != nil {
+			break
+		}
+	}
+	if string(got) != "a\r\nb\r\nc\r\n\r\n" {
+		t.Errorf("got %q", got)
 	}
 }
