@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"roostack.cloud/roostack/cloudapi"
 	"roostack.cloud/roostack/internal/attention"
@@ -76,7 +77,9 @@ func (s *Server) renderEmail(w http.ResponseWriter, r *http.Request, extra map[s
 				}
 			}
 			rc := recipient{Name: u.Username, Role: u.Role, Email: u.Email, Groups: groups}
-			if cloudSt.Linked && u.Email != "" && chosen[attention.GroupProblems] {
+			// Cloud hears of everyone with an address when the lab's email
+			// goes through it, otherwise of those who get its problems.
+			if cloudSt.Linked && u.Email != "" && (m.Via == config.MailViaCloud || chosen[attention.GroupProblems]) {
 				if j := slices.IndexFunc(cloudSt.Recipients, func(c cloudapi.RecipientStatus) bool { return strings.EqualFold(c.Email, u.Email) }); j >= 0 {
 					rc.Cloud = &cloudSt.Recipients[j]
 				} else {
@@ -96,10 +99,15 @@ func (s *Server) renderEmail(w http.ResponseWriter, r *http.Request, extra map[s
 	s.render(w, "settings-email", withArea(data, "email"))
 }
 
-// emailSubmit saves the SMTP server's settings.
+// emailSubmit saves how Roostack sends email: through Roostack Cloud, or
+// the SMTP server's settings.
 func (s *Server) emailSubmit(w http.ResponseWriter, r *http.Request) {
 	if s.Mail == nil {
 		http.NotFound(w, r)
+		return
+	}
+	if r.FormValue("via") == config.MailViaCloud {
+		s.emailViaCloud(w, r)
 		return
 	}
 	port, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("port")))
@@ -115,6 +123,32 @@ func (s *Server) emailSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Store.Audit(r.Context(), currentUser(r), "email", "SMTP server set to "+m.Host)
+	redirect(w, r, "/settings/email?saved=1")
+}
+
+// emailViaCloud sends the lab's email through Roostack Cloud from now on
+// (SPEC.md §6.13), keeping the SMTP server's settings for going back. It
+// checks in with Cloud at once, so that the lab's people are asked to
+// confirm now rather than at the next daily check-in.
+func (s *Server) emailViaCloud(w http.ResponseWriter, r *http.Request) {
+	m, _ := s.Mail.Settings()
+	if s.Cloud == nil || !s.Cloud.Status().Linked {
+		s.renderEmail(w, r, map[string]any{"Error": "Link the lab to Roostack Cloud first, in Settings → Roostack Cloud."})
+		return
+	}
+	m.Via = config.MailViaCloud
+	if err := s.Mail.Save(m, "", false); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.Store.Audit(r.Context(), currentUser(r), "email", "email set to go through Roostack Cloud")
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := s.Cloud.Check(ctx); err != nil {
+			s.Log.Warn("checking in with Roostack Cloud after choosing it for email", "err", err)
+		}
+	}()
 	redirect(w, r, "/settings/email?saved=1")
 }
 

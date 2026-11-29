@@ -60,6 +60,11 @@ const (
 	// check-in. A Cloud from before it answers 404, and the lab carries
 	// on without it.
 	PathLabPublic = "/v1/lab/public"
+	// POST LabMail (mutual TLS): an email from the lab, which Cloud sends
+	// only to one of the lab's people who has confirmed they want its
+	// email (LabInfo.Recipients), or refuses with a MailRefused code. A
+	// Cloud from before it answers 404.
+	PathLabMail = "/v1/lab/mail"
 
 	// Proving the recovery key, for a lab that has lost its controller
 	// (no certificate): POST RestoreChallengeRequest → RestoreChallenge,
@@ -120,6 +125,8 @@ var Routes = []Route{
 	{Method: "PUT", Path: PathLabReport, Lab: true, WhileSuspended: true, Writes: true},
 	{Method: "GET", Path: PathLabNews, Lab: true, WhileSuspended: true},
 	{Method: "PUT", Path: PathLabPublic, Lab: true, Writes: true},
+	// Not Writes: email has a limit of its own, a day's emails per lab.
+	{Method: "POST", Path: PathLabMail, Lab: true},
 	{Method: "POST", Path: PathRestoreChallenge},
 	{Method: "POST", Path: PathRestoreAccess},
 	{Method: "POST", Path: PathRestoreRelink},
@@ -350,10 +357,13 @@ type LabReport struct {
 	// linked: one line, at most MaxLabName characters ("": unknown, Cloud
 	// keeps the name it has).
 	Name string `json:"name,omitempty"`
-	// Emails are the addresses the lab's own problems are emailed to
-	// (Roostack's SPEC.md §6.13): Cloud's emails about the lab go to them
-	// too, once each has confirmed (LabInfo.Recipients). At most
-	// MaxReportEmails, of which Cloud keeps the first 10.
+	// Emails are the addresses of the lab's people (Roostack's SPEC.md
+	// §6.13): every person with an address when the lab sends its email
+	// through Cloud (PathLabMail), otherwise those its problems are
+	// emailed to. Each is asked once whether they want email about the
+	// lab, from Cloud and from the lab through it, and gets it once they
+	// confirm (LabInfo.Recipients). At most MaxReportEmails, of which
+	// Cloud keeps as many as it allows a lab (25 unless it says more).
 	Emails []string `json:"emails"`
 	// Backups are the lab's servers backing up to Roostack Cloud, each
 	// with its last backup there. At most MaxReportServers.
@@ -374,7 +384,7 @@ type PublicPaused struct {
 
 // The most a LabReport carries.
 const (
-	MaxReportEmails  = 20
+	MaxReportEmails  = 100
 	MaxReportServers = 100
 )
 
@@ -675,10 +685,41 @@ type RenewResponse struct {
 	Certificate string `json:"certificate"`
 }
 
-// ErrorBody is an error's body: a sentence for people.
+// ErrorBody is an error's body: a sentence for people, and for some
+// answers a code that says why for the lab (MailRefused).
 type ErrorBody struct {
 	Error string `json:"error"`
+	Code  string `json:"code,omitempty"`
 }
+
+// LabMail is one email from the lab to one of its people: a subject and
+// its plain text, from which Cloud makes the HTML beside it (mailkit's
+// FromText, with Roostack's mark), so a lab can't send HTML of its own.
+// Cloud sends it from its own address for labs' email, under the lab's
+// name, and adds the link that stops the lab's email to that address.
+type LabMail struct {
+	To      string `json:"to"`
+	Subject string `json:"subject"`
+	Text    string `json:"text"`
+}
+
+// The most a LabMail carries: its subject in characters, its text in
+// bytes.
+const (
+	MaxMailSubject = 200
+	MaxMailText    = 100_000
+)
+
+// Why Cloud refused a LabMail (ErrorBody.Code), beside the sentence.
+const (
+	// MailNotConfirmed: the address hasn't confirmed it wants the lab's
+	// email (403), whether it's waiting, declined, stopped, or not one
+	// of the lab's people.
+	MailNotConfirmed = "not_confirmed"
+	// MailLimit: the lab has sent as many emails as Cloud allows a lab in
+	// a day (429).
+	MailLimit = "limit"
+)
 
 // NameRequest claims a roost.ac name for the lab. KeepEarlier keeps the
 // lab's name until now working (its records and challenge login) beside

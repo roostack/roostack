@@ -146,7 +146,9 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	set("history", fmt.Sprintf("Kept for %d days", s.historyKeepDays(r.Context())), "")
 	if s.Mail != nil {
-		if m, _ := s.Mail.Settings(); m.Configured() {
+		if m, _ := s.Mail.Settings(); m.Via == config.MailViaCloud {
+			set("email", "Sends through Roostack Cloud", "ok")
+		} else if m.Configured() {
 			set("email", "Sends from "+m.From, "ok")
 		} else {
 			set("email", "Not set up: Roostack can't send email", "")

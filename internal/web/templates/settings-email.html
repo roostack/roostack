@@ -6,12 +6,22 @@
   </div>
 </div>
 <section class="card">
-  <p>The mail server Roostack sends email through. Use your email provider's SMTP details: most give a separate
-    app password for this, so your main password stays private.</p>
   {{if .Saved}}{{notice "ok" "Saved. Send a test email to check it works."}}{{end}}
   {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  {{if and (eq .Mail.Via "cloud") (not .CloudLinked)}}{{notice "warn" "Email is set to go through Roostack Cloud, but this lab isn't linked to it, so Roostack can't send email until you link it again or choose your own mail server."}}{{end}}
   {{with .Mail}}
-  <form method="post" action="/settings/email" x-data>
+  <form method="post" action="/settings/email" data-via="{{if eq .Via "cloud"}}cloud{{else}}own{{end}}" x-data="{ via: $el.dataset.via }">
+    <fieldset>
+      <p class="field-label">How Roostack sends email</p>
+      <label class="check"><input type="radio" name="via" value="cloud" x-model="via"{{if and (not $.CloudLinked) (ne .Via "cloud")}} disabled{{end}}>
+        <span>Through Roostack Cloud<small>Nothing to set up. Roostack Cloud will send the lab's email only to its people, each once
+          they've confirmed from a link Cloud emails them, so Roostack will tell Cloud everyone's address.
+          {{- if not $.CloudLinked}} Link the lab to <a href="/settings/cloud">Roostack Cloud</a> first.{{end}}</small></span></label>
+      <label class="check"><input type="radio" name="via" value="own" x-model="via">
+        <span>Your own mail server<small>Your email provider's SMTP details: most give a separate app password for this, so your
+          main password stays private. Roostack will send to whoever needs it.</small></span></label>
+    </fieldset>
+    <fieldset x-show="via === 'own'" x-bind:disabled="via !== 'own'"{{if eq .Via "cloud"}} x-cloak{{end}}>
     <div class="field-row wide-first">
       <label>SMTP server <input name="host" value="{{.Host}}" placeholder="smtp.example.com" required autocapitalize="off" spellcheck="false"></label>
       <label>Port <input name="port" type="number" min="1" max="65535" value="{{.Port}}" required x-ref="port"></label>
@@ -35,6 +45,7 @@
     <label>Send from <input name="from" value="{{.From}}" placeholder="roostack@example.com" required autocapitalize="off" spellcheck="false">
       <small>The address emails come from. Your provider may only allow addresses you own: Roostack suggests one on your
         lab's domain, which your provider may need you to add first.</small></label>
+    </fieldset>
     <button type="submit">Save</button>
   </form>
   {{end}}
@@ -52,8 +63,10 @@
 <section class="card section" id="who">
   <h2>Who gets what</h2>
   <p class="hint">Each person chooses on their account's <a href="/account/notifications">Email and notifications</a> page.
-    Everyone with an address also gets security emails about their own account.{{if $.CloudLinked}} Those who get the lab's problems
-    get Roostack Cloud's emails about the lab too, once each confirms from a link Cloud emails them.{{end}}</p>
+    Everyone with an address also gets security emails about their own account.{{if eq $.Mail.Via "cloud"}} Through Roostack Cloud,
+    each person gets the lab's email, and Cloud's own about the lab, once they've confirmed from a link Cloud emails them.
+    {{- else if $.CloudLinked}} Those who get the lab's problems get Roostack Cloud's emails about the lab too, once each confirms from a
+    link Cloud emails them.{{end}}</p>
   <ul class="rows">
     {{range .}}<li class="row-split"><span><strong>{{.Name}}</strong> <small class="hint">{{roleName .Role}}</small><br>
       <small class="hint">{{if .Email}}{{.Email}} · {{if .Groups}}{{range $i, $g := .Groups}}{{if $i}}, {{end}}{{$g}}{{end}}{{else}}their own account's security only{{end}}

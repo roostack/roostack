@@ -2,6 +2,7 @@ package attention
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -65,6 +66,27 @@ func ProblemRecipients(ctx context.Context, st Store) ([]string, error) {
 	for i := range users {
 		u := &users[i]
 		if e := strings.ToLower(u.Email); e != "" && UserGroups(u)[GroupProblems] && !slices.Contains(out, e) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// LabPeople are the addresses of everyone in the lab who has one, for
+// Roostack Cloud when the lab's email goes through it (SPEC.md §6.13):
+// those who get its problems first, so that they're kept if Cloud keeps
+// fewer than the lab has.
+func LabPeople(ctx context.Context, st Store) ([]string, error) {
+	out, err := ProblemRecipients(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	users, err := st.ListUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range users {
+		if e := strings.ToLower(users[i].Email); e != "" && !slices.Contains(out, e) {
 			out = append(out, e)
 		}
 	}
@@ -286,7 +308,11 @@ func (n *Notifier) Notify(ctx context.Context, now time.Time) error {
 			continue
 		}
 		subject, e := composeNotification(lab, u, m)
-		if err := n.Mail.Send(ctx, mail.Message{To: []string{u.Email}, Subject: subject, Body: e.Text(), HTML: &e}); err != nil {
+		if err := n.Mail.Send(ctx, mail.Message{To: []string{u.Email}, Subject: subject, Body: e.Text(), HTML: &e}); errors.Is(err, mail.ErrNotConfirmed) {
+			// Through Roostack Cloud, to someone who hasn't confirmed: they
+			// won't get it, so it isn't tried again every round.
+			n.Log.Info("notifications: not sent, as they haven't confirmed Roostack Cloud's email", "user", u.Username)
+		} else if err != nil {
 			n.Log.Error("notifications: sending", "user", u.Username, "err", err)
 			continue
 		}

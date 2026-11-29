@@ -1567,7 +1567,7 @@ type fakeMail struct {
 func (f *fakeMail) Settings() (config.Mail, bool) { return f.m, f.password != "" }
 
 func (f *fakeMail) Save(m config.Mail, password string, clear bool) error {
-	if m.From == "" {
+	if m.From == "" && m.Via != config.MailViaCloud {
 		return &usererr.Error{Msg: "Enter the address emails come from."}
 	}
 	f.m = m

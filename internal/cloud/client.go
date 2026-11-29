@@ -27,6 +27,9 @@ var ErrUnlinked = errors.New("Roostack Cloud doesn't know this lab any more")
 type Error struct {
 	Status  int
 	Message string
+	// Code is Cloud's reason for the lab, for some answers (a lab's
+	// email: cloudapi.MailNotConfirmed, MailLimit).
+	Code string
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -149,7 +152,7 @@ func (c *client) do(ctx context.Context, authed bool, method, path string, in, o
 		if json.Unmarshal(data, &e) != nil || e.Error == "" {
 			e.Error = fmt.Sprintf("Roostack Cloud answered %s", resp.Status)
 		}
-		return &Error{Status: resp.StatusCode, Message: e.Error}
+		return &Error{Status: resp.StatusCode, Message: e.Error, Code: e.Code}
 	}
 	if out != nil && len(data) > 0 {
 		if err := json.Unmarshal(data, out); err != nil {
