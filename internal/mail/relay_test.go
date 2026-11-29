@@ -56,7 +56,8 @@ const serviceEmail = "From: Forgejo <forgejo@lab.example.com>\r\n" +
 // A service's email (SPEC.md §6.13): with no way to send set up, it's
 // refused saying so. Through the Owner's own mail server it goes to
 // anyone, as the service sent it but from the lab's address under the
-// service's name, its own address kept as the Reply-To. Through Roostack
+// service's name, its own address kept as the Reply-To unless it's the one
+// Roostack gave it, which takes no email. Through Roostack
 // Cloud, only to the lab's confirmed people, with its subject, text and
 // HTML (not its attachments) and the service's title; Cloud's refusals
 // are final, the day's limit worth trying again.
@@ -88,7 +89,7 @@ func TestRelay(t *testing.T) {
 	f.mu.Lock()
 	data, from := f.data, f.from
 	f.mu.Unlock()
-	for _, want := range []string{`From: "Forgejo (lab.example.com)" <roostack@lab.example.com>`, "Reply-To: Forgejo <forgejo@lab.example.com>",
+	for _, want := range []string{`From: "Forgejo (lab.example.com)" <roostack@lab.example.com>`,
 		"Content-Type: multipart/mixed; boundary=outer", "Someone opened an issue =E2=80=94 have a look.", "%PDF"} {
 		if !strings.Contains(data, want) {
 			t.Errorf("through the Owner's server, no %q:\n%s", want, data)
@@ -96,6 +97,26 @@ func TestRelay(t *testing.T) {
 	}
 	if from != "<roostack@lab.example.com>" || strings.Contains(data, "From: Forgejo <forgejo@") {
 		t.Errorf("sent from %q", from)
+	}
+	if strings.Contains(data, "Reply-To:") {
+		t.Errorf("a Reply-To to the address Roostack gave the service:\n%s", data)
+	}
+	chosen := msg
+	chosen.Data = []byte(strings.Replace(serviceEmail, "forgejo@lab.example.com", "git@smith.example", 1))
+	if err := own.Deliver(ctx, chosen); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	data = f.data
+	f.mu.Unlock()
+	if !strings.Contains(data, "Reply-To: Forgejo <git@smith.example>") {
+		t.Errorf("an address the app's admin chose isn't the Reply-To:\n%s", data)
+	}
+	for addr, given := range map[string]bool{"forgejo@localhost": true, "Forgejo <FORGEJO@lab.example.com>": true,
+		"gitea@lab.example.com": false, "forgejo@smith.example": false, "not an address": false} {
+		if own.givenAddress("forgejo", addr) != given {
+			t.Errorf("givenAddress(%q) = %v", addr, !given)
+		}
 	}
 
 	// Roostack Cloud.
