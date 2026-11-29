@@ -32,7 +32,7 @@ func TestMail(t *testing.T) {
 	})[0]
 	p.Mail = &pkgspec.Mail{
 		Env: map[string]map[string]string{app: {"SMTP_HOST": "{{ .Mail.Host }}", "SMTP_PORT": "{{ .Mail.Port }}",
-			"SMTP_SECURITY": "off", "SMTP_USERNAME": "{{ .Mail.Username }}", "SMTP_FROM": "{{ .Mail.From }}"}},
+			"SMTP_SECURITY": "off", "SMTP_USERNAME": "{{ .Mail.Username }}", "SMTP_FROM": "{{ .Mail.From }}", "SMTP_ADDR": "{{ .Mail.Address }}"}},
 		Secrets: map[string]map[string]string{app: {"SMTP_PASSWORD": pkgspec.MailPassword}},
 	}
 	if err := p.Validate(); err != nil {
@@ -69,8 +69,8 @@ func TestMail(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"Environment=SMTP_HOST=roostack-mail\n", "Environment=SMTP_PORT=2525\n", "Environment=SMTP_SECURITY=off\n",
-		"Environment=SMTP_USERNAME=vaultwarden\n", "Environment=SMTP_FROM=vaultwarden@lab.example.com\n",
-		"Secret=roostack-vaultwarden-mail-password,type=env,target=SMTP_PASSWORD\n", "AddHost=roostack-mail:host-gateway\n"} {
+		"Environment=SMTP_USERNAME=vaultwarden\n", "Environment=SMTP_FROM=vaultwarden@lab.example.com\n", "Environment=SMTP_ADDR=169.254.1.2\n",
+		"Secret=roostack-vaultwarden-mail-password,type=env,target=SMTP_PASSWORD\n", "AddHost=roostack-mail:169.254.1.2\n"} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("the app's unit has no %q:\n%s", want, unit)
 		}
@@ -94,7 +94,7 @@ func TestMail(t *testing.T) {
 	}
 	found := false
 	for _, f := range out.Quadlets {
-		found = found || strings.Contains(f.Content, "AddHost=roostack-mail:100.96.0.1\n")
+		found = found || strings.Contains(f.Content, "AddHost=roostack-mail:100.96.0.1\n") && strings.Contains(f.Content, "Environment=SMTP_ADDR=100.96.0.1\n")
 	}
 	if !found || !slices.Contains(out.Secrets, Secret{Name: "roostack-vaultwarden-mail-password"}) {
 		t.Errorf("on another server: secrets %+v", out.Secrets)

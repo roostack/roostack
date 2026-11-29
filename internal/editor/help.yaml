@@ -642,7 +642,7 @@ mail:
   link: reference/packages#the-parts
 mail.env:
   label: Email settings
-  help: Environment variables added to the named containers (container, then variable), replacing their own value of the same name. Templates have .Mail, such as {{ .Mail.Host }}, {{ .Mail.Port }}, {{ .Mail.Username }} and {{ .Mail.From }}. Set the app's own switches for no TLS here too.
+  help: Environment variables added to the named containers (container, then variable), replacing their own value of the same name. Templates have .Mail, such as {{ .Mail.Host }}, {{ .Mail.Port }}, {{ .Mail.Username }} and {{ .Mail.From }}, and {{ .Mail.Address }}, the mail server's IP address, for an app that looks names up with DNS itself (Node's Nodemailer). Set the app's own switches for no TLS here too.
   link: reference/packages#the-parts
 mail.secrets:
   label: Mail password

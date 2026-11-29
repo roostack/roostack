@@ -11,7 +11,7 @@ import (
 
 // Services' email (SPEC.md §6.13, docs/ASSUMPTIONS.md V29): the
 // controller runs a small mail server on its own address, which its
-// containers reach as MailHost (pasta's host-gateway), and the lab's
+// containers reach as MailHost (pasta's address for the host), and the lab's
 // other servers' containers over Roostack's network, as they reach the
 // sign-in page; nothing outside does (the firewall takes it from loopback
 // and the lab's servers alone). An app logs in with its own name and a
@@ -23,6 +23,12 @@ import (
 const (
 	MailHost = "roostack-mail"
 	MailPort = 2525
+	// MailHostAddr is where the controller's containers reach the
+	// controller itself: pasta's address for the host
+	// (host.containers.internal, Podman 5.3 and later), arriving on
+	// loopback (docs/ASSUMPTIONS.md V29). MailHost points at it too, so
+	// the name and the address can't disagree.
+	MailHostAddr = "169.254.1.2"
 )
 
 // MailSecretName is the Podman secret holding a service's password for
@@ -36,6 +42,11 @@ type MailContext struct {
 	Host     string
 	Port     int
 	Username string
+	// Address is the mail server's IP address, for an app that looks
+	// names up with DNS itself rather than reading /etc/hosts, such as
+	// Node's Nodemailer, which would wait for the network's DNS server
+	// until it gave up (docs/ASSUMPTIONS.md V33).
+	Address string
 	// From is a sender address for the app to use: the mail server sends
 	// as the lab's own address anyway, under the app's name, and keeps
 	// another address as the email's Reply-To only if the app gave none
@@ -48,7 +59,11 @@ func mailContext(lab config.Lab, name string) MailContext {
 	if domain == "" {
 		domain = "localhost"
 	}
-	return MailContext{Host: MailHost, Port: MailPort, Username: name, From: name + "@" + domain}
+	addr := MailHostAddr
+	if lab.IsNode() {
+		addr = trust.ControllerAddr.String() // over Roostack's network
+	}
+	return MailContext{Host: MailHost, Port: MailPort, Username: name, Address: addr, From: name + "@" + domain}
 }
 
 // mailEnv is a container's env with the package's mail env added,
@@ -79,12 +94,9 @@ func (g *gen) mailContainer(name string, add func(key, value string)) {
 	for _, k := range slices.Sorted(maps.Keys(m.Secrets[name])) {
 		add("Secret", fmt.Sprintf("%s,type=env,target=%s", MailSecretName(g.name), k))
 	}
-	if g.lab.IsNode() {
-		// The controller's, over Roostack's network, as the sign-in page.
-		add("AddHost", MailHost+":"+trust.ControllerAddr.String())
-		return
-	}
-	add("AddHost", MailHost+":host-gateway")
+	// The controller's own on the controller; on another server, the
+	// controller's over Roostack's network, as the sign-in page is.
+	add("AddHost", MailHost+":"+mailContext(g.lab, g.name).Address)
 }
 
 // mailSecrets is the service's password for the mail server, which runs
