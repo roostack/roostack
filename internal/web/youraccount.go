@@ -14,6 +14,7 @@ import (
 	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/internal/attention"
 	"roostack.cloud/roostack/internal/auth"
+	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/sso"
 	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/words"
@@ -214,6 +215,9 @@ type acctView struct {
 	NotifyGroups []attention.NotifyGroup
 	Chosen       map[string]bool
 	MailReady    bool
+	// MailViaCloud: the lab's email goes through Roostack Cloud, which
+	// sends it only once the person has confirmed (SPEC.md §6.13).
+	MailViaCloud bool
 	CanSetMail   bool
 }
 
@@ -716,13 +720,13 @@ func (s *Server) acctNotifications(w http.ResponseWriter, r *http.Request, a *ac
 }
 
 func (s *Server) acctNotificationsView(a *acct) acctView {
-	ready := false
+	ready, viaCloud := false, false
 	if s.Mail != nil {
 		m, _ := s.Mail.Settings()
-		ready = m.Configured()
+		ready, viaCloud = m.Configured(), m.Via == config.MailViaCloud
 	}
 	return acctView{Tab: "notifications", Title: "Notifications", Email: a.User.Email, NotifyGroups: attention.GroupsFor(a.User.Role),
-		Chosen: attention.UserGroups(a.User), MailReady: ready, CanSetMail: auth.Can(a.User.Role, auth.ManageHost)}
+		Chosen: attention.UserGroups(a.User), MailReady: ready, MailViaCloud: viaCloud, CanSetMail: auth.Can(a.User.Role, auth.ManageHost)}
 }
 
 // acctNotificationsSubmit saves which groups of notifications someone gets.
