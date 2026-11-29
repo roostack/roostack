@@ -297,8 +297,21 @@
   <div class="card-head"><h2>Email and notifications</h2></div>
   {{if not .MailReady}}{{notice "info" (printf "Roostack can't send email yet: %s" (or (and .CanSetMail "set up the mail server in Settings → Email.") "ask your lab's Owner to set it up."))}}{{end}}
   {{with .Email}}<p>Roostack will email you at <strong>{{.}}</strong> (<a href="/account">change it</a>).</p>
-  {{if $.MailViaCloud}}<p class="hint">The lab's email goes through Roostack Cloud, which will send it to you once you've confirmed
-    from the link it emails you.</p>{{end}}
+  {{if $.MailViaCloud}}
+  {{with $.CloudState}}<div class="row-split"><p>
+    {{- if eq .State "confirmed"}}The lab's email comes to you through Roostack Cloud.
+    {{- else if eq .State "declined"}}You're not getting the lab's email through Roostack Cloud.
+    {{- else if unanswered .}}You didn't answer Roostack Cloud's email of {{when .Asked}}, so the lab's email isn't coming to you.
+    {{- else if .Asked.IsZero}}Roostack Cloud will email you a link to confirm, and the lab's email will start once you have.
+    {{- else}}Roostack Cloud emailed you a link to confirm {{when .Asked}}: the lab's email will start once you have.{{end}}</p>
+    <form method="post" action="/account/notifications/cloud">
+      {{- if eq .State "confirmed"}}<input type="hidden" name="on" value="0"><button type="submit" class="secondary small">Turn it off</button>
+      {{- else if eq .State "declined"}}<input type="hidden" name="on" value="1"><button type="submit" class="secondary small">Turn it on</button>
+      {{- else if not .Asked.IsZero}}<input type="hidden" name="on" value="1"><button type="submit" class="secondary small">Send the link again</button>
+      {{- end}}</form></div>
+  {{else}}<p class="hint">The lab's email goes through Roostack Cloud, which will send it to you once you've confirmed from the link it
+    emails you.</p>{{end}}
+  {{end}}
   {{else}}<p>You haven't given an email address, so Roostack won't email you. <a href="/account">Add one</a> to choose what you get.</p>{{end}}
   {{with .NotifyGroups}}<form method="post" action="/account/notifications">
     <fieldset>

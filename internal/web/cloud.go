@@ -45,9 +45,9 @@ type CloudLink interface {
 	// Check checks in with Cloud now, which also reports the lab's people
 	// (after email is set to go through Cloud, SPEC.md §6.13).
 	Check(ctx context.Context) error
-	// AskAgain asks Cloud to ask one of the lab's people again whether
-	// they want its email (SPEC.md §6.13).
-	AskAgain(ctx context.Context, email string) error
+	// SetRecipient turns the lab's email through Cloud on or off for one
+	// of its people, their own choice (SPEC.md §6.13).
+	SetRecipient(ctx context.Context, email string, on bool) (cloudapi.RecipientStatus, error)
 }
 
 // cloudSuffix is the suffix the lab's Cloud gives names, for the pages.

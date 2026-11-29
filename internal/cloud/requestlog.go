@@ -83,8 +83,9 @@ var recordedFields = map[string]bool{
 	// (SPEC.md §6.13). Whom it's to and its subject show; its text is the
 	// email itself, long, and the lab's own business.
 	"to": true, "subject": true, "text": false,
-	// RecipientAsk: the address to ask again, one the lab reports anyway.
-	"email": true,
+	// RecipientChoice: one of the lab's people turning its email through
+	// Cloud on or off (an address the lab reports anyway).
+	"email": true, "on": true,
 }
 
 // notRecorded stands for a value the log leaves out.
