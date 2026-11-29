@@ -657,6 +657,7 @@ Values in `env`, `when`, hooks, and config files are Go templates:
 | `.SSO.UserGroup` / `.AdminGroup` | `users` and `admins` (or the names `sso.oidc.groups` gives): the `groups` claim (with the `groups` scope) has `users` for everyone with access, and `admins` too for the lab's Owners and Admins |
 | `.SSO.ClientSecret` | The app's client secret, in `sso.secret_env` and config files only: anywhere else it would land in a file Roostack writes |
 | `.Mail.Host` / `.Port` | The lab's mail server for its services: `roostack-mail` and `2525` |
+| `.Mail.Address` | The mail server's IP address, for an app that looks names up with DNS itself rather than reading `/etc/hosts`, such as one using Node's Nodemailer (Ghost): with `.Mail.Host` it would wait for a DNS answer that never comes |
 | `.Mail.Username` | The app's login there: the service's name (its password is `mail.password`) |
 | `.Mail.From` | A sender address for the app, such as `vaultwarden@smith.family`: the email will come from the lab's own address anyway, under the app's name. Nothing receives email at this address, so if the app's administrator sets an address of their own, replies will go there instead |
 | `.Secrets.<key>` | A secret setting, in config files only, filled in on the server as Roostack writes the file |
