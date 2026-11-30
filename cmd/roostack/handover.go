@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -15,17 +16,22 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"roostack.cloud/roostack/internal/agent"
+	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/fsutil"
 	"roostack.cloud/roostack/internal/handover"
 	"roostack.cloud/roostack/internal/labnet"
+	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/podman"
+	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
+	"roostack.cloud/roostack/internal/words"
 )
 
 const controllerUsage = `Usage:
@@ -57,6 +63,7 @@ func controllerCmd(args []string) error {
 	labPath := fs.String("lab", config.Default().Paths.LabFile(), "lab config file")
 	endpoint := fs.String("endpoint", "", "where the other servers will reach the new controller (host:port)")
 	dial := fs.String("dial", "", "where the new controller will connect to this server (host:port)")
+	routerOK := fs.Bool("router-ok", false, "go ahead although public services come in through the router's port forward to this server")
 	next := args[1]
 	fs.Parse(args[2:])
 	say := func(format string, args ...any) { fmt.Printf("==> "+format+"\n", args...) }
@@ -80,7 +87,7 @@ func controllerCmd(args []string) error {
 		}
 		return err
 	}
-	return handOver(context.Background(), *labPath, next, *endpoint, *dial, say)
+	return handOver(context.Background(), *labPath, next, *endpoint, *dial, *routerOK, say)
 }
 
 // prepareWait is how long a server gets to answer when it's told about
@@ -96,7 +103,7 @@ const handoverWait = 5 * time.Minute
 // lab's state, so that a server that can't be reached or a bundle that
 // doesn't install stops it with nothing changed; then the switch, and
 // once the new controller answers, this server drops the lab's state.
-func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, say func(string, ...any)) error {
+func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, routerOK bool, say func(string, ...any)) error {
 	lab, err := config.Load(labPath)
 	if err != nil {
 		return err
@@ -130,6 +137,24 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, say 
 	}
 	if next.ID == "" {
 		return fmt.Errorf("%q isn't one of this lab's servers (Settings → Servers lists them)", nextArg)
+	}
+	// Public services through the router's port forward come to this
+	// server's Caddy, which the job takes with it: the Owner changes the
+	// router, and says so first.
+	if !lab.OnInternet() && lab.Public.Edge == "" && !lab.Public.Relay && !routerOK {
+		services, err := state.LoadServices(lab)
+		if err != nil {
+			return err
+		}
+		if hosts := manager.PublicHosts(lab, services); len(hosts) > 0 {
+			where := next.Name + "'s address on your home network"
+			if host, _, err := net.SplitHostPort(cmp.Or(endpoint, next.Dial)); err == nil {
+				where += " (" + host + ")"
+			}
+			return fmt.Errorf("your public services (%s) come in through your router, which forwards port 443 (and 80) to this server. "+
+				"Once %s takes over, they'll be unreachable until you change the forward to %s. Run this again with -router-ok to go ahead",
+				firstHosts(hosts), next.Name, where)
+		}
 	}
 	ag := agent.NewClient(agent.DefaultSocket)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -221,6 +246,13 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, say 
 	}
 	old := store.Server{ID: self.ID, Name: self.Name, Addr: plan[self.ID].Addr.String(), PublicKey: wgst.PublicKey, Dial: dial,
 		CertSerial: labnet.Serial(cert), CertExpires: cert.NotAfter}
+	// The recovery key opens this server's backups now, and it will go
+	// with the job: a key of its own first, added to each repository the
+	// recovery key opens.
+	ownKey, err := ownBackupKey(ctx, lab, self.ID, say)
+	if err != nil {
+		return cancel(err)
+	}
 
 	// 3. The lab's state, installed on the new controller beside its own.
 	say("Copying the lab's state to %s", next.Name)
@@ -275,7 +307,7 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, say 
 		return fmt.Errorf("%s hasn't answered as the lab's controller after %s (%w). The lab's state is still on this server, "+
 			"and what it was before is in %s", next.Name, handoverWait, err, before)
 	}
-	if err := handover.Drop(ctx, lab.Paths, labPath, st, podman.NewSecrets()); err != nil {
+	if err := handover.Drop(ctx, lab.Paths, labPath, st, podman.NewSecrets(), ownKey); err != nil {
 		return fmt.Errorf("removing the lab's state from this server: %w", err)
 	}
 	os.RemoveAll(before)
@@ -308,4 +340,49 @@ func waitForController(ctx context.Context, ident labnet.Identity, id string, ep
 		time.Sleep(3 * time.Second)
 	}
 	return last
+}
+
+// ownBackupKey gives the old controller a backup key of its own, added
+// to each of its repositories that the recovery key opens (its main backup
+// and copies without a key of their own), so that its backups carry on
+// once the recovery key has gone with the job. "" without backups.
+func ownBackupKey(ctx context.Context, lab config.Lab, selfID string, say func(string, ...any)) (string, error) {
+	if _, err := os.Stat(backup.KeyFile(lab.Paths)); err != nil {
+		return "", nil
+	}
+	var repos []*backup.Repo
+	if lab.Backup.Repository != "" {
+		r, err := newRepo(lab, userLaunch, &cloudBackupKeys{})
+		if err != nil {
+			return "", err
+		}
+		repos = append(repos, r)
+	}
+	for i, c := range copyRepos(lab, userLaunch, &cloudBackupKeys{}) {
+		if lab.Backup.Copies[i].KeyFile == "" {
+			repos = append(repos, c.Repo)
+		}
+	}
+	if len(repos) == 0 {
+		return "", nil
+	}
+	key, _, err := labnet.NewPassword()
+	if err != nil {
+		return "", err
+	}
+	say("Adding a backup key of this server's own to its %d backup repositories", len(repos))
+	for _, r := range repos {
+		if _, err := r.AddKey(ctx, key, selfID); err != nil {
+			return "", fmt.Errorf("adding this server's own key to its backups at %s: %w", r.URL, err)
+		}
+	}
+	return key, nil
+}
+
+// firstHosts names a few public names, and how many more.
+func firstHosts(hosts []string) string {
+	if len(hosts) <= 3 {
+		return words.And(hosts)
+	}
+	return strings.Join(hosts[:3], ", ") + ", and " + words.Count(int64(len(hosts)-3), "more", "more")
 }

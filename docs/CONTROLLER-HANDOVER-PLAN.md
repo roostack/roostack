@@ -2,7 +2,7 @@
 
 A design for the maintainer to decide on: a planned hand-over first, then promotion from a node's replica on the same machinery (TASKS.md, Phase 2; SPEC.md §10.1). Nothing is built yet.
 
-**Decided (2026-11-30), the maintainer:** 1A (the job moves), 2A (`100.96.0.1` moves with it), 3A (an epoch from the lab's certificate authority), and 5B (between home and the internet from the start). Decisions 4 and 6 as proposed below (the maintainer, 2026-11-30). Replicas come with promotion, but the state copy is built once for both ("What I'd build first", step 2).
+**Decided (2026-11-30), the maintainer:** 1A (the job moves), 2A (`100.96.0.1` moves with it), 3A (an epoch from the lab's certificate authority), and 5B (between home and the internet from the start). Decisions 4 and 6 as proposed below (the maintainer, 2026-11-30). **Decided (2026-12-01):** the lab's DNS server and VPN stay on the old controller (home devices and the router know them by its address; Settings can move them later), and a router's port forward for public services is named and confirmed before the switch. **Found (2026-12-01), open:** backup repositories have overlay addresses in their URLs and the controller's own drive or folder backups are local paths, so decision 2's "nothing else changes address" doesn't hold for backups (TASKS.md). Replicas come with promotion, but the state copy is built once for both ("What I'd build first", step 2).
 
 ## Why
 

@@ -360,6 +360,7 @@ func (s *Server) homeNetworkPage(w http.ResponseWriter, r *http.Request) {
 	data["NetworkForm"] = s.networkForm(r, false)
 	resolver := s.Manager.Resolver(r.Context())
 	data["Resolver"] = resolver
+	data["Internet"] = s.onInternet()
 	if resolver.Own && resolver.OwnServer != "" {
 		// How Roostack's own DNS server is doing (SPEC.md §6.5.3).
 		st, err := s.Manager.LabDNSStatus(r.Context())

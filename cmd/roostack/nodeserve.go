@@ -91,6 +91,9 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 				return err
 			}
 			os.Remove(installed)
+			// Its own backup key isn't needed any more: the recovery key
+			// opens its backups.
+			os.Remove(handover.OwnKeyFile(lab.Paths))
 			log.Info("this server is the lab's controller now", "epoch", h.Epoch)
 			go func() {
 				time.Sleep(time.Second)
@@ -123,7 +126,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 		if err := handover.Install(ctx, staged, lab.Paths, labPath, st, podman.NewSecrets()); err != nil {
 			os.RemoveAll(staged)
 			// Whatever got in place goes again.
-			if derr := handover.Drop(context.Background(), lab.Paths, labPath, st, podman.NewSecrets()); derr != nil {
+			if derr := handover.Drop(context.Background(), lab.Paths, labPath, st, podman.NewSecrets(), handover.OwnKey(lab.Paths)); derr != nil {
 				log.Error("removing the lab's state after a failed install", "err", derr)
 			}
 			return fmt.Errorf("installing the lab's state: %w", err)
@@ -139,7 +142,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 		if h.Become {
 			os.RemoveAll(staged)
 			if _, err := os.Stat(installed); err == nil {
-				if err := handover.Drop(context.Background(), lab.Paths, labPath, st, podman.NewSecrets()); err != nil {
+				if err := handover.Drop(context.Background(), lab.Paths, labPath, st, podman.NewSecrets(), handover.OwnKey(lab.Paths)); err != nil {
 					return fmt.Errorf("removing the lab's state: %w", err)
 				}
 				os.Remove(installed)

@@ -95,6 +95,7 @@ func TestBundle(t *testing.T) {
 	oldLab := config.Default()
 	oldLab.Domain, oldLab.Name = "example.com", "Smith family"
 	oldLab.Firewall.SSH = "lan"
+	oldLab.VPN.On = true
 	old := newServer(t, oldLab)
 	if _, err := old.st.CreateUser(ctx, store.User{Username: "alice", PasswordHash: "hash", Role: "owner"}); err != nil {
 		t.Fatal(err)
@@ -110,7 +111,7 @@ func TestBundle(t *testing.T) {
 	write(t, filepath.Join(old.paths.StateDir, "labca", "ca.key"), "the CA's key")
 	write(t, filepath.Join(old.paths.StateDir, "packages", "immich", "2.0.yaml"), "name: immich")
 	write(t, filepath.Join(old.paths.StateDir, "mail-password"), "smtp")
-	write(t, filepath.Join(old.paths.StateDir, "backup-key"), "old's own backup key")
+	write(t, filepath.Join(old.paths.StateDir, "backup-key"), "the recovery key")
 	old.sec.m = map[string][]byte{"roostack-caddy-dns-api_token": []byte("dns"), "roostack-immich-sso-client-secret": []byte("sso"),
 		"roostack-immich-mail-password": []byte("mail"), "roostack-immich-db-password": []byte("old's own")}
 
@@ -133,7 +134,7 @@ func TestBundle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(staged, "backup-key")); err == nil {
-		t.Error("the old controller's own backup key is in the bundle")
+		t.Error("the bundle has a backup-key of its own")
 	}
 	if err := Install(ctx, staged, next.paths, next.lab, next.st, next.sec); err != nil {
 		t.Fatal(err)
@@ -146,6 +147,14 @@ func TestBundle(t *testing.T) {
 	if got.Domain != "example.com" || got.Name != "Smith family" || got.Firewall.SSH != "any" || got.Paths.StateDir != next.paths.StateDir {
 		t.Errorf("the new controller's lab.yaml: domain %q, name %q, SSH %q, state %q", got.Domain, got.Name, got.Firewall.SSH, got.Paths.StateDir)
 	}
+	// The VPN and the DNS server at home stay on the old controller (and
+	// other labs' backups, had it stored any).
+	if got.VPN.Server != "n-0000000001" || got.Resolver.Server != "n-0000000001" {
+		t.Errorf("VPN on %q, DNS on %q: want both left on the old controller", got.VPN.Server, got.Resolver.Server)
+	}
+	if v, _ := next.st.Setting(ctx, "guests.server"); v != "" {
+		t.Errorf("other labs' backups pinned to %q, though it stores none", v)
+	}
 	if us, _ := next.st.ListUsers(ctx); len(us) != 1 {
 		t.Errorf("people: %+v", us)
 	}
@@ -157,7 +166,7 @@ func TestBundle(t *testing.T) {
 		t.Errorf("immich on the new controller: %+v, %v", in, err)
 	}
 	for file, want := range map[string]string{"labca/ca.key": "the CA's key", "packages/immich/2.0.yaml": "name: immich",
-		"mail-password": "smtp", "backup-key": "next's own backup key"} {
+		"mail-password": "smtp", "backup-key": "the recovery key", "backup-key.own": "next's own backup key"} {
 		if data, _ := os.ReadFile(filepath.Join(next.paths.StateDir, file)); string(data) != want {
 			t.Errorf("%s = %q, want %q", file, data, want)
 		}
@@ -202,7 +211,7 @@ func TestBundle(t *testing.T) {
 	}
 
 	// The old controller drops the lab's part.
-	if err := Drop(ctx, old.paths, old.lab, old.st, old.sec); err != nil {
+	if err := Drop(ctx, old.paths, old.lab, old.st, old.sec, "old's own key"); err != nil {
 		t.Fatal(err)
 	}
 	ol, err := config.Load(old.lab)
@@ -217,8 +226,8 @@ func TestBundle(t *testing.T) {
 			t.Errorf("%s is still on the old controller", gone)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(old.paths.StateDir, "backup-key")); err != nil {
-		t.Error("the old controller lost its own backup key")
+	if data, _ := os.ReadFile(filepath.Join(old.paths.StateDir, "backup-key")); string(data) != "old's own key\n" {
+		t.Errorf("the old controller's backup key is %q, want its own, not the recovery key", data)
 	}
 	if _, ok := old.sec.m["roostack-caddy-dns-api_token"]; ok {
 		t.Error("the DNS login is still on the old controller")
