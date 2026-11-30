@@ -22,6 +22,7 @@ import (
 	"roostack.cloud/roostack/internal/importer"
 	"roostack.cloud/roostack/internal/kept"
 	"roostack.cloud/roostack/internal/labdns"
+	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/osupdate"
 	"roostack.cloud/roostack/internal/store"
@@ -76,6 +77,8 @@ var (
 	rtActivity = activity.Snapshot{Title: "Backing up", Status: "Backing up immich", Started: rtAt, Lines: []string{"one"}}
 	rtAddrs    = []string{"192.168.1.20"}
 	rtLinks    = map[string]int64{"pubkey": 1790000000}
+	rtHandover = labnet.Handover{Epoch: 2, ControllerID: "n-0000000003", HubKey: "HIgo9xNzJMWLKASShiTqIybxZ0U3wGLiUeJ1PKf8ykw=",
+		HubEndpoint: "192.168.1.30:51820", Addr: netip.MustParseAddr("100.96.0.2"), PrefixBits: 24, LabName: "Smith family", UI: "https://roost.example.com"}
 
 	rtBackupStatus = backup.Status{Configured: true, Running: true, Progress: 40, Step: "Copying", Repository: "/srv/backup", Next: rtAt}
 	rtSnapshots    = []backup.Snapshot{{ID: "abc123", Short: "abc", Time: rtAt, Paths: []string{"/srv/immich"}, Hostname: "nuc"}}
@@ -561,8 +564,10 @@ func rtServer(t *testing.T) (*Remote, *rtRec, *Server) {
 	ctrl, nodeID, lab := servers(t)
 	rec := &rtRec{}
 	api := &Server{Node: rtNode{rec}, ControllerID: "n-0000000001",
-		Leave:  func() { rec.rec("Leave") },
-		Rename: func(name string) error { rec.rec("Rename", name); return nil }}
+		Leave:           func() { rec.rec("Leave") },
+		Rename:          func(name string) error { rec.rec("Rename", name); return nil },
+		PrepareHandover: func(h labnet.Handover) error { rec.rec("PrepareHandover", h); return nil },
+		Follow:          func() error { rec.rec("Follow"); return nil }}
 	srv := httptest.NewUnstartedServer(api.Handler())
 	srv.TLS, _ = nodeID.ServerTLS()
 	srv.StartTLS()
@@ -638,6 +643,8 @@ func TestRoundTrip(t *testing.T) {
 		}, []rtCall{call("Apply", "lab.example.com", "Testing")}, nil},
 		{"Leave", func() (any, error) { return nil, r.Leave(ctx) }, []rtCall{call("Leave")}, nil},
 		{"Rename", func() (any, error) { return nil, r.Rename(ctx, "attic") }, []rtCall{call("Rename", "attic")}, nil},
+		{"PrepareHandover", func() (any, error) { return nil, r.PrepareHandover(ctx, rtHandover) }, []rtCall{call("PrepareHandover", rtHandover)}, nil},
+		{"FollowHandover", func() (any, error) { return nil, r.FollowHandover(ctx) }, []rtCall{call("Follow")}, nil},
 		{"ServiceStates", func() (any, error) { return r.ServiceStates(ctx) }, []rtCall{call("ServiceStates")}, rtStates},
 		{"ServiceDetails", func() (any, error) { return r.ServiceDetails(ctx) }, []rtCall{call("ServiceDetails")}, rtDetails},
 		{"BuiltIns", func() (any, error) { return r.BuiltIns(ctx) }, []rtCall{call("BuiltIns")}, rtBuiltIns},
@@ -936,8 +943,10 @@ func TestRoundTripWithout(t *testing.T) {
 	backups, restores, updates, settings := remoteBackups{r}, remoteRestores{r}, remoteUpdates{r}, remoteSettings{r}
 	media, imports := remoteMedia{r}, remoteImports{r}
 	errs := map[string]func() error{
-		"Leave":  func() error { return r.Leave(ctx) },
-		"Rename": func() error { return r.Rename(ctx, "attic") },
+		"Leave":           func() error { return r.Leave(ctx) },
+		"Rename":          func() error { return r.Rename(ctx, "attic") },
+		"PrepareHandover": func() error { return r.PrepareHandover(ctx, rtHandover) },
+		"FollowHandover":  func() error { return r.FollowHandover(ctx) },
 
 		"Backups.Status":                 func() error { _, err := backups.Status(ctx); return err },
 		"Backups.RunNow":                 func() error { return backups.RunNow(ctx) },

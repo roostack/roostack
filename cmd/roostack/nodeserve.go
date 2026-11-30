@@ -61,6 +61,27 @@ func serveNode(ctx context.Context, lab config.Lab, local *node.Local, ag *agent
 			restart()
 		}()
 	}
+	// Handing the lab to another controller: kept until the switch, then
+	// followed after the reply has gone (the reply needs the old link).
+	api.PrepareHandover = func(h labnet.Handover) error {
+		if err := h.SavePending(lab.Paths.StateDir); err != nil {
+			return err
+		}
+		log.Info("the lab will be handed to another controller", "controller", h.ControllerID, "epoch", h.Epoch)
+		return nil
+	}
+	api.Follow = func() error {
+		if _, ok, err := labnet.LoadPending(lab.Paths.StateDir); err != nil {
+			return err
+		} else if !ok {
+			return errors.New("this server hasn't been told about a hand-over")
+		}
+		go func() {
+			time.Sleep(time.Second)
+			followHandover(context.Background(), lab, ag, restart, log)
+		}()
+		return nil
+	}
 	api.Rename = func(name string) error {
 		id := local.ID
 		id.Name = name
@@ -76,7 +97,7 @@ func serveNode(ctx context.Context, lab config.Lab, local *node.Local, ag *agent
 			}
 		}
 	}
-	go pullAssignments(ctx, lab, m, api, log)
+	go pullAssignments(ctx, lab, m, api, func() { followHandover(context.Background(), lab, ag, restart, log) }, log)
 	// Offering storage for other labs: their requests go to the controller.
 	go serveGuestAPI(ctx, local, m, labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}, log)
 	// Its Caddy's walls, serving directly, ask the controller's sign-in
@@ -118,19 +139,49 @@ func serveNode(ctx context.Context, lab config.Lab, local *node.Local, ag *agent
 	return nil
 }
 
-// pullAssignments fetches the node's assignment from the controller.
-func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, api *node.Server, log *slog.Logger) {
+// followHandover follows a pending hand-over to another controller, then
+// restarts Roostack so that every part of it takes the new one.
+func followHandover(ctx context.Context, lab config.Lab, ag *agent.Client, restart func(), log *slog.Logger) {
+	ok, err := labnet.Follow(ctx, lab.Paths.StateDir, ag)
+	if err != nil {
+		log.Error("following the lab's new controller", "err", err)
+		return
+	}
+	if ok {
+		log.Info("following the lab's new controller")
+		restart()
+	}
+}
+
+// later is the later of two times.
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// pullAssignments fetches the node's assignment from the controller. With
+// a pending hand-over, a controller silent for labnet.FollowSilence means
+// the switch has happened without this server, so it follows (follow).
+func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, api *node.Server, follow func(), log *slog.Logger) {
 	tlsConf, err := labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}.ClientTLS(m.ControllerID)
 	if err != nil {
 		log.Error("reaching the controller", "err", err)
 		return
 	}
 	client := &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: tlsConf}}
+	heard := time.Now()
 	for {
 		wait := pullEvery
 		if err := pull(ctx, client, m, api); err != nil {
 			log.Warn("fetching this server's assignment", "err", err)
 			wait = pullRetry
+			if _, pending, _ := labnet.LoadPending(lab.Paths.StateDir); pending && time.Since(later(heard, api.Heard())) > labnet.FollowSilence {
+				follow()
+			}
+		} else {
+			heard = time.Now()
 		}
 		if !sleep.For(ctx, wait) {
 			return

@@ -134,13 +134,18 @@ func (h *Hub) Renew(ctx context.Context, id, used string, csr []byte) (JoinRespo
 	return JoinResponse{Cert: cert, CA: CertPEM(ca.Cert)}, nil
 }
 
-// RenewSelf renews the controller's own certificate with its CA.
+// RenewSelf renews the controller's own certificate with its CA, in the
+// epoch it runs the lab in.
 func (h *Hub) RenewSelf(_ context.Context, csr []byte) ([]byte, error) {
 	ca, err := LoadOrCreateCA(CADir(h.StateDir), h.LabName())
 	if err != nil {
 		return nil, err
 	}
-	cert, _, err := ca.Issue(csr, h.Self.ID, ControllerAddr)
+	m, _, err := LoadMembership(h.StateDir)
+	if err != nil {
+		return nil, err
+	}
+	cert, _, err := ca.IssueController(csr, h.Self.ID, m.Epoch)
 	return cert, err
 }
 

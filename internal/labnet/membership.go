@@ -33,6 +33,10 @@ type Membership struct {
 	// ControllerID and ControllerAddr name the controller (for nodes).
 	ControllerID   string     `json:"controller_id,omitempty"`
 	ControllerAddr netip.Addr `json:"controller_addr,omitzero"`
+	// Epoch is the number of the lab's controller: it goes up by one each
+	// time another server takes the job over, and this server follows a
+	// controller only in an epoch at least as high (ControllerEpoch).
+	Epoch int `json:"epoch,omitempty"`
 	// LabName and UI name the lab and where its pages are, from the join
 	// code, for this server's own page (nodes).
 	LabName string `json:"lab_name,omitempty"`

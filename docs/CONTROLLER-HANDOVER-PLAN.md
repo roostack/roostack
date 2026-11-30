@@ -88,7 +88,7 @@ Once the hand-over works, promotion needs three more things:
 
 ## What I'd build first
 
-1. The epoch and the role in certificates, with servers following a higher epoch, and `100.96.0.1` moving with the job, tested on two VMs with no UI: a command that hands over on the old controller.
+1. The epoch and the role in certificates, with servers following a higher epoch, and `100.96.0.1` moving with the job, tested on two VMs with no UI: a command that hands over on the old controller. **Built (2026-11-30), without the command and the VM test** (SPEC.md §10.1 says what): the state folder and the database mix the lab's data with each server's own (an empty `host` means the controller; a node keeps its own settings in its own database), so the new controller can't start until step 2 copies the state properly. The command and the VM test come with step 2.
 2. The state copy, the frozen pages, and taking over again if it doesn't finish. The copy is one bundle of the controller's state, made to serve replicas too: a hand-over sends a fresh one over the lab API; a replica will be the same bundle, encrypted with the recovery key, sent from time to time. A hand-over doesn't use replicas, because a replica can be up to a day old and the old controller is there to send the latest.
 3. The ways in moving (DNS records, the edge, the relay, and the VPN), and the pages: getting ready, the switch, and the log.
 4. Crossing between home and the internet: the setup wizard's questions on the getting-ready page, and the lab's kind of place changing at the switch.

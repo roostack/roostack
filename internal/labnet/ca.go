@@ -17,8 +17,11 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"roostack.cloud/roostack/internal/fsutil"
@@ -103,7 +106,46 @@ func (ca *CA) Issue(csrDER []byte, nodeID string, addr netip.Addr) ([]byte, *x50
 	return ca.issue(csrDER, nodeID, addr, certValidity)
 }
 
+// IssueController signs the controller's own certificate: a server's,
+// with the role and the epoch it runs the lab in (ControllerEpoch).
+func (ca *CA) IssueController(csrDER []byte, nodeID string, epoch int) ([]byte, *x509.Certificate, error) {
+	return ca.issueRole(csrDER, nodeID, ControllerAddr, certValidity, epoch)
+}
+
 func (ca *CA) issue(csrDER []byte, nodeID string, addr netip.Addr, validity time.Duration) ([]byte, *x509.Certificate, error) {
+	return ca.issueRole(csrDER, nodeID, addr, validity, -1)
+}
+
+// controllerURIPrefix starts the URI a controller's certificate carries:
+// "roostack:controller:" and its epoch, the number that goes up each time
+// the lab's controller changes (docs/CONTROLLER-HANDOVER-PLAN.md,
+// decision 3). Servers follow the controller with the highest epoch.
+const controllerURIPrefix = "roostack:controller:"
+
+// ControllerEpoch is the epoch a certificate says its server runs the lab
+// in; ok is false for a certificate that isn't a controller's. A
+// controller's certificate from before epochs (no URI, issued to
+// ControllerAddr) is epoch 0.
+func ControllerEpoch(c *x509.Certificate) (epoch int, ok bool) {
+	for _, u := range c.URIs {
+		if rest, found := strings.CutPrefix(u.String(), controllerURIPrefix); found {
+			n, err := strconv.Atoi(rest)
+			if err != nil || n < 0 {
+				return 0, false
+			}
+			return n, true
+		}
+	}
+	for _, ip := range c.IPAddresses {
+		if a, ok := netip.AddrFromSlice(ip); ok && a.Unmap() == ControllerAddr {
+			return 0, true
+		}
+	}
+	return 0, false
+}
+
+// issueRole signs a certificate; epoch ≥ 0 makes it a controller's.
+func (ca *CA) issueRole(csrDER []byte, nodeID string, addr netip.Addr, validity time.Duration, epoch int) ([]byte, *x509.Certificate, error) {
 	csr, err := x509.ParseCertificateRequest(csrDER)
 	if err != nil {
 		return nil, nil, err
@@ -120,6 +162,13 @@ func (ca *CA) issue(csrDER []byte, nodeID string, addr netip.Addr, validity time
 		NotAfter:    time.Now().Add(validity),
 		KeyUsage:    x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+	}
+	if epoch >= 0 {
+		u, err := url.Parse(controllerURIPrefix + strconv.Itoa(epoch))
+		if err != nil {
+			return nil, nil, err
+		}
+		tmpl.URIs = []*url.URL{u}
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca.Cert, csr.PublicKey, ca.Key)
 	if err != nil {
