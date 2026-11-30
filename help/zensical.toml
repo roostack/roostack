@@ -40,6 +40,7 @@ nav = [
     "servers/index.md",
     "servers/add.md",
     "servers/move.md",
+    "servers/controller.md",
     "servers/gone.md",
     "servers/media-libraries.md",
     "servers/monitoring.md",

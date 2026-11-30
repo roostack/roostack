@@ -59,6 +59,15 @@ type Handover struct {
 	// each server's backups at its store, named by ControllerAddr, follow
 	// it there (every other server keeps its address). Zero otherwise.
 	Moved netip.Addr `json:"moved,omitzero"`
+	// OldKey is the old controller's WireGuard key, and OldDials whether
+	// it dialled this server: so this server can come back to it if the
+	// next controller never answers (a fallback, TakeBackAfter).
+	OldKey   string `json:"old_key,omitempty"`
+	OldDials bool   `json:"old_dials,omitempty"`
+	// Returned is set when coming back to the old controller: the address
+	// it had taken (Moved), which backups at its store name, goes back to
+	// ControllerAddr. Zero otherwise.
+	Returned netip.Addr `json:"returned,omitzero"`
 	// Become is set for the server taking the job over: it installs the
 	// lab's state beforehand (package handover) and, at the switch, takes
 	// ControllerAddr and gives itself a controller's certificate in Epoch,
@@ -188,6 +197,16 @@ func Follow(ctx context.Context, stateDir string, ag WireGuardAgent) (ok bool, e
 	if h.Become {
 		return false, errors.New("this server is taking the job over, so it has no one to follow")
 	}
+	// The way back to the controller it follows now, in case the next one
+	// never answers (only a server that follows one: the old controller
+	// takes the job back itself).
+	if m.Role == config.RoleNode && !h.Returned.IsValid() {
+		if fb, ok := fallbackFor(ctx, ag, m, h); ok {
+			if err := saveFallback(stateDir, fallback{Handover: fb, Until: time.Now().Add(FallbackFor)}); err != nil {
+				return false, err
+			}
+		}
+	}
 	if _, err := ag.ApplyWireGuard(ctx, h.WireGuard()); err != nil {
 		return false, fmt.Errorf("connecting to the next controller: %w", err)
 	}
@@ -196,7 +215,7 @@ func Follow(ctx context.Context, stateDir string, ag WireGuardAgent) (ok bool, e
 	if err := next.Save(stateDir); err != nil {
 		return false, err
 	}
-	if err := followStore(stateDir, h.Moved); err != nil {
+	if err := followStore(stateDir, h.Moved, h.Returned); err != nil {
 		return false, err
 	}
 	return true, ClearPending(stateDir)
@@ -205,18 +224,22 @@ func Follow(ctx context.Context, stateDir string, ag WireGuardAgent) (ok bool, e
 // followStore points this server's backups at the old controller's store
 // at its new address, moved (zero: it didn't move): a URL naming
 // ControllerAddr's store (rest:http://100.96.0.1:…) names it there.
-func followStore(stateDir string, moved netip.Addr) error {
-	if !moved.IsValid() {
+func followStore(stateDir string, moved, returned netip.Addr) error {
+	if !moved.IsValid() && !returned.IsValid() {
 		return nil
+	}
+	rewrite := func(repo string) string { return MovedStore(repo, moved) }
+	if returned.IsValid() {
+		rewrite = func(repo string) string { return ReturnedStore(repo, returned) }
 	}
 	file := filepath.Join(stateDir, "lab.yaml")
 	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	return config.Update(file, func(l *config.Lab) {
-		l.Backup.Repository = MovedStore(l.Backup.Repository, moved)
+		l.Backup.Repository = rewrite(l.Backup.Repository)
 		for i := range l.Backup.Copies {
-			l.Backup.Copies[i].Repository = MovedStore(l.Backup.Copies[i].Repository, moved)
+			l.Backup.Copies[i].Repository = rewrite(l.Backup.Copies[i].Repository)
 		}
 	})
 }
@@ -227,18 +250,28 @@ func MovedStore(repo string, moved netip.Addr) string {
 	return strings.Replace(repo, "//"+ControllerAddr.String()+":", "//"+moved.String()+":", 1)
 }
 
+// ReturnedStore undoes MovedStore: the store at returned goes back to
+// ControllerAddr.
+func ReturnedStore(repo string, returned netip.Addr) string {
+	return strings.Replace(repo, "//"+returned.String()+":", "//"+ControllerAddr.String()+":", 1)
+}
+
 // Become makes this server the lab's controller, at the switch of a
 // hand-over whose lab state it has installed: a controller's certificate
 // in the new epoch from the lab's certificate authority (now here), and
 // the controller's membership. The caller restarts Roostack, which then
 // runs the hub (Hub.Start).
-func Become(stateDir, selfID string) error {
+func Become(ctx context.Context, stateDir, selfID string, ag WireGuardAgent) error {
 	h, ok, err := LoadPending(stateDir)
 	if err != nil {
 		return err
 	}
 	if !ok || !h.Become {
 		return errors.New("this server isn't taking the lab's controller's job over")
+	}
+	m, _, err := LoadMembership(stateDir)
+	if err != nil {
+		return err
 	}
 	if _, err := os.Stat(filepath.Join(CADir(stateDir), "ca.key")); err != nil {
 		return fmt.Errorf("the lab's certificate authority isn't here yet: %w", err)
@@ -265,6 +298,14 @@ func Become(stateDir, selfID string) error {
 	}
 	// Its assignment as a node isn't needed any more.
 	os.Remove(filepath.Join(IdentityDir(stateDir), "assignment.json"))
+	// Unless the old controller confirms it within TakeBackAfter, it will
+	// stand down and follow the old one again, which will have taken the
+	// job back: never two controllers.
+	if fb, ok := fallbackFor(ctx, ag, m, h); ok {
+		if err := saveFallback(stateDir, fallback{Handover: fb, StandDownAt: time.Now().Add(TakeBackAfter)}); err != nil {
+			return err
+		}
+	}
 	return ClearPending(stateDir)
 }
 
@@ -275,8 +316,9 @@ func Become(stateDir, selfID string) error {
 // it dials (a cloud server). The servers this controller dials will be
 // dialled by next in its place, at the same address. oldDial is where
 // next will dial this controller once it's a node, "" when it will dial
-// next instead.
-func (h *Hub) PlanHandover(ctx context.Context, next, endpoint, oldDial string) (map[string]Handover, error) {
+// next instead. oldKey is this controller's WireGuard key, so the others
+// can come back to it if next never answers.
+func (h *Hub) PlanHandover(ctx context.Context, next, endpoint, oldDial, oldKey string) (map[string]Handover, error) {
 	m, ok, err := LoadMembership(h.StateDir)
 	if err != nil {
 		return nil, err
@@ -310,7 +352,7 @@ func (h *Hub) PlanHandover(ctx context.Context, next, endpoint, oldDial string) 
 		ownAddr = moved
 	}
 	base := Handover{Epoch: m.Epoch + 1, ControllerID: next, HubKey: n.PublicKey, PrefixBits: m.PrefixBits,
-		LabName: h.LabName(), UI: h.UI, Moved: moved}
+		LabName: h.LabName(), UI: h.UI, Moved: moved, OldKey: oldKey}
 	out := map[string]Handover{}
 	for _, s := range servers {
 		if s.ID == next {
@@ -324,6 +366,7 @@ func (h *Hub) PlanHandover(ctx context.Context, next, endpoint, oldDial string) 
 		if s.Dial == "" {
 			x.HubEndpoint = endpoint
 		}
+		x.OldDials = s.Dial != ""
 		out[s.ID] = x
 	}
 	own := base
@@ -338,4 +381,118 @@ func (h *Hub) PlanHandover(ctx context.Context, next, endpoint, oldDial string) 
 		}
 	}
 	return out, nil
+}
+
+// Taking the job back when the next controller never answers
+// (docs/CONTROLLER-HANDOVER-PLAN.md, decision 4): the old controller
+// waits TakeBackAfter, then runs the lab again in the next epoch; each
+// other server, which the old one can no longer reach, comes back to it
+// once the next one has been silent for FollowSilence (its fallback); and
+// the next one, unless the old one confirmed it in time, stands down at
+// TakeBackAfter and follows the old one too.
+const (
+	TakeBackAfter = 5 * time.Minute
+	// FallbackFor is how long a server keeps its way back: past it, the
+	// next controller has run the lab for a while, and its silence is
+	// just a server down.
+	FallbackFor = 20 * time.Minute
+)
+
+// PathConfirm is where the old controller confirms the new one, on the new
+// one's lab API: it then keeps the job (ClearFallback).
+const PathConfirm = "/v1/handover/confirm"
+
+// fallback is a server's way back to the old controller.
+type fallback struct {
+	Handover
+	// Until is when a following server's way back expires; StandDownAt is
+	// when the server that took over stands down if not confirmed.
+	Until       time.Time `json:"until,omitzero"`
+	StandDownAt time.Time `json:"stand_down_at,omitzero"`
+}
+
+func fallbackFile(stateDir string) string {
+	return filepath.Join(IdentityDir(stateDir), "fallback.json")
+}
+
+func saveFallback(stateDir string, fb fallback) error {
+	data, err := json.Marshal(fb)
+	if err != nil {
+		return err
+	}
+	return fsutil.WritePrivate(fallbackFile(stateDir), data)
+}
+
+// LoadFallback is this server's way back to the old controller, if it has
+// one: a following server's, until it expires, or the new controller's,
+// with when it stands down (zero for a following server).
+func LoadFallback(stateDir string) (h Handover, standDownAt time.Time, ok bool) {
+	data, err := os.ReadFile(fallbackFile(stateDir))
+	if err != nil {
+		return h, time.Time{}, false
+	}
+	var fb fallback
+	if json.Unmarshal(data, &fb) != nil {
+		return h, time.Time{}, false
+	}
+	if fb.StandDownAt.IsZero() && time.Now().After(fb.Until) {
+		os.Remove(fallbackFile(stateDir))
+		return h, time.Time{}, false
+	}
+	return fb.Handover, fb.StandDownAt, true
+}
+
+// ClearFallback forgets the way back: the new controller was confirmed.
+func ClearFallback(stateDir string) error {
+	err := os.Remove(fallbackFile(stateDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// FollowBack follows the old controller again by this server's way back
+// (ok false without one), as Follow does; the caller restarts Roostack.
+func FollowBack(ctx context.Context, stateDir string, ag WireGuardAgent) (ok bool, err error) {
+	fb, _, ok := LoadFallback(stateDir)
+	if !ok {
+		return false, nil
+	}
+	data, err := json.Marshal(fb)
+	if err != nil {
+		return false, err
+	}
+	if err := fsutil.WritePrivate(pendingFile(stateDir), data); err != nil {
+		return false, err
+	}
+	if ok, err = Follow(ctx, stateDir, ag); err != nil || !ok {
+		return ok, err
+	}
+	return true, ClearFallback(stateDir)
+}
+
+// fallbackFor is the way back to the controller m follows, from a
+// hand-over h away from it: the next epoch after h's, its key, and where
+// this server reaches it (where it last did, or nowhere when it dials
+// this server).
+func fallbackFor(ctx context.Context, ag WireGuardAgent, m Membership, h Handover) (Handover, bool) {
+	if h.OldKey == "" || m.ControllerID == "" {
+		return Handover{}, false
+	}
+	fb := Handover{Epoch: h.Epoch + 1, ControllerID: m.ControllerID, HubKey: h.OldKey, Addr: m.Addr, PrefixBits: m.PrefixBits,
+		LabName: m.LabName, UI: m.UI, Returned: h.Moved}
+	if !h.OldDials {
+		st, ok := ag.(interface {
+			WireGuardStatus(ctx context.Context, iface string) (agent.WireGuardStatus, error)
+		})
+		if !ok {
+			return Handover{}, false
+		}
+		ws, err := st.WireGuardStatus(ctx, agent.WireGuardInterface)
+		if err != nil || ws.Endpoints[h.OldKey] == "" {
+			return Handover{}, false
+		}
+		fb.HubEndpoint = ws.Endpoints[h.OldKey]
+	}
+	return fb, fb.Validate() == nil
 }

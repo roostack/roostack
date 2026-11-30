@@ -6,7 +6,9 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"os/exec"
+	"roostack.cloud/roostack/internal/handover"
 	"slices"
 	"strings"
 	"time"
@@ -34,11 +36,31 @@ import (
 // requests forwarded by the server offering storage for others, and
 // Roostack Cloud backup's short-lived keys (storageKeys: nil without
 // Cloud), each server getting only its own folder's.
-func controllerAPI(hub *labnet.Hub, guestHub *labnet.GuestHub, mgr *manager.Manager,
+func controllerAPI(paths config.Paths, hub *labnet.Hub, guestHub *labnet.GuestHub, mgr *manager.Manager,
 	storageKeys func(ctx context.Context, server string) (cloudapi.StorageKeys, error), wall http.Handler,
 	challenge func(ctx context.Context, host, value string) error) http.Handler {
 	api := http.NewServeMux()
 	api.Handle("POST /v1/join", hub.JoinHandler())
+	// The old controller confirms this one after a hand-over, which then
+	// keeps the job rather than standing down (standDownIfUnconfirmed).
+	api.Handle("POST "+labnet.PathConfirm, hub.Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fb, at, ok := labnet.LoadFallback(paths.StateDir)
+		if ok && !at.IsZero() {
+			if labnet.Caller(r) != fb.ControllerID {
+				labnet.WriteError(w, http.StatusForbidden, errors.New("only the old controller confirms a hand-over"))
+				return
+			}
+			if err := labnet.ClearFallback(paths.StateDir); err != nil {
+				labnet.WriteError(w, http.StatusInternalServerError, err)
+				return
+			}
+			// Its own backup key, kept in case it stood down, goes.
+			os.Remove(handover.OwnKeyFile(paths))
+		}
+		labnet.WriteJSON(w, http.StatusOK, struct {
+			OK bool `json:"ok"`
+		}{true})
+	})))
 	// A server fetches its assignment when it starts (SPEC.md §10.3).
 	// Everything else is for servers still in the lab, with the
 	// certificate the controller last gave them (revocation, renewal).

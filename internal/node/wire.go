@@ -249,6 +249,9 @@ type WireStatus struct {
 	Links map[string]int64 `json:"links,omitempty"`
 	// Arch is its processor (GOARCH), for placing services (Processor).
 	Arch string `json:"arch,omitempty"`
+	// Roostack is its Roostack release, so the controller can check that
+	// every server runs the same one (a hand-over needs it).
+	Roostack string `json:"roostack,omitempty"`
 	// VPN is the lab's VPN's interface there, when devices connect to it
 	// (SPEC.md §10.11): its key, and when each device last connected.
 	VPN *agent.WireGuardStatus `json:"vpn,omitempty"`

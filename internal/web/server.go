@@ -149,6 +149,9 @@ type Server struct {
 	// (SPEC.md §8.3.3): the controller's only. Nil on other servers and in
 	// tests that don't need it.
 	Registry RegistryUpdater
+	// Handover makes another server the lab controller (handover.go); nil
+	// offers nothing.
+	Handover HandoverRunner
 	// DNS reports whether home devices can reach services (SPEC.md §6.5.1).
 	DNS DNSStatus
 	// Mail sends email (SPEC.md §6.13). Nil hides Settings → Email.
@@ -561,7 +564,7 @@ func NewServer(st *store.Store, log *slog.Logger, services func(context.Context)
 	for _, page := range []string{"login", "totp", "setup", "twofactor", "catalog", "local-add", "local-editor", "install", "remove", "setup-timezone", "setup-ssh",
 		"setup-domain", "setup-backup", "recovery-key", "restarting", "dns-takeover", "setup-restore", "setup-joined",
 		"home", "services", "services-updates", "service", "backups", "restore", "error", "settings-server-gone", "settings-server-unreachable", "settings", "account-appearance", "users", "about",
-		"settings-domain", "settings-vpn", "settings-network", "settings-email", "settings-history", "settings-history-event", "settings-updates", "settings-servers", "move", "settings-storage", "settings-look", "settings-sign-in", "settings-cleanup",
+		"handover", "handover-moving", "settings-domain", "settings-vpn", "settings-network", "settings-email", "settings-history", "settings-history-event", "settings-updates", "settings-servers", "move", "settings-storage", "settings-look", "settings-sign-in", "settings-cleanup",
 		"backups-recovery-key", "service-public", "service-settings", "settings-public", "backups-key-change", "settings-cloud", "cloud-open", "cloud-linked", "visitors",
 		"backups-junk", "setup-finished", "settings-media", "settings-media-add", "settings-media-folders", "settings-media-library", "monitoring", "monitoring-check", "monitoring-server",
 		"import", "import-folders", "photos", "photos-home", "photos-folders", "pause", "pause-close"} {
@@ -675,6 +678,7 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 		http.Redirect(w, r, target, http.StatusMovedPermanently)
 	})))
 	mux.Handle("GET /settings/servers/{server}", s.requireOwner(s.serverPage))
+	s.handoverRoutes(mux)
 	mux.Handle("GET /settings/servers/{server}/disk", s.requireOwner(s.diskPart))
 	s.serverRoutes(mux)
 	mux.Handle("POST /settings/servers/{server}/rename", s.requireOwner(s.renameServerSubmit))
@@ -885,7 +889,7 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	if gate != nil {
 		routes = gate(routes)
 	}
-	return s.recoverPanics(s.timePages(compress(securityHeaders(sameOrigin(s.loadSession(routes))))))
+	return s.recoverPanics(s.timePages(compress(securityHeaders(sameOrigin(s.loadSession(s.handoverFrozen(routes)))))))
 }
 
 // labName is LabName, which first-run setup may change while pages are

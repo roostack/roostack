@@ -576,6 +576,8 @@ func (c *controller) wireNetwork() {
 	// one, carries their range (SPEC.md §10.11).
 	c.hub.VPNServer = c.mgr.VPNElsewhere
 	c.hub.Start(ctx)
+	// Making another server the lab controller from Roostack's pages.
+	srv.Handover = &handoverPages{c: c}
 	// A fresh server can join an existing lab from its first-run page
 	// (SPEC.md §10.2), as `roostack node join` does: undone if it fails,
 	// then Roostack restarts as part of the lab.
@@ -659,7 +661,8 @@ func (c *controller) setChallenge(ctx context.Context, host, value string) error
 // keeps this server's own lab certificate renewed.
 func (c *controller) serveLabAPI() {
 	stateDir := c.lab.Paths.StateDir
-	go labnet.Serve(c.ctx, stateDir, controllerAPI(c.hub, c.guestHub, c.mgr, c.storageKeys, c.srv.SignInHandler(), c.setChallenge), c.log)
+	go c.standDownIfUnconfirmed()
+	go labnet.Serve(c.ctx, stateDir, controllerAPI(c.lab.Paths, c.hub, c.guestHub, c.mgr, c.storageKeys, c.srv.SignInHandler(), c.setChallenge), c.log)
 	go labnet.KeepRenewed(c.ctx, labnet.Identity{Dir: labnet.IdentityDir(stateDir)}, c.id.ID, c.hub.RenewSelf, c.log)
 }
 

@@ -106,14 +106,15 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
 - [ ] **Controller move (planned hand-over), then promotion from a node's replica** ([docs/CONTROLLER-HANDOVER-PLAN.md](docs/CONTROLLER-HANDOVER-PLAN.md); decided 2026-11-30: the job moves between servers, `100.96.0.1` with it, an epoch from the lab's certificate authority, between home and the internet from the start)
   - [x] Step 1: epochs in certificates, servers following a hand-over (2026-11-30)
   - [x] Step 2: the lab's state as a bundle, `roostack controller hand-over`, tried on two VMs there and back (2026-11-30, docs/ASSUMPTIONS.md CH1)
-  - [ ] Taking the job back by itself when the new controller doesn't answer, with the servers that followed brought back
-  - [ ] The old controller drops the client secrets and mail passwords of services that don't run on it (it keeps them now)
-  - [ ] Step 3: the ways in (DNS records, the edge, the relay, the VPN), and the pages; step 4: crossing between home and the internet; step 5: "Replace this server"; step 6: promotion
+  - [x] Taking the job back by itself when the new controller doesn't answer, the servers that followed coming back, and the new one standing down unless confirmed (2026-12-01; a forced take-back tried on VMs, CH3; the followers' way back unit-tested only, as two VMs have no third server)
+  - [ ] Step 4: crossing between home and the internet; step 5: "Replace this server"; step 6: promotion
   - [ ] Try a hand-over with backups (the recovery key, the controller's pruning), a lab linked to Roostack Cloud, and the lab's VPN
   - [x] Step 3, ways in (2026-12-01, the maintainer's choices): the DNS server at home and the VPN stay on the old controller (`Resolver.Server`, `VPN.Server` pinned; the DNS server can now run on any server at home), other labs' backups too; the relay's tunnel set up again on a controller without one (`cloud.relayHere`); the router's port forward named before the switch (`-router-ok`); the recovery key goes to the new controller and the old one gets a key of its own, added to its repositories first. The DNS server and the recovery key tried on VMs (CH2); the relay and the VPN not yet (need a Cloud and devices)
   - [x] Backups across a hand-over (2026-12-01, the maintainer: each server keeps its own address): `100.96.0.1` a second address on the server running the lab, the first controller's store following it to a free address, its own-disk backups made a store on it; tried on two VMs (docs/ASSUMPTIONS.md CH2)
   - [ ] The old controller's backups on a drive (or a folder outside the store's): refused for now; a store on a drive would need rest-server to serve it
-  - [ ] Pages: mock-ups in docs/mockups/handover/ (the action's name decided 2026-12-01: "Make <server> the lab controller"; three questions open)
+  - [x] Pages (2026-12-01, as the mock-ups with the maintainer's answers): Make <server> the lab controller…, getting ready, moving, the notices, History; tried on VMs (CH3)
+  - [ ] The notice afterwards: until a visitor from outside reaches a public service through the new server (only "for a day" is built)
+  - [ ] The old controller drops its copies of services' client secrets and mail passwords for services elsewhere
 - [x] Edge: public service at home routed through a cloud node (TLS passthrough over WireGuard, PROXY protocol; SPEC §10.5, as built 2026-10-11, and ways in 2026-11-24)
 - [ ] Failover: cold standby first
 - [x] Who counts as home on the network (security review of 2026-10-16: H3, H4, M23; SPEC §6.10 item 1)

@@ -9,6 +9,17 @@
   </div>
   {{if and .CanAdd (not .Only)}}<div class="page-head-actions"><a class="button secondary" href="#add-server">Add a server</a></div>{{end}}
 </div>
+{{/* After a hand-over (handover.go): what it did, for a day. */}}
+{{with .HandoverNote}}{{if .TookBack}}
+<div class="notice notice-warn" role="status"><p><strong>{{.To}} didn't take over the lab, so {{.From}} runs it again, as before.</strong>
+  {{.Why}}, so {{.From}} took the job back {{when .At}}. The other servers will come back to it by themselves, {{.To}} will drop what it was
+  given, and nothing in the lab changed. <a href="/settings/history">See what happened</a></p>
+  {{with .Detail}}<details class="technical"><summary>Technical details</summary><p><code>{{.}}</code></p></details>{{end}}</div>
+{{else}}
+<div class="notice notice-ok" role="status"><p><strong>{{.To}} runs the lab now.</strong> {{.From}} handed it over {{when .At}} and is one of the
+  lab's servers, with its services.{{with .Router}} <strong>Change your router's port forward to {{.}}</strong> if you haven't yet: your public
+  services are unreachable from outside until you do.{{end}} <a href="/settings/history">See what happened</a></p></div>
+{{end}}{{end}}
 {{/* After removing a server: the shared credentials it still holds. */}}
 {{range .RemovedShared}}
 {{if .Anywhere}}{{notice "warn" (printf "%s is out of the lab, but still holds %s, which reaches every server's backups there and can delete them. If it might be in the wrong hands, make a new key with the provider and give it to Roostack: on the Backups page, open Manage on a backup there, then Change the key. Then delete the old key with the provider." $.Removed .What) "link=/backups#plan" "linkText=Go to Backups"}}
@@ -133,6 +144,11 @@
   <h3>Kept copies</h3>
   <p class="hint">Data Roostack set aside on {{$m.Name}} rather than deleting it. Each copy will stay until you delete it.</p>
   {{template "kept-copies" $kept}}
+  {{end}}
+  {{if and $.CanHandOver (not .Controller)}}
+  <p><a class="button secondary" href="/servers/{{.ID}}/controller">Make {{.Name}} the lab controller…</a></p>
+  <p class="hint">{{.Name}} will keep the lab's settings and people and serve Roostack's pages, and the server running the lab now will
+    stay in the lab, running its services, until you remove it.</p>
   {{end}}
   {{if and $.ErrorServer (eq $.ErrorServer .ID)}}<p class="error" role="alert">{{$.Error}}</p>{{end}}
   <details{{if or (and $.ErrorServer (eq $.ErrorServer .ID)) (eq $.Remove .ID)}} open{{end}}>

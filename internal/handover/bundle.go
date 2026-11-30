@@ -98,6 +98,8 @@ type Source struct {
 	Moved netip.Addr
 	// StoreMove, when its backups are on its own disk (PlanStoreMove).
 	StoreMove *StoreMove
+	// Note is what the next controller's Servers page will say happened.
+	Note Note
 }
 
 // Make writes a bundle of the lab's state to w.
@@ -129,6 +131,9 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 		return err
 	}
 	err = cp.HandOverServers(ctx, src.Next, src.Old)
+	if err == nil && !src.Note.At.IsZero() {
+		err = SaveNote(ctx, cp, src.Note)
+	}
 	if err == nil && src.StoreMove != nil {
 		err = src.StoreMove.record(ctx, cp)
 	}
@@ -620,4 +625,50 @@ func (m *StoreMove) apply(labFile string) error {
 	return config.Update(labFile, func(l *config.Lab) {
 		l.Backup.Repository, l.Backup.Env, l.Backup.Drive, l.Backup.PrunedByController = m.Target.Repository, m.Env, config.BackupDrive{}, true
 	})
+}
+
+// NoteKey is the lab's setting that says what the last hand-over did,
+// for Servers' notice on the server running the lab afterwards.
+const NoteKey = "handover.last"
+
+// NoteFor is how long that notice shows (the maintainer, 2026-12-01).
+const NoteFor = 24 * time.Hour
+
+// Note is what the last hand-over did: From handed the lab to To at At.
+// Router is the address the router's port forward has to point at now
+// ("" when nothing goes through it). TookBack is set when To didn't take
+// over and From runs the lab again, with Why.
+type Note struct {
+	From     string    `json:"from"`
+	To       string    `json:"to"`
+	At       time.Time `json:"at"`
+	Router   string    `json:"router,omitempty"`
+	TookBack bool      `json:"took_back,omitempty"`
+	Why      string    `json:"why,omitempty"`
+	// Detail is the error behind Why, for Technical details.
+	Detail string `json:"detail,omitempty"`
+}
+
+// SaveNote keeps the note in a database (the lab's settings).
+func SaveNote(ctx context.Context, st *store.Store, n Note) error {
+	data, err := json.Marshal(n)
+	if err != nil {
+		return err
+	}
+	return st.SetSetting(ctx, NoteKey, string(data))
+}
+
+// LoadNote is the last hand-over's note while it shows (NoteFor).
+func LoadNote(ctx context.Context, st interface {
+	Setting(context.Context, string) (string, error)
+}) (Note, bool) {
+	v, err := st.Setting(ctx, NoteKey)
+	if err != nil || v == "" {
+		return Note{}, false
+	}
+	var n Note
+	if json.Unmarshal([]byte(v), &n) != nil || time.Since(n.At) > NoteFor {
+		return Note{}, false
+	}
+	return n, true
 }
