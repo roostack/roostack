@@ -457,7 +457,7 @@ Waited for the code-quality review to finish (the maintainer, 2026-10-22); the m
   - [x] Checked on a VM with real services and the Owner's own SMTP server (docs/ASSUMPTIONS.md V30, V31)
   - [ ] Through Cloud on test, with a lab linked to a test account
   - [x] Services get the mail settings only once the lab can send email, restarted with them when an Owner sets it up (2026-11-30, the maintainer's choice: apps such as Vaultwarden turn things on only with them)
-  - [ ] `mail:` in the registry's packages, a few at a time: Forgejo, Gitea, BookStack, Paperless-ngx, and Mealie published (2026-11-29); Vaultwarden and Ghost next, once Roostack with the setting above is released
+  - [ ] `mail:` in the registry's packages, a few at a time: Forgejo, Gitea, BookStack, Paperless-ngx, and Mealie published (2026-11-29), Vaultwarden (0.1.13) and Ghost (0.1.14, `.Mail.Address`) on 2026-11-30; next, the Node apps (Outline, Docmost, Linkwarden, Papra, Affine), which likely need `.Mail.Address` too
   - [ ] Maybe: a cap per service on the Owner's own server, so a runaway service can't get the account suspended
 
 ## Keeping services away from Roostack's own user (docs/CONTAINER-ISOLATION-PLAN.md)
