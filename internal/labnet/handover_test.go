@@ -263,3 +263,51 @@ func TestPlanHandover(t *testing.T) {
 		t.Errorf("plan %+v", plan)
 	}
 }
+
+// The server taking over gives itself a controller's certificate in the
+// new epoch, from the lab's certificate authority it now has, and the
+// controller's membership.
+func TestBecome(t *testing.T) {
+	dir := t.TempDir()
+	if err := (Membership{Role: config.RoleNode, Addr: netip.MustParseAddr("100.96.0.3"), PrefixBits: 24, ControllerID: "n-0000000001",
+		ControllerAddr: ControllerAddr}).Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	h := Handover{Epoch: 1, ControllerID: "n-0000000003", Addr: ControllerAddr, PrefixBits: 24, LabName: "home", Become: true}
+	if err := h.SavePending(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Follow(context.Background(), dir, &fakeAgent{}); err == nil {
+		t.Error("the server taking over followed someone")
+	}
+	if err := Become(dir, "n-0000000003"); err == nil {
+		t.Error("became the controller without the lab's certificate authority")
+	}
+	if _, err := LoadOrCreateCA(CADir(dir), "home"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Become(dir, "n-0000000003"); err != nil {
+		t.Fatal(err)
+	}
+	m, _, _ := LoadMembership(dir)
+	if m.Role != config.RoleController || m.Addr != ControllerAddr || m.Epoch != 1 || m.ControllerID != "" {
+		t.Errorf("membership %+v", m)
+	}
+	c, err := Identity{Dir: IdentityDir(dir)}.Cert()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := ControllerEpoch(c); !ok || e != 1 || c.Subject.CommonName != "n-0000000003" {
+		t.Errorf("certificate: %s, epoch %d, %v", c.Subject.CommonName, e, ok)
+	}
+	if _, ok, _ := LoadPending(dir); ok {
+		t.Error("the hand-over is still pending")
+	}
+	// A hand-over that makes another server the controller can't be
+	// sent as one to become it.
+	bad := h
+	bad.Addr = netip.MustParseAddr("100.96.0.3")
+	if err := bad.Validate(); err == nil {
+		t.Error("a server taking over must take the controller's address")
+	}
+}

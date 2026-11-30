@@ -1,8 +1,10 @@
 package node
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -29,6 +31,11 @@ type Server struct {
 	// changes its link to the hub and restarts (optional; handoverwire.go).
 	PrepareHandover func(labnet.Handover) error
 	Follow          func() error
+	// HandoverBundle installs the lab's state on the server taking the
+	// job over, and CancelHandover forgets a hand-over that won't happen
+	// (optional).
+	HandoverBundle func(ctx context.Context, bundle io.Reader) error
+	CancelHandover func() error
 
 	mu      sync.Mutex
 	version int64
@@ -86,7 +93,7 @@ func (s *Server) Handler() http.Handler {
 	s.guestHostRoutes(handle, decode) // guesthost.go
 	s.mediaRoutes(handle, decode)     // media.go
 	s.importRoutes(handle)            // importwire.go
-	s.handoverRoutes(handle)          // handoverwire.go
+	s.handoverRoutes(mux, handle)     // handoverwire.go
 	return mux
 }
 

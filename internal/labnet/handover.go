@@ -51,6 +51,11 @@ type Handover struct {
 	// this server's own page (Membership).
 	LabName string `json:"lab_name,omitempty"`
 	UI      string `json:"ui,omitempty"`
+	// Become is set for the server taking the job over: it installs the
+	// lab's state beforehand (package handover) and, at the switch, takes
+	// ControllerAddr and gives itself a controller's certificate in Epoch,
+	// rather than following anyone. HubKey and HubEndpoint aren't used.
+	Become bool `json:"become,omitempty"`
 }
 
 // Validate checks a hand-over as a server receives it.
@@ -61,6 +66,12 @@ func (h Handover) Validate() error {
 	}
 	if !nodeid.ValidID(h.ControllerID) {
 		errs = append(errs, fmt.Errorf("invalid controller ID %q", h.ControllerID))
+	}
+	if h.Become {
+		if h.Addr != ControllerAddr {
+			errs = append(errs, fmt.Errorf("the next controller's address must be %s", ControllerAddr))
+		}
+		return errors.Join(errs...)
 	}
 	if raw, err := base64.StdEncoding.DecodeString(h.HubKey); err != nil || len(raw) != 32 {
 		errs = append(errs, errors.New("invalid WireGuard key for the next controller"))
@@ -166,6 +177,9 @@ func Follow(ctx context.Context, stateDir string, ag WireGuardAgent) (ok bool, e
 		// Already following it, or something newer.
 		return false, ClearPending(stateDir)
 	}
+	if h.Become {
+		return false, errors.New("this server is taking the job over, so it has no one to follow")
+	}
 	if _, err := ag.ApplyWireGuard(ctx, h.WireGuard()); err != nil {
 		return false, fmt.Errorf("connecting to the next controller: %w", err)
 	}
@@ -175,6 +189,47 @@ func Follow(ctx context.Context, stateDir string, ag WireGuardAgent) (ok bool, e
 		return false, err
 	}
 	return true, ClearPending(stateDir)
+}
+
+// Become makes this server the lab's controller, at the switch of a
+// hand-over whose lab state it has installed: a controller's certificate
+// in the new epoch from the lab's certificate authority (now here), and
+// the controller's membership. The caller restarts Roostack, which then
+// runs the hub (Hub.Start).
+func Become(stateDir, selfID string) error {
+	h, ok, err := LoadPending(stateDir)
+	if err != nil {
+		return err
+	}
+	if !ok || !h.Become {
+		return errors.New("this server isn't taking the lab's controller's job over")
+	}
+	if _, err := os.Stat(filepath.Join(CADir(stateDir), "ca.key")); err != nil {
+		return fmt.Errorf("the lab's certificate authority isn't here yet: %w", err)
+	}
+	ca, err := LoadOrCreateCA(CADir(stateDir), h.LabName)
+	if err != nil {
+		return err
+	}
+	id := Identity{Dir: IdentityDir(stateDir)}
+	csr, err := id.CSR(selfID)
+	if err != nil {
+		return err
+	}
+	cert, _, err := ca.IssueController(csr, selfID, h.Epoch)
+	if err != nil {
+		return err
+	}
+	if err := id.Save(cert, CertPEM(ca.Cert)); err != nil {
+		return err
+	}
+	next := Membership{Role: config.RoleController, Addr: ControllerAddr, PrefixBits: h.PrefixBits, Epoch: h.Epoch}
+	if err := next.Save(stateDir); err != nil {
+		return err
+	}
+	// Its assignment as a node isn't needed any more.
+	os.Remove(filepath.Join(IdentityDir(stateDir), "assignment.json"))
+	return ClearPending(stateDir)
 }
 
 // PlanHandover works out what each server needs to follow next, the
