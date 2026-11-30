@@ -96,7 +96,7 @@ func serve(args []string) error {
 		if err := web.RemoveSetupCert(lab.Paths); err != nil {
 			log.Error("deleting the setup pages' certificate", "err", err)
 		}
-		return serveNode(ctx, lab, local, agentClient, restarts.restart, cloudKeys, log)
+		return serveNode(ctx, lab, *labPath, st, local, agentClient, restarts.restart, cloudKeys, log)
 	}
 	c := &controller{ctx: ctx, lab: lab, labPath: *labPath, id: id, st: st, log: log, local: local, agent: agentClient,
 		coord: coord, restarts: restarts, cloudKeys: cloudKeys}

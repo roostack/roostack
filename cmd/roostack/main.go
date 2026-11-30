@@ -26,6 +26,7 @@ Commands:
   render   Show or write the files generated for a service (no side effects)
   validate Check a package file and the registry's package policy
   node     Join this server to a lab
+  controller  Hand the lab's controller's job to another server (as root)
   public   Pause public access to services, open it again, or see what's paused
   service  Turn a service off for a while, or on again
   registry The service registry's keys and signed index
@@ -85,6 +86,8 @@ func run(cmd string, args []string) error {
 		return validate(args)
 	case "node":
 		return nodeCmd(args)
+	case "controller":
+		return controllerCmd(args)
 	case "public":
 		return publicCmd(args)
 	case "service":

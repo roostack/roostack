@@ -567,7 +567,13 @@ func rtServer(t *testing.T) (*Remote, *rtRec, *Server) {
 		Leave:           func() { rec.rec("Leave") },
 		Rename:          func(name string) error { rec.rec("Rename", name); return nil },
 		PrepareHandover: func(h labnet.Handover) error { rec.rec("PrepareHandover", h); return nil },
-		Follow:          func() error { rec.rec("Follow"); return nil }}
+		Follow:          func() error { rec.rec("Follow"); return nil },
+		HandoverBundle: func(_ context.Context, r io.Reader) error {
+			data, err := io.ReadAll(r)
+			rec.rec("HandoverBundle", string(data))
+			return err
+		},
+		CancelHandover: func() error { rec.rec("CancelHandover"); return nil }}
 	srv := httptest.NewUnstartedServer(api.Handler())
 	srv.TLS, _ = nodeID.ServerTLS()
 	srv.StartTLS()
@@ -645,6 +651,9 @@ func TestRoundTrip(t *testing.T) {
 		{"Rename", func() (any, error) { return nil, r.Rename(ctx, "attic") }, []rtCall{call("Rename", "attic")}, nil},
 		{"PrepareHandover", func() (any, error) { return nil, r.PrepareHandover(ctx, rtHandover) }, []rtCall{call("PrepareHandover", rtHandover)}, nil},
 		{"FollowHandover", func() (any, error) { return nil, r.FollowHandover(ctx) }, []rtCall{call("Follow")}, nil},
+		{"SendHandoverBundle", func() (any, error) { return nil, r.SendHandoverBundle(ctx, strings.NewReader("bundle")) },
+			[]rtCall{call("HandoverBundle", "bundle")}, nil},
+		{"CancelHandover", func() (any, error) { return nil, r.CancelHandover(ctx) }, []rtCall{call("CancelHandover")}, nil},
 		{"ServiceStates", func() (any, error) { return r.ServiceStates(ctx) }, []rtCall{call("ServiceStates")}, rtStates},
 		{"ServiceDetails", func() (any, error) { return r.ServiceDetails(ctx) }, []rtCall{call("ServiceDetails")}, rtDetails},
 		{"BuiltIns", func() (any, error) { return r.BuiltIns(ctx) }, []rtCall{call("BuiltIns")}, rtBuiltIns},
@@ -943,10 +952,12 @@ func TestRoundTripWithout(t *testing.T) {
 	backups, restores, updates, settings := remoteBackups{r}, remoteRestores{r}, remoteUpdates{r}, remoteSettings{r}
 	media, imports := remoteMedia{r}, remoteImports{r}
 	errs := map[string]func() error{
-		"Leave":           func() error { return r.Leave(ctx) },
-		"Rename":          func() error { return r.Rename(ctx, "attic") },
-		"PrepareHandover": func() error { return r.PrepareHandover(ctx, rtHandover) },
-		"FollowHandover":  func() error { return r.FollowHandover(ctx) },
+		"Leave":              func() error { return r.Leave(ctx) },
+		"Rename":             func() error { return r.Rename(ctx, "attic") },
+		"PrepareHandover":    func() error { return r.PrepareHandover(ctx, rtHandover) },
+		"FollowHandover":     func() error { return r.FollowHandover(ctx) },
+		"SendHandoverBundle": func() error { return r.SendHandoverBundle(ctx, strings.NewReader("x")) },
+		"CancelHandover":     func() error { return r.CancelHandover(ctx) },
 
 		"Backups.Status":                 func() error { _, err := backups.Status(ctx); return err },
 		"Backups.RunNow":                 func() error { return backups.RunNow(ctx) },

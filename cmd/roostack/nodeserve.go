@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -20,10 +21,13 @@ import (
 	"roostack.cloud/roostack/internal/caddy"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/fsutil"
+	"roostack.cloud/roostack/internal/handover"
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/node"
+	"roostack.cloud/roostack/internal/podman"
 	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/sso"
+	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/web"
 )
 
@@ -37,7 +41,7 @@ const (
 // serveNode runs a server that another server (the controller) manages
 // (SPEC.md §10.3): it serves the lab API over Roostack's network, and no UI.
 // Its backups' Roostack Cloud keys come through the controller (cloudKeys).
-func serveNode(ctx context.Context, lab config.Lab, local *node.Local, ag *agent.Client, restart func(),
+func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.Store, local *node.Local, ag *agent.Client, restart func(),
 	cloudKeys *cloudBackupKeys, log *slog.Logger) error {
 	m, _, err := labnet.LoadMembership(lab.Paths.StateDir)
 	if err != nil {
@@ -70,17 +74,79 @@ func serveNode(ctx context.Context, lab config.Lab, local *node.Local, ag *agent
 		log.Info("the lab will be handed to another controller", "controller", h.ControllerID, "epoch", h.Epoch)
 		return nil
 	}
+	staged := filepath.Join(labnet.IdentityDir(lab.Paths.StateDir), "handover-bundle")
+	installed := filepath.Join(labnet.IdentityDir(lab.Paths.StateDir), "handover-installed")
 	api.Follow = func() error {
-		if _, ok, err := labnet.LoadPending(lab.Paths.StateDir); err != nil {
+		h, ok, err := labnet.LoadPending(lab.Paths.StateDir)
+		if err != nil {
 			return err
 		} else if !ok {
 			return errors.New("this server hasn't been told about a hand-over")
+		}
+		if h.Become {
+			if _, err := os.Stat(installed); err != nil {
+				return errors.New("this server hasn't installed the lab's state yet")
+			}
+			if err := labnet.Become(lab.Paths.StateDir, local.ID.ID); err != nil {
+				return err
+			}
+			os.Remove(installed)
+			log.Info("this server is the lab's controller now", "epoch", h.Epoch)
+			go func() {
+				time.Sleep(time.Second)
+				restart()
+			}()
+			return nil
 		}
 		go func() {
 			time.Sleep(time.Second)
 			followHandover(context.Background(), lab, ag, restart, log)
 		}()
 		return nil
+	}
+	// The lab's state, installed beside this server's own before the
+	// switch, so that one that doesn't install stops the hand-over with
+	// nothing changed.
+	api.HandoverBundle = func(ctx context.Context, bundle io.Reader) error {
+		h, ok, err := labnet.LoadPending(lab.Paths.StateDir)
+		if err != nil {
+			return err
+		}
+		if !ok || !h.Become {
+			return errors.New("this server isn't taking the lab's controller's job over")
+		}
+		os.RemoveAll(staged)
+		if err := handover.Stage(bundle, staged); err != nil {
+			os.RemoveAll(staged)
+			return err
+		}
+		if err := handover.Install(ctx, staged, lab.Paths, labPath, st, podman.NewSecrets()); err != nil {
+			os.RemoveAll(staged)
+			// Whatever got in place goes again.
+			if derr := handover.Drop(context.Background(), lab.Paths, labPath, st, podman.NewSecrets()); derr != nil {
+				log.Error("removing the lab's state after a failed install", "err", derr)
+			}
+			return fmt.Errorf("installing the lab's state: %w", err)
+		}
+		log.Info("installed the lab's state for the hand-over")
+		return fsutil.WritePrivate(installed, []byte(time.Now().UTC().Format(time.RFC3339)))
+	}
+	api.CancelHandover = func() error {
+		h, ok, err := labnet.LoadPending(lab.Paths.StateDir)
+		if err != nil || !ok {
+			return err
+		}
+		if h.Become {
+			os.RemoveAll(staged)
+			if _, err := os.Stat(installed); err == nil {
+				if err := handover.Drop(context.Background(), lab.Paths, labPath, st, podman.NewSecrets()); err != nil {
+					return fmt.Errorf("removing the lab's state: %w", err)
+				}
+				os.Remove(installed)
+			}
+		}
+		log.Info("the hand-over to another controller won't happen")
+		return labnet.ClearPending(lab.Paths.StateDir)
 	}
 	api.Rename = func(name string) error {
 		id := local.ID
