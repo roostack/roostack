@@ -158,6 +158,44 @@ func (s *Store) DropLab(ctx context.Context) error {
 	return err
 }
 
+// RewriteRepositories changes every backup's repository URL with
+// rewrite: the main backups' and the copies'. A hand-over uses it when the
+// old controller's store moves to another address.
+func (s *Store) RewriteRepositories(ctx context.Context, rewrite func(string) string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, table := range []string{"backup_targets", "backup_copies", "backup_runs"} {
+		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT repository FROM `+table)
+		if err != nil {
+			return err
+		}
+		var repos []string
+		for rows.Next() {
+			var r string
+			if err := rows.Scan(&r); err != nil {
+				rows.Close()
+				return err
+			}
+			repos = append(repos, r)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, r := range repos {
+			if to := rewrite(r); to != r {
+				if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET repository = ? WHERE repository = ?`, to, r); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return tx.Commit()
+}
+
 // querier is a database or one of its connections.
 type querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)

@@ -152,6 +152,14 @@ func TestOwnResolver(t *testing.T) {
 			}
 		}
 	}
+	// Chosen, but its home address not heard yet (just after a hand-over):
+	// it stays there, rather than moving to the controller.
+	home.home = nil
+	r = m.Resolver(ctx)
+	if r.OwnServer != home.id.ID || r.Addr != "" || r.Why == "" {
+		t.Errorf("its home address not known yet: %+v", r)
+	}
+	home.home = []string{"192.168.1.10"}
 	// No choice: the controller, as before.
 	if err := m.SetResolver(ctx, config.Resolver{Use: config.ResolverRoostack}); err != nil {
 		t.Fatal(err)

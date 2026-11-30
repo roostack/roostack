@@ -168,6 +168,12 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 		return err
 	}
 	epoch := plan[self.ID].Epoch
+	// Its backups on its own disk become a store on it, which the next
+	// controller can reach; a drive or another folder stops it here.
+	move, err := handover.PlanStoreMove(ctx, lab.Paths, st, self.ID, plan[self.ID].Addr.String())
+	if err != nil {
+		return err
+	}
 	ident := labnet.Identity{Dir: labnet.IdentityDir(stateDir)}
 	remotes := map[string]*node.Remote{}
 	for _, s := range servers {
@@ -202,8 +208,12 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 	for _, s := range order {
 		h := plan[s.ID]
 		if s.ID == next.ID {
-			h = labnet.Handover{Epoch: epoch, ControllerID: next.ID, Addr: labnet.ControllerAddr, PrefixBits: m.PrefixBits,
-				LabName: labName(), UI: hub.UI, Become: true}
+			addr, err := netip.ParseAddr(next.Addr)
+			if err != nil {
+				return cancel(err)
+			}
+			h = labnet.Handover{Epoch: epoch, ControllerID: next.ID, Addr: addr, PrefixBits: m.PrefixBits,
+				LabName: labName(), UI: hub.UI, Moved: plan[self.ID].Moved, Become: true}
 		}
 		// A server may be restarting (after taking the lab's time zone,
 		// say): it gets a little while to answer.
@@ -259,7 +269,7 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 	pr, pw := io.Pipe()
 	go func() {
 		pw.CloseWithError(handover.Make(ctx, pw, handover.Source{Paths: lab.Paths, LabFile: labPath, Store: st, Secrets: podman.NewSecrets(),
-			Self: self.ID, Next: next.ID, Old: old}))
+			Self: self.ID, Next: next.ID, Old: old, Moved: plan[self.ID].Moved, StoreMove: move}))
 	}()
 	if err := remotes[next.ID].SendHandoverBundle(ctx, pr); err != nil {
 		pr.CloseWithError(err)
@@ -307,7 +317,7 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 		return fmt.Errorf("%s hasn't answered as the lab's controller after %s (%w). The lab's state is still on this server, "+
 			"and what it was before is in %s", next.Name, handoverWait, err, before)
 	}
-	if err := handover.Drop(ctx, lab.Paths, labPath, st, podman.NewSecrets(), ownKey); err != nil {
+	if err := handover.Drop(ctx, lab.Paths, labPath, st, podman.NewSecrets(), ownKey, move); err != nil {
 		return fmt.Errorf("removing the lab's state from this server: %w", err)
 	}
 	os.RemoveAll(before)

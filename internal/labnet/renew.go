@@ -145,7 +145,7 @@ func (h *Hub) RenewSelf(_ context.Context, csr []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cert, _, err := ca.IssueController(csr, h.Self.ID, m.Epoch)
+	cert, _, err := ca.IssueController(csr, h.Self.ID, m.Epoch, m.Addr)
 	return cert, err
 }
 

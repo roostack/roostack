@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"roostack.cloud/roostack/internal/agent"
@@ -42,15 +43,22 @@ type Handover struct {
 	// agent.WireGuardPort, as a cloud server whose controller is at home).
 	HubKey      string `json:"hub_key"`
 	HubEndpoint string `json:"hub_endpoint,omitempty"`
-	// Addr is this server's address on Roostack's network afterwards: the
-	// same for every server but the controller handing over, which takes
-	// the address the next one leaves (ControllerAddr moves with the job).
+	// Addr is this server's own address on Roostack's network afterwards:
+	// every server keeps its own (the maintainer, 2026-12-01: backup URLs
+	// name them), and ControllerAddr goes beside the next controller's.
+	// Only the lab's first controller, whose own address was
+	// ControllerAddr, takes a free one (Moved).
 	Addr       netip.Addr `json:"addr"`
 	PrefixBits int        `json:"prefix_bits"`
 	// LabName and UI are the lab's name and where its pages will be, for
 	// this server's own page (Membership).
 	LabName string `json:"lab_name,omitempty"`
 	UI      string `json:"ui,omitempty"`
+	// Moved is where the old controller's own address went, when it was
+	// ControllerAddr (the lab's first controller): it takes a free one, and
+	// each server's backups at its store, named by ControllerAddr, follow
+	// it there (every other server keeps its address). Zero otherwise.
+	Moved netip.Addr `json:"moved,omitzero"`
 	// Become is set for the server taking the job over: it installs the
 	// lab's state beforehand (package handover) and, at the switch, takes
 	// ControllerAddr and gives itself a controller's certificate in Epoch,
@@ -67,10 +75,14 @@ func (h Handover) Validate() error {
 	if !nodeid.ValidID(h.ControllerID) {
 		errs = append(errs, fmt.Errorf("invalid controller ID %q", h.ControllerID))
 	}
+	p := netip.PrefixFrom(ControllerAddr, h.PrefixBits).Masked()
+	if h.PrefixBits < 16 || h.PrefixBits > 30 || !p.Contains(h.Addr) || h.Addr == ControllerAddr || h.Addr == p.Addr() {
+		errs = append(errs, fmt.Errorf("address %s/%d isn't one for a server on Roostack's network", h.Addr, h.PrefixBits))
+	}
+	if h.Moved.IsValid() && (!p.Contains(h.Moved) || h.Moved == ControllerAddr || h.Moved == p.Addr()) {
+		errs = append(errs, fmt.Errorf("the old controller's new address %s isn't one for a server on Roostack's network", h.Moved))
+	}
 	if h.Become {
-		if h.Addr != ControllerAddr {
-			errs = append(errs, fmt.Errorf("the next controller's address must be %s", ControllerAddr))
-		}
 		return errors.Join(errs...)
 	}
 	if raw, err := base64.StdEncoding.DecodeString(h.HubKey); err != nil || len(raw) != 32 {
@@ -81,10 +93,6 @@ func (h Handover) Validate() error {
 		if n, perr := strconv.Atoi(port); err != nil || host == "" || perr != nil || n < 1 || n > 65535 {
 			errs = append(errs, fmt.Errorf("endpoint %q must be host:port", h.HubEndpoint))
 		}
-	}
-	p := netip.PrefixFrom(ControllerAddr, h.PrefixBits).Masked()
-	if h.PrefixBits < 16 || h.PrefixBits > 30 || !p.Contains(h.Addr) || h.Addr == ControllerAddr || h.Addr == p.Addr() {
-		errs = append(errs, fmt.Errorf("address %s/%d isn't one for a server on Roostack's network", h.Addr, h.PrefixBits))
 	}
 	return errors.Join(errs...)
 }
@@ -188,7 +196,35 @@ func Follow(ctx context.Context, stateDir string, ag WireGuardAgent) (ok bool, e
 	if err := next.Save(stateDir); err != nil {
 		return false, err
 	}
+	if err := followStore(stateDir, h.Moved); err != nil {
+		return false, err
+	}
 	return true, ClearPending(stateDir)
+}
+
+// followStore points this server's backups at the old controller's store
+// at its new address, moved (zero: it didn't move): a URL naming
+// ControllerAddr's store (rest:http://100.96.0.1:…) names it there.
+func followStore(stateDir string, moved netip.Addr) error {
+	if !moved.IsValid() {
+		return nil
+	}
+	file := filepath.Join(stateDir, "lab.yaml")
+	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return config.Update(file, func(l *config.Lab) {
+		l.Backup.Repository = MovedStore(l.Backup.Repository, moved)
+		for i := range l.Backup.Copies {
+			l.Backup.Copies[i].Repository = MovedStore(l.Backup.Copies[i].Repository, moved)
+		}
+	})
+}
+
+// MovedStore is a repository URL with ControllerAddr's store at moved
+// instead, unchanged if it names another.
+func MovedStore(repo string, moved netip.Addr) string {
+	return strings.Replace(repo, "//"+ControllerAddr.String()+":", "//"+moved.String()+":", 1)
 }
 
 // Become makes this server the lab's controller, at the switch of a
@@ -216,14 +252,14 @@ func Become(stateDir, selfID string) error {
 	if err != nil {
 		return err
 	}
-	cert, _, err := ca.IssueController(csr, selfID, h.Epoch)
+	cert, _, err := ca.IssueController(csr, selfID, h.Epoch, h.Addr)
 	if err != nil {
 		return err
 	}
 	if err := id.Save(cert, CertPEM(ca.Cert)); err != nil {
 		return err
 	}
-	next := Membership{Role: config.RoleController, Addr: ControllerAddr, PrefixBits: h.PrefixBits, Epoch: h.Epoch}
+	next := Membership{Role: config.RoleController, Addr: h.Addr, PrefixBits: h.PrefixBits, Epoch: h.Epoch}
 	if err := next.Save(stateDir); err != nil {
 		return err
 	}
@@ -261,12 +297,20 @@ func (h *Hub) PlanHandover(ctx context.Context, next, endpoint, oldDial string) 
 	if endpoint == "" {
 		return nil, fmt.Errorf("say where the lab's other servers will reach %s (its address and WireGuard's port, %d)", n.Name, agent.WireGuardPort)
 	}
-	addr, err := netip.ParseAddr(n.Addr)
-	if err != nil {
+	if _, err := netip.ParseAddr(n.Addr); err != nil {
 		return nil, fmt.Errorf("%s's address: %w", n.Name, err)
 	}
+	// The old controller keeps its own address, unless that's
+	// ControllerAddr (the lab's first controller): then a free one.
+	ownAddr, moved := m.Addr, netip.Addr{}
+	if ownAddr == ControllerAddr {
+		if moved, err = h.freeAddr(ctx); err != nil {
+			return nil, err
+		}
+		ownAddr = moved
+	}
 	base := Handover{Epoch: m.Epoch + 1, ControllerID: next, HubKey: n.PublicKey, PrefixBits: m.PrefixBits,
-		LabName: h.LabName(), UI: h.UI}
+		LabName: h.LabName(), UI: h.UI, Moved: moved}
 	out := map[string]Handover{}
 	for _, s := range servers {
 		if s.ID == next {
@@ -283,7 +327,7 @@ func (h *Hub) PlanHandover(ctx context.Context, next, endpoint, oldDial string) 
 		out[s.ID] = x
 	}
 	own := base
-	own.Addr = addr
+	own.Addr = ownAddr
 	if oldDial == "" {
 		own.HubEndpoint = endpoint
 	}
