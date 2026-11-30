@@ -29,6 +29,8 @@ The example: the Smiths' lab runs on `nuc` (at home, with Photos, Mealie, and Va
 ## Questions
 
 1. ~~**The action's name.**~~ **Decided (the maintainer, 2026-12-01): "Make nuc-2025 the lab controller".**
-2. **Taking the job back by itself** (page 5): after five minutes without an answer, the old server runs the lab again and brings the other servers back (recommended), or it waits for the Owner to choose on the old server's own page?
-3. **The notice afterwards** (page 4): until a visitor from outside reaches a public service through the new server, or for a day (recommended), or until the Owner closes it?
-4. **Crossing between home and the internet** (step 4, decided "either way"): the getting-ready page would ask the setup wizard's questions there (public pages or tunnels only, the way in). Fine to leave it out of this first version of the pages, and say on the page that it's coming (recommended), since its pages are their own piece?
+2. ~~**Taking the job back by itself**~~ **Decided (2026-12-01): by itself after five minutes, and the others come back.**
+3. ~~**The notice afterwards**~~ **Decided (2026-12-01): until a visitor from outside reaches a public service through the new server, or for a day.** As built: for a day (the visitor check isn't built).
+4. ~~**Crossing between home and the internet**~~ **Decided (2026-12-01): left out of this version of the pages, and the page says it's coming.**
+
+**Built (2026-12-01):** `internal/web/handover.go` and `templates/handover*.html`, with the action on Servers, the notices, and the page's History entry; tried on two VMs (docs/ASSUMPTIONS.md CH3).

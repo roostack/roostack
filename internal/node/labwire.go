@@ -79,6 +79,9 @@ func (s *Server) labRoutes(handle handleFunc) {
 		if p := n.Processor(); p != nil {
 			w.Arch = p.Arch()
 		}
+		if v, ok := n.(interface{ RoostackRelease() string }); ok {
+			w.Roostack = v.RoostackRelease()
+		}
 		if st.LastErr != nil {
 			w.LastErr = st.LastErr.Error()
 		}
@@ -142,4 +145,17 @@ func (s *Server) labRoutes(handle handleFunc) {
 		}
 		return snap, nil
 	})
+}
+
+// RoostackRelease is this server's Roostack release.
+func (n *Local) RoostackRelease() string { return n.Version }
+
+// RoostackRelease is what the server last said its Roostack release is,
+// "" if it hasn't.
+func (r *Remote) RoostackRelease() string {
+	st, err := r.wireStatus()
+	if err != nil {
+		return ""
+	}
+	return st.Roostack
 }

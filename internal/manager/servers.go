@@ -905,3 +905,12 @@ func (m *Manager) ServiceFiles(name string) (*ServiceFiles, error) {
 	}
 	return f, nil
 }
+
+// ServerRelease is a server's Roostack release, as it last said ("" if
+// unknown).
+func (m *Manager) ServerRelease(id string) string {
+	if v, ok := m.node(id).(interface{ RoostackRelease() string }); ok {
+		return v.RoostackRelease()
+	}
+	return ""
+}

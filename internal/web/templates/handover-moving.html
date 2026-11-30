@@ -1,0 +1,31 @@
+{{define "title"}}Making {{.Progress.To}} the lab controller{{end}}
+{{define "content"}}
+{{/* While a hand-over runs, every page is this one (handoverFrozen). Once
+     this server restarts, nothing answers here as the lab's pages any
+     more, so the page opens Servers again, served by the new controller
+     at the same address. */}}
+<section class="card medium" x-data
+  x-on:htmx:send-error.window="setTimeout(() => location.assign('/servers'), 5000)"
+  x-on:htmx:response-error.window="setTimeout(() => location.assign('/servers'), 5000)"
+  x-on:htmx:after-request.window="if ($event.detail.successful && !$event.detail.xhr.responseText.includes('handover-steps')) location.assign('/servers')">
+  <h1>{{.Progress.To}} is taking over the lab</h1>
+  <p class="lede">Roostack's pages will be back in a minute or so, served by {{.Progress.To}}. Every service is still running.</p>
+  <div hx-get="/handover" hx-trigger="every 2s" hx-swap="innerHTML">{{template "handover-steps" .}}</div>
+  <p class="hint">This page will open again by itself. You don't need to do anything, and closing it won't stop anything.</p>
+</section>
+{{end}}
+
+{{define "handover-steps"}}
+<div id="handover-steps">
+  {{with .Progress}}
+  <ol class="install-steps">
+    {{range $.Steps}}
+    <li class="step-{{if .Now}}now{{else}}done{{end}}"><span class="mark" aria-hidden="true">{{if .Now}}<span class="spinner"></span>{{else}}✓{{end}}</span>
+      <span>{{.Text}}{{if .Now}}…{{end}}</span><small></small></li>
+    {{end}}
+  </ol>
+  {{if .Err}}{{notice "warn" .Err}}{{end}}
+  {{if and (not .Running) .Switched}}<p class="hint">Roostack is restarting here as one of the lab's servers…</p>{{end}}
+  {{end}}
+</div>
+{{end}}

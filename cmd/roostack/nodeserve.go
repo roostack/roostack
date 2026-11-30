@@ -87,13 +87,12 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 			if _, err := os.Stat(installed); err != nil {
 				return errors.New("this server hasn't installed the lab's state yet")
 			}
-			if err := labnet.Become(lab.Paths.StateDir, local.ID.ID); err != nil {
+			if err := labnet.Become(context.Background(), lab.Paths.StateDir, local.ID.ID, ag); err != nil {
 				return err
 			}
 			os.Remove(installed)
-			// Its own backup key isn't needed any more: the recovery key
-			// opens its backups.
-			os.Remove(handover.OwnKeyFile(lab.Paths))
+			// Its own backup key stays aside until the old controller
+			// confirms it (handover.OwnKeyFile): standing down puts it back.
 			log.Info("this server is the lab's controller now", "epoch", h.Epoch)
 			go func() {
 				time.Sleep(time.Second)
@@ -166,7 +165,21 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 			}
 		}
 	}
-	go pullAssignments(ctx, lab, m, api, func() { followHandover(context.Background(), lab, st, ag, restart, log) }, log)
+	go pullAssignments(ctx, lab, m, api, func() { followHandover(context.Background(), lab, st, ag, restart, log) }, func() {
+		h, _, _ := labnet.LoadFallback(lab.Paths.StateDir)
+		ok, err := labnet.FollowBack(context.Background(), lab.Paths.StateDir, ag)
+		if err != nil {
+			log.Error("coming back to the lab's old controller", "err", err)
+			return
+		}
+		if ok {
+			if h.Returned.IsValid() {
+				st.RewriteRepositories(context.Background(), func(r string) string { return labnet.ReturnedStore(r, h.Returned) })
+			}
+			log.Info("the new controller never answered, so this server is following the old one again")
+			restart()
+		}
+	}, log)
 	// Offering storage for other labs: their requests go to the controller.
 	go serveGuestAPI(ctx, local, m, labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}, log)
 	// Its Caddy's walls, serving directly, ask the controller's sign-in
@@ -241,7 +254,7 @@ func later(a, b time.Time) time.Time {
 // pullAssignments fetches the node's assignment from the controller. With
 // a pending hand-over, a controller silent for labnet.FollowSilence means
 // the switch has happened without this server, so it follows (follow).
-func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, api *node.Server, follow func(), log *slog.Logger) {
+func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, api *node.Server, follow, followBack func(), log *slog.Logger) {
 	tlsConf, err := labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}.ClientTLS(m.ControllerID)
 	if err != nil {
 		log.Error("reaching the controller", "err", err)
@@ -254,8 +267,14 @@ func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, a
 		if err := pull(ctx, client, m, api); err != nil {
 			log.Warn("fetching this server's assignment", "err", err)
 			wait = pullRetry
-			if _, pending, _ := labnet.LoadPending(lab.Paths.StateDir); pending && time.Since(later(heard, api.Heard())) > labnet.FollowSilence {
+			silent := time.Since(later(heard, api.Heard())) > labnet.FollowSilence
+			if _, pending, _ := labnet.LoadPending(lab.Paths.StateDir); pending && silent {
 				follow()
+			} else if _, standDown, back := labnet.LoadFallback(lab.Paths.StateDir); back && standDown.IsZero() && silent {
+				// The controller it followed after a hand-over has been
+				// silent since: it never took over, and the old one has
+				// taken the job back.
+				followBack()
 			}
 		} else {
 			heard = time.Now()

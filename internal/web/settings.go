@@ -466,6 +466,10 @@ func (s *Server) renderServers(w http.ResponseWriter, r *http.Request, extra map
 	}
 	data["Spaces"] = spaceBy
 	data["Usage"] = usage
+	// Making another server the lab controller, and what the last
+	// hand-over did (handover.go).
+	data["CanHandOver"] = s.Handover != nil
+	data["HandoverNote"] = s.handoverNote(r.Context())
 	if s.Network != nil {
 		endpoint, _ := s.Store.Setting(r.Context(), endpointKey)
 		if v, ok := extra["Endpoint"].(string); ok {

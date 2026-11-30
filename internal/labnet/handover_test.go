@@ -234,13 +234,13 @@ func TestPlanHandover(t *testing.T) {
 	join("n-0000000002", "", "203.0.113.5:51820")             // a cloud server the controller dials: 100.96.0.2
 	nextKey := join("n-0000000003", "192.168.1.10:51820", "") // at home: 100.96.0.3
 
-	if _, err := h.PlanHandover(ctx, "n-0000000003", "", ""); err == nil {
+	if _, err := h.PlanHandover(ctx, "n-0000000003", "", "", ""); err == nil {
 		t.Error("a hand-over to a server the controller doesn't dial needs its address")
 	}
-	if _, err := h.PlanHandover(ctx, "n-0000000009", "192.168.1.30:51820", ""); err == nil {
+	if _, err := h.PlanHandover(ctx, "n-0000000009", "192.168.1.30:51820", "", ""); err == nil {
 		t.Error("a hand-over to a server not in the lab")
 	}
-	plan, err := h.PlanHandover(ctx, "n-0000000003", "192.168.1.30:51820", "")
+	plan, err := h.PlanHandover(ctx, "n-0000000003", "192.168.1.30:51820", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestPlanHandover(t *testing.T) {
 	base := Handover{Epoch: 1, ControllerID: "n-0000000003", HubKey: nextKey, PrefixBits: 24, LabName: "home", UI: "https://roost.example.com",
 		Moved: netip.MustParseAddr("100.96.0.4")}
 	cloud, own := base, base
-	cloud.Addr = netip.MustParseAddr("100.96.0.2") // dialled by the next controller
+	cloud.Addr, cloud.OldDials = netip.MustParseAddr("100.96.0.2"), true // dialled by the next controller, as by the old
 	own.Addr, own.HubEndpoint = netip.MustParseAddr("100.96.0.4"), "192.168.1.30:51820"
 	want := map[string]Handover{"n-0000000002": cloud, "n-0000000001": own}
 	if !reflect.DeepEqual(plan, want) {
@@ -258,7 +258,7 @@ func TestPlanHandover(t *testing.T) {
 	}
 
 	// To the cloud server: the others dial it where the controller does.
-	plan, err = h.PlanHandover(ctx, "n-0000000002", "", "")
+	plan, err = h.PlanHandover(ctx, "n-0000000002", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,13 +284,13 @@ func TestBecome(t *testing.T) {
 	if _, err := Follow(context.Background(), dir, &fakeAgent{}); err == nil {
 		t.Error("the server taking over followed someone")
 	}
-	if err := Become(dir, "n-0000000003"); err == nil {
+	if err := Become(context.Background(), dir, "n-0000000003", &fakeAgent{}); err == nil {
 		t.Error("became the controller without the lab's certificate authority")
 	}
 	if _, err := LoadOrCreateCA(CADir(dir), "home"); err != nil {
 		t.Fatal(err)
 	}
-	if err := Become(dir, "n-0000000003"); err != nil {
+	if err := Become(context.Background(), dir, "n-0000000003", &fakeAgent{}); err != nil {
 		t.Fatal(err)
 	}
 	m, _, _ := LoadMembership(dir)
@@ -351,7 +351,7 @@ func TestHubOwnAddress(t *testing.T) {
 	if _, err := st.Join(ctx, "t", store.Server{ID: "n-0000000001", Name: "nuc", PublicKey: pub}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := h.PlanHandover(ctx, "n-0000000001", "192.168.1.20:51820", "")
+	plan, err := h.PlanHandover(ctx, "n-0000000001", "192.168.1.20:51820", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,5 +374,105 @@ func TestMovedStore(t *testing.T) {
 		if got := MovedStore(in, to); got != want {
 			t.Errorf("MovedStore(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// endpointsAgent is a fakeAgent that says where it last reached each peer.
+type endpointsAgent struct {
+	fakeAgent
+	endpoints map[string]string
+}
+
+func (a *endpointsAgent) WireGuardStatus(context.Context, string) (agent.WireGuardStatus, error) {
+	return agent.WireGuardStatus{Configured: true, Endpoints: a.endpoints}, nil
+}
+
+const oldHubKey = "b2xkb2xkb2xkb2xkb2xkb2xkb2xkb2xkb2xkb2xkb2w="
+
+// A server that follows the next controller keeps its way back to the old
+// one: if the next one never answers, it follows the old one again in the
+// next epoch, at the address it reached it before, and backups at the old
+// one's store go back to ControllerAddr.
+func TestFollowBack(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	if err := (Membership{Role: config.RoleNode, Addr: netip.MustParseAddr("100.96.0.2"), PrefixBits: 24, ControllerID: "n-0000000001",
+		ControllerAddr: ControllerAddr, LabName: "home"}).Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	lab := config.Default()
+	lab.Paths.StateDir = dir
+	lab.Backup.Repository = "rest:http://100.96.0.1:8000/n-0000000002/lab-1"
+	if err := lab.Save(filepath.Join(dir, "lab.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	ag := &endpointsAgent{endpoints: map[string]string{oldHubKey: "192.168.1.20:51820"}}
+	h := Handover{Epoch: 1, ControllerID: "n-0000000003", HubKey: nextHubKey, HubEndpoint: "192.168.1.30:51820",
+		Addr: netip.MustParseAddr("100.96.0.2"), PrefixBits: 24, Moved: netip.MustParseAddr("100.96.0.4"), OldKey: oldHubKey}
+	if err := h.SavePending(dir); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := Follow(ctx, dir, ag); !ok || err != nil {
+		t.Fatalf("follow: %v, %v", ok, err)
+	}
+	if got, _ := config.Load(filepath.Join(dir, "lab.yaml")); got.Backup.Repository != "rest:http://100.96.0.4:8000/n-0000000002/lab-1" {
+		t.Errorf("backups after following: %s", got.Backup.Repository)
+	}
+	fb, standDown, ok := LoadFallback(dir)
+	if !ok || !standDown.IsZero() || fb.Epoch != 2 || fb.ControllerID != "n-0000000001" || fb.HubKey != oldHubKey ||
+		fb.HubEndpoint != "192.168.1.20:51820" || fb.Returned != h.Moved {
+		t.Fatalf("the way back: %+v, %v, %v", fb, standDown, ok)
+	}
+	if ok, err := FollowBack(ctx, dir, ag); !ok || err != nil {
+		t.Fatalf("follow back: %v, %v", ok, err)
+	}
+	m, _, _ := LoadMembership(dir)
+	if m.ControllerID != "n-0000000001" || m.Epoch != 2 || m.Addr != netip.MustParseAddr("100.96.0.2") {
+		t.Errorf("membership after coming back: %+v", m)
+	}
+	if ag.last.Peers[0].PublicKey != oldHubKey || ag.last.Peers[0].Endpoint != "192.168.1.20:51820" {
+		t.Errorf("WireGuard after coming back: %+v", ag.last)
+	}
+	if got, _ := config.Load(filepath.Join(dir, "lab.yaml")); got.Backup.Repository != "rest:http://100.96.0.1:8000/n-0000000002/lab-1" {
+		t.Errorf("backups after coming back: %s", got.Backup.Repository)
+	}
+	if _, _, ok := LoadFallback(dir); ok {
+		t.Error("the way back is still kept after using it")
+	}
+	// It expires.
+	saveFallback(dir, fallback{Handover: fb, Until: time.Now().Add(-time.Minute)})
+	if _, _, ok := LoadFallback(dir); ok {
+		t.Error("an expired way back")
+	}
+}
+
+// The server taking over keeps its way back too, with when it stands down
+// unless the old controller confirms it.
+func TestBecomeStandDown(t *testing.T) {
+	dir := t.TempDir()
+	if err := (Membership{Role: config.RoleNode, Addr: netip.MustParseAddr("100.96.0.3"), PrefixBits: 24, ControllerID: "n-0000000001",
+		ControllerAddr: ControllerAddr}).Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	h := Handover{Epoch: 1, ControllerID: "n-0000000003", Addr: netip.MustParseAddr("100.96.0.3"), PrefixBits: 24, LabName: "home",
+		OldKey: oldHubKey, OldDials: true, Become: true}
+	if err := h.SavePending(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadOrCreateCA(CADir(dir), "home"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Become(context.Background(), dir, "n-0000000003", &fakeAgent{}); err != nil {
+		t.Fatal(err)
+	}
+	fb, at, ok := LoadFallback(dir)
+	if !ok || at.IsZero() || time.Until(at) > TakeBackAfter || fb.ControllerID != "n-0000000001" || fb.HubEndpoint != "" || fb.Epoch != 2 {
+		t.Errorf("its way back: %+v, stands down at %v, %v", fb, at, ok)
+	}
+	if err := ClearFallback(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := LoadFallback(dir); ok {
+		t.Error("confirmed, but still standing down")
 	}
 }

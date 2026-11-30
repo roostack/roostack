@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -29,6 +31,7 @@ import (
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/podman"
+	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/words"
@@ -95,8 +98,10 @@ func controllerCmd(args []string) error {
 const prepareWait = 30 * time.Second
 
 // handoverWait is how long the old controller waits for the new one to
-// answer in its epoch before it says so and keeps the lab's state.
-const handoverWait = 5 * time.Minute
+// answer in its epoch and be confirmed before it takes the job back: a
+// little less than the new one waits for confirmation before standing
+// down (labnet.TakeBackAfter), so the two never both run the lab.
+const handoverWait = labnet.TakeBackAfter - 30*time.Second
 
 // handOver runs a hand-over on the old controller, with Roostack stopped
 // here: every server is told first and the new controller installs the
@@ -108,26 +113,68 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 	if err != nil {
 		return err
 	}
-	stateDir := lab.Paths.StateDir
-	m, ok, err := labnet.LoadMembership(stateDir)
-	if err != nil {
-		return err
-	}
-	if !ok || m.Role != config.RoleController {
-		return errors.New("only the lab's controller can hand it over: run this on the server that runs the lab")
-	}
-	self, err := nodeid.LoadOrCreate(stateDir)
-	if err != nil {
-		return err
-	}
 	st, err := store.Open(lab.Paths.DatabaseFile())
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	_, err = handOverWith(ctx, lab, labPath, st, agent.NewClient(agent.DefaultSocket),
+		handoverRequest{Next: nextArg, Endpoint: endpoint, Dial: dial, RouterOK: routerOK}, say)
+	return err
+}
+
+// handoverRequest is what a hand-over is asked to do: the server taking
+// over (ID or name), where the others reach it, where it reaches this one
+// ("" when this one dials it), and the Owner's word that they'll change
+// the router's port forward.
+type handoverRequest struct {
+	Next, Endpoint, Dial string
+	RouterOK             bool
+}
+
+// handOverWith runs a hand-over with this server's database and agent,
+// from the command line (Roostack stopped) or from Roostack's pages
+// (Roostack holding its changes). switched says whether it got as far as
+// the switch: then this server's role has changed, either way (it follows
+// the new controller, or took the job back in a new epoch), and Roostack
+// restarts.
+func handOverWith(ctx context.Context, lab config.Lab, labPath string, st *store.Store, ag *agent.Client, req handoverRequest,
+	say func(string, ...any)) (switched bool, err error) {
+	nextArg, endpoint, dial, routerOK := req.Next, req.Endpoint, req.Dial, req.RouterOK
+	// Its log goes in this server's History too, once it has started.
+	var lines []string
+	started, title := time.Now(), "Making "+nextArg+" the lab controller"
+	logSay := say
+	say = func(format string, args ...any) {
+		lines = append(lines, fmt.Sprintf(format, args...))
+		logSay(format, args...)
+	}
+	defer func() {
+		if len(lines) == 0 {
+			return
+		}
+		e := store.Event{Started: started, Finished: time.Now(), Kind: "handover", Title: title,
+			Status: lines[len(lines)-1], Output: strings.Join(lines, "\n")}
+		if err != nil {
+			e.Error = err.Error()
+		}
+		st.AddEvent(context.WithoutCancel(ctx), e)
+	}()
+	stateDir := lab.Paths.StateDir
+	m, ok, err := labnet.LoadMembership(stateDir)
+	if err != nil {
+		return false, err
+	}
+	if !ok || m.Role != config.RoleController {
+		return false, errors.New("only the lab's controller can hand it over: run this on the server that runs the lab")
+	}
+	self, err := nodeid.LoadOrCreate(stateDir)
+	if err != nil {
+		return false, err
+	}
 	servers, err := st.Servers(ctx)
 	if err != nil {
-		return err
+		return switched, err
 	}
 	var next store.Server
 	for _, s := range servers {
@@ -136,54 +183,64 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 		}
 	}
 	if next.ID == "" {
-		return fmt.Errorf("%q isn't one of this lab's servers (Settings → Servers lists them)", nextArg)
+		return switched, fmt.Errorf("%q isn't one of this lab's servers (Settings → Servers lists them)", nextArg)
 	}
+	title = "Making " + next.Name + " the lab controller"
 	// Public services through the router's port forward come to this
 	// server's Caddy, which the job takes with it: the Owner changes the
 	// router, and says so first.
-	if !lab.OnInternet() && lab.Public.Edge == "" && !lab.Public.Relay && !routerOK {
+	routerTo := ""
+	if !lab.OnInternet() && lab.Public.Edge == "" && !lab.Public.Relay {
 		services, err := state.LoadServices(lab)
 		if err != nil {
-			return err
+			return switched, err
 		}
 		if hosts := manager.PublicHosts(lab, services); len(hosts) > 0 {
 			where := next.Name + "'s address on your home network"
 			if host, _, err := net.SplitHostPort(cmp.Or(endpoint, next.Dial)); err == nil {
 				where += " (" + host + ")"
+				routerTo = host
+			} else {
+				routerTo = next.Name
 			}
-			return fmt.Errorf("your public services (%s) come in through your router, which forwards port 443 (and 80) to this server. "+
-				"Once %s takes over, they'll be unreachable until you change the forward to %s. Run this again with -router-ok to go ahead",
-				firstHosts(hosts), next.Name, where)
+			if !routerOK {
+				return switched, fmt.Errorf("your public services (%s) come in through your router, which forwards port 443 (and 80) to this server. "+
+					"Once %s takes over, they'll be unreachable until you change the forward to %s. Run this again with -router-ok to go ahead",
+					firstHosts(hosts), next.Name, where)
+			}
 		}
 	}
-	ag := agent.NewClient(agent.DefaultSocket)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	labName := config.NameAt(labPath, lab)
 	hub := &labnet.Hub{StateDir: stateDir, LabName: labName, Self: self, Store: st, Agent: ag, Log: log, Now: time.Now}
 	if lab.Domain != "" {
 		hub.UI = "https://" + lab.UIHost()
 	}
-	plan, err := hub.PlanHandover(ctx, next.ID, endpoint, dial)
+	wgst, err := ag.WireGuardStatus(ctx, agent.WireGuardInterface)
 	if err != nil {
-		return err
+		return switched, fmt.Errorf("this server's WireGuard key: %w", err)
+	}
+	plan, err := hub.PlanHandover(ctx, next.ID, endpoint, dial, wgst.PublicKey)
+	if err != nil {
+		return switched, err
 	}
 	epoch := plan[self.ID].Epoch
 	// Its backups on its own disk become a store on it, which the next
 	// controller can reach; a drive or another folder stops it here.
 	move, err := handover.PlanStoreMove(ctx, lab.Paths, st, self.ID, plan[self.ID].Addr.String())
 	if err != nil {
-		return err
+		return switched, err
 	}
 	ident := labnet.Identity{Dir: labnet.IdentityDir(stateDir)}
 	remotes := map[string]*node.Remote{}
 	for _, s := range servers {
 		addr, err := netip.ParseAddr(s.Addr)
 		if err != nil {
-			return err
+			return switched, err
 		}
 		r, err := node.NewRemote(ident, nodeid.Identity{ID: s.ID, Name: s.Name}, addr, lab, log)
 		if err != nil {
-			return err
+			return switched, err
 		}
 		remotes[s.ID] = r
 	}
@@ -210,10 +267,10 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 		if s.ID == next.ID {
 			addr, err := netip.ParseAddr(next.Addr)
 			if err != nil {
-				return cancel(err)
+				return false, cancel(err)
 			}
 			h = labnet.Handover{Epoch: epoch, ControllerID: next.ID, Addr: addr, PrefixBits: m.PrefixBits,
-				LabName: labName(), UI: hub.UI, Moved: plan[self.ID].Moved, Become: true}
+				LabName: labName(), UI: hub.UI, Moved: plan[self.ID].Moved, OldKey: wgst.PublicKey, OldDials: next.Dial != "", Become: true}
 		}
 		// A server may be restarting (after taking the lab's time zone,
 		// say): it gets a little while to answer.
@@ -229,7 +286,7 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 			}
 		}
 		if err != nil {
-			return cancel(fmt.Errorf("telling %s: %w", s.Name, err))
+			return false, cancel(fmt.Errorf("telling %s: %w", s.Name, err))
 		}
 		told = append(told, s.ID)
 		say("Told %s", s.Name)
@@ -238,21 +295,17 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 	// 2. This server's place as one of the lab's servers: its address, its
 	// key, and a server's certificate, signed while the lab's
 	// certificate authority is still here.
-	wgst, err := ag.WireGuardStatus(ctx, agent.WireGuardInterface)
-	if err != nil {
-		return cancel(fmt.Errorf("this server's WireGuard key: %w", err))
-	}
 	ca, err := labnet.LoadOrCreateCA(labnet.CADir(stateDir), labName())
 	if err != nil {
-		return cancel(err)
+		return false, cancel(err)
 	}
 	csr, err := ident.CSR(self.ID)
 	if err != nil {
-		return cancel(err)
+		return false, cancel(err)
 	}
 	certPEM, cert, err := ca.Issue(csr, self.ID, plan[self.ID].Addr)
 	if err != nil {
-		return cancel(err)
+		return false, cancel(err)
 	}
 	old := store.Server{ID: self.ID, Name: self.Name, Addr: plan[self.ID].Addr.String(), PublicKey: wgst.PublicKey, Dial: dial,
 		CertSerial: labnet.Serial(cert), CertExpires: cert.NotAfter}
@@ -261,7 +314,7 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 	// recovery key opens.
 	ownKey, err := ownBackupKey(ctx, lab, self.ID, say)
 	if err != nil {
-		return cancel(err)
+		return false, cancel(err)
 	}
 
 	// 3. The lab's state, installed on the new controller beside its own.
@@ -269,18 +322,19 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 	pr, pw := io.Pipe()
 	go func() {
 		pw.CloseWithError(handover.Make(ctx, pw, handover.Source{Paths: lab.Paths, LabFile: labPath, Store: st, Secrets: podman.NewSecrets(),
-			Self: self.ID, Next: next.ID, Old: old, Moved: plan[self.ID].Moved, StoreMove: move}))
+			Self: self.ID, Next: next.ID, Old: old, Moved: plan[self.ID].Moved, StoreMove: move,
+			Note: handover.Note{From: self.Name, To: next.Name, At: time.Now(), Router: routerTo}}))
 	}()
 	if err := remotes[next.ID].SendHandoverBundle(ctx, pr); err != nil {
 		pr.CloseWithError(err)
-		return cancel(fmt.Errorf("%s couldn't take the lab's state: %w", next.Name, err))
+		return false, cancel(fmt.Errorf("%s couldn't take the lab's state: %w", next.Name, err))
 	}
 
 	// What this server was, kept until the new controller answers, for
 	// taking the job back by hand if it never does.
 	before := filepath.Join(labnet.IdentityDir(stateDir), "before-handover")
 	if err := os.MkdirAll(before, 0o700); err != nil {
-		return cancel(err)
+		return false, cancel(err)
 	}
 	for _, f := range []string{"membership.json", "node.crt"} {
 		if data, err := os.ReadFile(filepath.Join(labnet.IdentityDir(stateDir), f)); err == nil {
@@ -291,49 +345,75 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 	// 4. The switch: the others follow, then the new controller takes
 	// over, then this server follows it.
 	say("Switching")
+	switched = true
 	for _, s := range order[1:] {
 		if err := remotes[s.ID].FollowHandover(ctx); err != nil {
 			say("%s didn't answer (%v): it will follow by itself once it has heard nothing for %s", s.Name, err, labnet.FollowSilence)
 		}
 	}
 	if err := remotes[next.ID].FollowHandover(ctx); err != nil {
-		return fmt.Errorf("%s didn't take over (%w): the lab's state is still here, and the other servers will come back to this one "+
-			"only by hand (see %s)", next.Name, err, before)
+		// It never took over: this server runs the lab again at once, the
+		// others come back by their fallbacks, and the server that didn't
+		// take over drops the lab's state it had installed.
+		say("%s didn't take over (%v), so this server is running the lab again", next.Name, err)
+		if terr := takeBack(ctx, lab, labPath, st, ident, ca, self.ID, before, epoch+1, netip.Addr{}); terr != nil {
+			return switched, fmt.Errorf("%s didn't take over (%w), and this server couldn't run the lab again: %w. What it was before is in %s",
+				next.Name, err, terr, before)
+		}
+		handover.SaveNote(ctx, st, handover.Note{From: self.Name, To: next.Name, At: time.Now(), TookBack: true,
+			Why: next.Name + " didn't accept the switch", Detail: err.Error()})
+		if cerr := remotes[next.ID].CancelHandover(context.WithoutCancel(ctx)); cerr != nil {
+			say("Couldn't tell %s the hand-over won't happen: %v", next.Name, cerr)
+		}
+		return switched, fmt.Errorf("%s didn't take over the lab (%w), so this server runs it again, as before. The other servers will come "+
+			"back to it once %s has been silent for %s", next.Name, err, next.Name, labnet.FollowSilence)
 	}
 	if err := plan[self.ID].SavePending(stateDir); err != nil {
-		return err
+		return switched, err
 	}
 	if _, err := labnet.Follow(ctx, stateDir, ag); err != nil {
-		return err
+		return switched, err
 	}
 	if err := ident.Save(certPEM, labnet.CertPEM(ca.Cert)); err != nil {
-		return err
+		return switched, err
 	}
 
 	// 5. Once the new controller answers in its epoch, this server drops
 	// the lab's state.
 	say("Waiting for %s to answer as the lab's controller", next.Name)
-	if err := waitForController(ctx, ident, next.ID, epoch); err != nil {
-		return fmt.Errorf("%s hasn't answered as the lab's controller after %s (%w). The lab's state is still on this server, "+
-			"and what it was before is in %s", next.Name, handoverWait, err, before)
+	deadline := time.Now().Add(handoverWait)
+	err = waitForController(ctx, ident, next.ID, epoch, deadline)
+	if err == nil {
+		err = confirmController(ctx, ident, next.ID, deadline)
+	}
+	if err != nil {
+		say("%s didn't take over (%v), so this server is running the lab again", next.Name, err)
+		if terr := takeBack(ctx, lab, labPath, st, ident, ca, self.ID, before, epoch+1, plan[self.ID].Moved); terr != nil {
+			return switched, fmt.Errorf("%s didn't take over (%w), and this server couldn't run the lab again: %w. What it was before is in %s",
+				next.Name, err, terr, before)
+		}
+		handover.SaveNote(ctx, st, handover.Note{From: self.Name, To: next.Name, At: time.Now(), TookBack: true,
+			Why: fmt.Sprintf("%s didn't answer as the lab controller within %s", next.Name, handoverWait.Round(time.Minute)), Detail: err.Error()})
+		return switched, fmt.Errorf("%s didn't take over the lab within %s (%w), so this server runs it again, as before. The other servers "+
+			"will come back to it once %s has been silent for %s, and %s will stand down by itself",
+			next.Name, handoverWait.Round(time.Minute), err, next.Name, labnet.FollowSilence, next.Name)
 	}
 	if err := handover.Drop(ctx, lab.Paths, labPath, st, podman.NewSecrets(), ownKey, move); err != nil {
-		return fmt.Errorf("removing the lab's state from this server: %w", err)
+		return switched, fmt.Errorf("removing the lab's state from this server: %w", err)
 	}
 	os.RemoveAll(before)
 	say("Done: %s is the lab's controller now, and this server is one of the lab's servers.", next.Name)
-	return nil
+	return switched, nil
 }
 
 // waitForController waits for the lab's controller to answer at
 // ControllerAddr as id, with a certificate in epoch.
-func waitForController(ctx context.Context, ident labnet.Identity, id string, epoch int) error {
+func waitForController(ctx context.Context, ident labnet.Identity, id string, epoch int, deadline time.Time) error {
 	conf, err := ident.ClientTLS(id)
 	if err != nil {
 		return err
 	}
 	addr := net.JoinHostPort(labnet.ControllerAddr.String(), strconv.Itoa(labnet.Port))
-	deadline := time.Now().Add(handoverWait)
 	var last error
 	for time.Now().Before(deadline) {
 		d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 5 * time.Second}, Config: conf}
@@ -395,4 +475,115 @@ func firstHosts(hosts []string) string {
 		return words.And(hosts)
 	}
 	return strings.Join(hosts[:3], ", ") + ", and " + words.Count(int64(len(hosts)-3), "more", "more")
+}
+
+// standDownIfUnconfirmed stands this controller down if it took the job
+// over and the old controller didn't confirm it by the time it was told
+// (labnet.TakeBackAfter): the old one has taken the job back, so this one
+// drops the lab's state and follows it again. Never two controllers.
+func (c *controller) standDownIfUnconfirmed() {
+	paths := c.lab.Paths
+	_, at, ok := labnet.LoadFallback(paths.StateDir)
+	if !ok || at.IsZero() {
+		return
+	}
+	if !sleep.For(c.ctx, time.Until(at)) {
+		return
+	}
+	if _, _, still := labnet.LoadFallback(paths.StateDir); !still {
+		return
+	}
+	c.log.Warn("the old controller didn't confirm this one in time, so it has taken the job back: standing down")
+	ctx := context.WithoutCancel(c.ctx)
+	if err := handover.Drop(ctx, paths, c.labPath, c.st, podman.NewSecrets(), handover.OwnKey(paths), nil); err != nil {
+		c.log.Error("removing the lab's state to stand down", "err", err)
+	}
+	if _, err := labnet.FollowBack(ctx, paths.StateDir, c.agent); err != nil {
+		c.log.Error("following the old controller again", "err", err)
+		return
+	}
+	c.restarts.now()
+}
+
+// confirmController tells the new controller it keeps the job, until
+// deadline: without it, the new one stands down.
+func confirmController(ctx context.Context, ident labnet.Identity, id string, deadline time.Time) error {
+	conf, err := ident.ClientTLS(id)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: conf}}
+	url := fmt.Sprintf("https://%s%s", net.JoinHostPort(labnet.ControllerAddr.String(), strconv.Itoa(labnet.Port)), labnet.PathConfirm)
+	var last error
+	for time.Now().Before(deadline) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
+		if err != nil {
+			return err
+		}
+		resp, err := client.Do(req)
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return nil
+			}
+			err = fmt.Errorf("it refused the confirmation (%s)", resp.Status)
+		}
+		last = err
+		time.Sleep(3 * time.Second)
+	}
+	return fmt.Errorf("it couldn't be confirmed: %w", last)
+}
+
+// takeBack runs the lab again on this server after the new controller
+// didn't take over: its membership as before in the next epoch, so every
+// server follows it again (they come back by their fallbacks, the new one
+// stands down), and a controller's certificate for it, from the lab's
+// certificate authority it still has. Backups at its store that followed
+// it to another address go back. Roostack's restart then runs the hub.
+func takeBack(ctx context.Context, lab config.Lab, labPath string, st *store.Store, ident labnet.Identity, ca *labnet.CA,
+	self, before string, epoch int, moved netip.Addr) error {
+	stateDir := lab.Paths.StateDir
+	data, err := os.ReadFile(filepath.Join(before, "membership.json"))
+	if err != nil {
+		return err
+	}
+	var m labnet.Membership
+	if err := json.Unmarshal(data, &m); err != nil {
+		return err
+	}
+	m.Epoch = epoch
+	csr, err := ident.CSR(self)
+	if err != nil {
+		return err
+	}
+	own := netip.Addr{}
+	if m.Addr != labnet.ControllerAddr {
+		own = m.Addr
+	}
+	cert, _, err := ca.IssueController(csr, self, epoch, own)
+	if err != nil {
+		return err
+	}
+	if err := ident.Save(cert, labnet.CertPEM(ca.Cert)); err != nil {
+		return err
+	}
+	if err := m.Save(stateDir); err != nil {
+		return err
+	}
+	labnet.ClearPending(stateDir)
+	if moved.IsValid() {
+		back := func(r string) string { return labnet.ReturnedStore(r, moved) }
+		if err := config.Update(labPath, func(l *config.Lab) {
+			l.Backup.Repository = back(l.Backup.Repository)
+			for i := range l.Backup.Copies {
+				l.Backup.Copies[i].Repository = back(l.Backup.Copies[i].Repository)
+			}
+		}); err != nil {
+			return err
+		}
+		if err := st.RewriteRepositories(ctx, back); err != nil {
+			return err
+		}
+	}
+	return os.RemoveAll(before)
 }

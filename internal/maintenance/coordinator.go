@@ -82,6 +82,15 @@ func (c *Coordinator) Hold() {
 	c.mu.Unlock()
 }
 
+// Release undoes Hold: jobs start again (a hand-over to another
+// controller that didn't happen).
+func (c *Coordinator) Release() {
+	c.mu.Lock()
+	c.held = false
+	c.mu.Unlock()
+	c.poke()
+}
+
 // Submit queues a chain of jobs. They run in order; if one fails, the rest
 // are skipped (e.g. no automatic updates without a fresh backup).
 func (c *Coordinator) Submit(chain ...Job) {

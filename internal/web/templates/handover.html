@@ -1,0 +1,90 @@
+{{define "title"}}Make {{.Check.ToName}} the lab controller{{end}}
+{{define "content"}}
+{{/* Getting ready to make another server the lab controller (SPEC.md
+     §10.1; mock-up docs/mockups/handover/hand-over.html). */}}
+{{with .Check}}
+{{back "/servers" "Servers"}}
+<div class="page-head"><div>
+  <h1>Make {{.ToName}} the lab controller</h1>
+  <p class="lede">{{.ToName}} will keep the lab's settings, people, and backups' records, and serve Roostack's pages at this address.
+    {{.From}} will stay in the lab as one of its servers, with its services.</p>
+</div></div>
+{{with $.Error}}{{notice "error" .}}{{end}}
+
+<section class="card section">
+  <h2>What will happen</h2>
+  <ol class="steps">
+    <li>Roostack's pages will stop for a minute or so while the lab's settings and people are copied to {{.ToName}}. Every service will keep
+      running, on whichever server it's on.</li>
+    <li>{{.ToName}} will take over, and every server will connect to it instead of {{.From}}.</li>
+    <li>Public services will be unreachable for a few seconds while Caddy starts on {{.ToName}}.</li>
+    <li>This page will then open again at the same address, served by {{.ToName}}, and you'll stay signed in.</li>
+  </ol>
+  <p class="hint"><a href="/help/servers/controller/" target="_blank" rel="noopener">How it works{{template "new-window"}}</a></p>
+  <p class="hint">If {{.ToName}} doesn't answer within five minutes, {{.From}} will run the lab again as before, and Servers will say why.
+    Handing the lab between home and a server on the internet isn't possible here yet: it's coming in a later version.</p>
+</section>
+
+<section class="card section">
+  <h2>Checks</h2>
+  <ol class="install-steps">
+    {{range .Checks}}<li class="step-{{if .OK}}done{{else}}todo{{end}}"><span class="mark" aria-hidden="true">{{if .OK}}✓{{else}}✗{{end}}</span>
+      <span>{{.Text}}<span class="sr-only">{{if .OK}} (passed){{else}} (needs attention){{end}}</span></span><small></small></li>
+    {{end}}
+  </ol>
+</section>
+
+<form method="post" class="stack">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <section class="card section">
+    <h2>Where the other servers will reach {{.ToName}}</h2>
+    <label>Its address and WireGuard's port <input name="endpoint" value="{{.Endpoint}}" placeholder="192.168.1.31:51820" autocomplete="off" required></label>
+    <p class="hint">{{if .Endpoint}}Where {{.ToName}} connects to this server from, with WireGuard's port. Change it if the other servers reach
+      {{.ToName}} another way, such as through a router forwarding a different port.{{else}}Roostack doesn't know {{.ToName}}'s address on
+      your network yet. Its WireGuard port is 51820 unless you chose another.{{end}}</p>
+  </section>
+
+  {{with .Router}}
+  <section class="card section">
+    <h2>What you'll need to change</h2>
+    <p><strong>Your router's port forward.</strong> Your public services ({{join .Hosts ", "}}) come in through your router, which forwards
+      port 443 (and 80) to {{$.Check.From}}. Once {{$.Check.ToName}} takes over, change it to {{if .To}}{{$.Check.ToName}}'s address,
+      <code>{{.To}}</code>{{else}}{{$.Check.ToName}}'s address on your home network{{end}}: until then, those services will be
+      unreachable from outside your home.</p>
+    <label class="check"><input type="checkbox" name="router" value="1" required> I'll change the port forward on my router{{with .To}} to {{.}}{{end}}</label>
+    <p class="hint"><a href="/help/services/public/" target="_blank" rel="noopener">How to change a port forward{{template "new-window"}}</a></p>
+  </section>
+  {{end}}
+
+  {{with .Stays}}
+  <section class="card section">
+    <h2>What will stay on {{$.Check.From}}</h2>
+    <dl class="facts facts-lined">
+      {{range .}}<dt>{{.What}}</dt><dd>{{.Text}}</dd>{{end}}
+    </dl>
+  </section>
+  {{end}}
+
+  <section class="card section">
+    <h2>Confirm it's you</h2>
+    <p class="hint">This changes the whole lab, so Roostack will check it's you first: your password{{if $.StepUp.Code}} and a code from your
+      authenticator app{{end}}.</p>
+    <div class="field-row">
+      <label>Your password <input name="password" type="password" autocomplete="current-password" required></label>
+      {{if $.StepUp.Code}}<label>Code from your authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" required></label>{{end}}
+    </div>
+    <div class="actions">
+      <button type="submit"{{if not (or .Ready (not .Endpoint))}} disabled{{end}}>Make {{.ToName}} the lab controller</button>
+      <a class="button secondary" href="/servers">Cancel</a>
+    </div>
+  </section>
+</form>
+
+<details class="technical section"><summary>Technical details</summary>
+  <p>The same as <code>{{.Command}}</code> on {{.From}}. The lab's state goes over Roostack's network to {{.ToName}}, which installs it
+    beside its own before the switch. {{.ToName}} keeps its own address on Roostack's network and adds the controller's,
+    <code>100.96.0.1</code>; servers follow the controller whose certificate has the higher epoch (now {{.Epoch}}, then
+    {{.NextEpoch}}). The log will be in History on {{.ToName}}, and on {{.From}} in <code>journalctl -u roostack</code>.</p>
+</details>
+{{end}}
+{{end}}
