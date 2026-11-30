@@ -29,7 +29,7 @@ func TestControllerEpoch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, c, err := ca.IssueController(csr, "n-0000000003", 3)
+	_, c, err := ca.IssueController(csr, "n-0000000003", 3, netip.Addr{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestControllerEpoch(t *testing.T) {
 	// It still works for mutual TLS, by name.
 	ctrl := Identity{Dir: t.TempDir()}
 	csr, _ = ctrl.CSR("n-0000000001")
-	cert, _, err := ca.IssueController(csr, "n-0000000001", 1)
+	cert, _, err := ca.IssueController(csr, "n-0000000001", 1, netip.Addr{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,10 +244,14 @@ func TestPlanHandover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := Handover{Epoch: 1, ControllerID: "n-0000000003", HubKey: nextKey, PrefixBits: 24, LabName: "home", UI: "https://roost.example.com"}
+	// The lab's first controller had ControllerAddr, so it takes a free
+	// address (100.96.0.4), and backups at its store follow it there;
+	// every other server keeps its own.
+	base := Handover{Epoch: 1, ControllerID: "n-0000000003", HubKey: nextKey, PrefixBits: 24, LabName: "home", UI: "https://roost.example.com",
+		Moved: netip.MustParseAddr("100.96.0.4")}
 	cloud, own := base, base
 	cloud.Addr = netip.MustParseAddr("100.96.0.2") // dialled by the next controller
-	own.Addr, own.HubEndpoint = netip.MustParseAddr("100.96.0.3"), "192.168.1.30:51820"
+	own.Addr, own.HubEndpoint = netip.MustParseAddr("100.96.0.4"), "192.168.1.30:51820"
 	want := map[string]Handover{"n-0000000002": cloud, "n-0000000001": own}
 	if !reflect.DeepEqual(plan, want) {
 		t.Errorf("plan %+v\nwant %+v", plan, want)
@@ -259,7 +263,7 @@ func TestPlanHandover(t *testing.T) {
 		t.Fatal(err)
 	}
 	if plan["n-0000000003"].HubEndpoint != "203.0.113.5:51820" || plan["n-0000000001"].HubEndpoint != "203.0.113.5:51820" ||
-		plan["n-0000000001"].Addr != netip.MustParseAddr("100.96.0.2") {
+		plan["n-0000000001"].Addr != netip.MustParseAddr("100.96.0.4") {
 		t.Errorf("plan %+v", plan)
 	}
 }
@@ -273,7 +277,7 @@ func TestBecome(t *testing.T) {
 		ControllerAddr: ControllerAddr}).Save(dir); err != nil {
 		t.Fatal(err)
 	}
-	h := Handover{Epoch: 1, ControllerID: "n-0000000003", Addr: ControllerAddr, PrefixBits: 24, LabName: "home", Become: true}
+	h := Handover{Epoch: 1, ControllerID: "n-0000000003", Addr: netip.MustParseAddr("100.96.0.3"), PrefixBits: 24, LabName: "home", Become: true}
 	if err := h.SavePending(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -290,24 +294,85 @@ func TestBecome(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, _, _ := LoadMembership(dir)
-	if m.Role != config.RoleController || m.Addr != ControllerAddr || m.Epoch != 1 || m.ControllerID != "" {
+	// It keeps its own address; the hub adds the controller's beside it.
+	if m.Role != config.RoleController || m.Addr != netip.MustParseAddr("100.96.0.3") || m.Epoch != 1 || m.ControllerID != "" {
 		t.Errorf("membership %+v", m)
 	}
 	c, err := Identity{Dir: IdentityDir(dir)}.Cert()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e, ok := ControllerEpoch(c); !ok || e != 1 || c.Subject.CommonName != "n-0000000003" {
-		t.Errorf("certificate: %s, epoch %d, %v", c.Subject.CommonName, e, ok)
+	if e, ok := ControllerEpoch(c); !ok || e != 1 || c.Subject.CommonName != "n-0000000003" || len(c.IPAddresses) != 2 {
+		t.Errorf("certificate: %s, epoch %d, %v, addresses %v", c.Subject.CommonName, e, ok, c.IPAddresses)
 	}
 	if _, ok, _ := LoadPending(dir); ok {
 		t.Error("the hand-over is still pending")
 	}
-	// A hand-over that makes another server the controller can't be
-	// sent as one to become it.
+	// Its own address can't be the controller's.
 	bad := h
-	bad.Addr = netip.MustParseAddr("100.96.0.3")
+	bad.Addr = ControllerAddr
 	if err := bad.Validate(); err == nil {
-		t.Error("a server taking over must take the controller's address")
+		t.Error("a server taking over keeps an address of its own")
+	}
+}
+
+// A controller that took the job over keeps its own address beside the
+// controller's: the hub has both, it hands over keeping its own, and a
+// new server never gets it.
+func TestHubOwnAddress(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "roostack.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := (Membership{Role: config.RoleController, Addr: netip.MustParseAddr("100.96.0.2"), PrefixBits: 24, Epoch: 1}).Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	ag := &fakeAgent{}
+	h := &Hub{StateDir: dir, LabName: func() string { return "home" }, Self: nodeid.Identity{ID: "n-0000000003", Name: "nuc-2025"}, Store: st,
+		Agent: ag, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now, SwitchDelay: time.Millisecond}
+	ctx := context.Background()
+	if err := h.SyncPeers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ag.last.Address != "100.96.0.2/24" || ag.last.Extra != "100.96.0.1/24" {
+		t.Errorf("hub addresses %q and %q", ag.last.Address, ag.last.Extra)
+	}
+	if a, err := h.freeAddr(ctx); err != nil || a != netip.MustParseAddr("100.96.0.3") {
+		t.Errorf("free address %s, %v: its own must be skipped", a, err)
+	}
+	// Handing over again, it keeps its own: nothing moves.
+	key, _ := agent.NewWireGuardKey()
+	pub, _ := agent.WireGuardPublicKey(key)
+	if err := st.AddJoinCode(ctx, store.JoinCode{TokenHash: "t", Addr: "100.96.0.3", PublicKey: pub, Expires: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Join(ctx, "t", store.Server{ID: "n-0000000001", Name: "nuc", PublicKey: pub}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := h.PlanHandover(ctx, "n-0000000001", "192.168.1.20:51820", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own := plan["n-0000000003"]; own.Addr != netip.MustParseAddr("100.96.0.2") || own.Moved.IsValid() || own.Epoch != 2 {
+		t.Errorf("its own hand-over: %+v", own)
+	}
+}
+
+// Backups at the old controller's store follow it to its new address;
+// others don't change.
+func TestMovedStore(t *testing.T) {
+	to := netip.MustParseAddr("100.96.0.4")
+	for in, want := range map[string]string{
+		"rest:http://100.96.0.1:8000/n-0000000002/lab-1": "rest:http://100.96.0.4:8000/n-0000000002/lab-1",
+		"rest:http://100.96.0.2:8000/n-0000000002/lab-1": "rest:http://100.96.0.2:8000/n-0000000002/lab-1",
+		"rest:http://100.96.0.10:8000/x":                 "rest:http://100.96.0.10:8000/x",
+		"/srv/roostack/backups/roostack/lab-1/n-1":       "/srv/roostack/backups/roostack/lab-1/n-1",
+		"s3:https://s3.example.com/bucket/lab-1":         "s3:https://s3.example.com/bucket/lab-1",
+	} {
+		if got := MovedStore(in, to); got != want {
+			t.Errorf("MovedStore(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

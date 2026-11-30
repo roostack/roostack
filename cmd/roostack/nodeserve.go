@@ -103,7 +103,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 		}
 		go func() {
 			time.Sleep(time.Second)
-			followHandover(context.Background(), lab, ag, restart, log)
+			followHandover(context.Background(), lab, st, ag, restart, log)
 		}()
 		return nil
 	}
@@ -126,7 +126,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 		if err := handover.Install(ctx, staged, lab.Paths, labPath, st, podman.NewSecrets()); err != nil {
 			os.RemoveAll(staged)
 			// Whatever got in place goes again.
-			if derr := handover.Drop(context.Background(), lab.Paths, labPath, st, podman.NewSecrets(), handover.OwnKey(lab.Paths)); derr != nil {
+			if derr := handover.Drop(context.Background(), lab.Paths, labPath, st, podman.NewSecrets(), handover.OwnKey(lab.Paths), nil); derr != nil {
 				log.Error("removing the lab's state after a failed install", "err", derr)
 			}
 			return fmt.Errorf("installing the lab's state: %w", err)
@@ -142,7 +142,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 		if h.Become {
 			os.RemoveAll(staged)
 			if _, err := os.Stat(installed); err == nil {
-				if err := handover.Drop(context.Background(), lab.Paths, labPath, st, podman.NewSecrets(), handover.OwnKey(lab.Paths)); err != nil {
+				if err := handover.Drop(context.Background(), lab.Paths, labPath, st, podman.NewSecrets(), handover.OwnKey(lab.Paths), nil); err != nil {
 					return fmt.Errorf("removing the lab's state: %w", err)
 				}
 				os.Remove(installed)
@@ -166,7 +166,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 			}
 		}
 	}
-	go pullAssignments(ctx, lab, m, api, func() { followHandover(context.Background(), lab, ag, restart, log) }, log)
+	go pullAssignments(ctx, lab, m, api, func() { followHandover(context.Background(), lab, st, ag, restart, log) }, log)
 	// Offering storage for other labs: their requests go to the controller.
 	go serveGuestAPI(ctx, local, m, labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}, log)
 	// Its Caddy's walls, serving directly, ask the controller's sign-in
@@ -210,11 +210,19 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 
 // followHandover follows a pending hand-over to another controller, then
 // restarts Roostack so that every part of it takes the new one.
-func followHandover(ctx context.Context, lab config.Lab, ag *agent.Client, restart func(), log *slog.Logger) {
+func followHandover(ctx context.Context, lab config.Lab, st *store.Store, ag *agent.Client, restart func(), log *slog.Logger) {
+	h, _, _ := labnet.LoadPending(lab.Paths.StateDir)
 	ok, err := labnet.Follow(ctx, lab.Paths.StateDir, ag)
 	if err != nil {
 		log.Error("following the lab's new controller", "err", err)
 		return
+	}
+	if ok && h.Moved.IsValid() {
+		// Its backup runs follow the old controller's store, as its
+		// lab.yaml did (labnet.Follow).
+		if err := st.RewriteRepositories(ctx, func(r string) string { return labnet.MovedStore(r, h.Moved) }); err != nil {
+			log.Error("following the old controller's backup store", "err", err)
+		}
 	}
 	if ok {
 		log.Info("following the lab's new controller")

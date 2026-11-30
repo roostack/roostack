@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,6 +107,11 @@ func TestBundle(t *testing.T) {
 	if _, err := old.st.Join(ctx, "t", store.Server{ID: "n-0000000002", Name: "next", PublicKey: "knext"}, now); err != nil {
 		t.Fatal(err)
 	}
+	// A server backing up to the old controller's disk, at its store.
+	if err := old.st.SetBackupTarget(ctx, store.BackupTarget{ServerID: "n-0000000002", Provider: "server:n-0000000001",
+		Repository: "rest:http://100.96.0.1:8000/n-0000000002/lab-1", StoreHost: "n-0000000001"}); err != nil {
+		t.Fatal(err)
+	}
 	write(t, filepath.Join(old.paths.InstancesDir(), "immich.yaml"), "package: immich\nversion: \"2.0\"\nhost: n-0000000001\n")
 	write(t, filepath.Join(old.paths.InstancesDir(), "forgejo.yaml"), "package: forgejo\nversion: \"15.0\"\nhost: n-0000000002\n")
 	write(t, filepath.Join(old.paths.StateDir, "labca", "ca.key"), "the CA's key")
@@ -124,7 +130,7 @@ func TestBundle(t *testing.T) {
 
 	var buf bytes.Buffer
 	err := Make(ctx, &buf, Source{Paths: old.paths, LabFile: old.lab, Store: old.st, Secrets: old.sec, Self: "n-0000000001", Next: "n-0000000002",
-		Old: store.Server{ID: "n-0000000001", Name: "nuc", Addr: "100.96.0.2", PublicKey: "kold"}})
+		Old: store.Server{ID: "n-0000000001", Name: "nuc", Addr: "100.96.0.3", PublicKey: "kold"}, Moved: netip.MustParseAddr("100.96.0.3")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,8 +164,12 @@ func TestBundle(t *testing.T) {
 	if us, _ := next.st.ListUsers(ctx); len(us) != 1 {
 		t.Errorf("people: %+v", us)
 	}
-	if srv, _ := next.st.Servers(ctx); len(srv) != 1 || srv[0].ID != "n-0000000001" || srv[0].Addr != "100.96.0.2" {
+	if srv, _ := next.st.Servers(ctx); len(srv) != 1 || srv[0].ID != "n-0000000001" || srv[0].Addr != "100.96.0.3" {
 		t.Errorf("servers: %+v", srv)
+	}
+	// Backups at the old controller's store follow it to its new address.
+	if ts, _ := next.st.BackupTargets(ctx); len(ts) != 1 || ts[0].Repository != "rest:http://100.96.0.3:8000/n-0000000002/lab-1" {
+		t.Errorf("backup targets: %+v", ts)
 	}
 	in, err := instance.Load(filepath.Join(next.paths.InstancesDir(), "immich.yaml"))
 	if err != nil || in.Host != "n-0000000001" {
@@ -198,7 +208,7 @@ func TestBundle(t *testing.T) {
 		Next: "n-0000000002", Old: store.Server{ID: "n-0000000001", Addr: "100.96.0.2", PublicKey: "kold"}}); err != nil {
 		t.Fatal(err)
 	}
-	to := newServer(t, nextLab)
+	to := newServer(t, config.Default())
 	es := filepath.Join(to.paths.StateDir, "staged")
 	if err := Stage(&eb, es); err != nil {
 		t.Fatal(err)
@@ -206,12 +216,15 @@ func TestBundle(t *testing.T) {
 	if err := Install(ctx, es, to.paths, to.lab, to.st, to.sec); err != nil {
 		t.Fatal(err)
 	}
+	if got, _ := config.Load(to.lab); got.Firewall.SSH != "lan" {
+		t.Errorf("a new controller with no SSH choice of its own has %q, want the lab's", got.Firewall.SSH)
+	}
 	if fi, err := os.Stat(to.paths.InstancesDir()); err != nil || !fi.IsDir() {
 		t.Errorf("no services' folder after a lab with no services: %v", err)
 	}
 
 	// The old controller drops the lab's part.
-	if err := Drop(ctx, old.paths, old.lab, old.st, old.sec, "old's own key"); err != nil {
+	if err := Drop(ctx, old.paths, old.lab, old.st, old.sec, "old's own key", nil); err != nil {
 		t.Fatal(err)
 	}
 	ol, err := config.Load(old.lab)
@@ -256,5 +269,70 @@ func TestStageRefuses(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "isn't part of a lab's state") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// The old controller's backups on its own disk become a store on it; a
+// drive, or a folder elsewhere, stops the hand-over first.
+func TestStoreMove(t *testing.T) {
+	ctx := context.Background()
+	lab := config.Default()
+	s := newServer(t, lab)
+	lab.Paths = s.paths
+	lab.Paths.MediaDir = filepath.Join(s.paths.StateDir, "srv", "media")
+	if err := lab.Save(s.lab); err != nil {
+		t.Fatal(err)
+	}
+	labID, _ := s.st.LabID(ctx)
+	repo := filepath.Join(lab.Paths.BackupStoreDir(), "roostack", labID, "n-0000000001")
+	write(t, filepath.Join(repo, "config"), "a restic repository")
+
+	// None yet: nothing to do.
+	if m, err := PlanStoreMove(ctx, lab.Paths, s.st, "n-0000000001", "100.96.0.4"); m != nil || err != nil {
+		t.Fatalf("no backups: %+v, %v", m, err)
+	}
+	// A drive: refused, saying what to do.
+	s.st.SetBackupTarget(ctx, store.BackupTarget{ServerID: "n-0000000001", Provider: "drive:abc", Repository: "/mnt/roostack-backup/roostack/x"})
+	if _, err := PlanStoreMove(ctx, lab.Paths, s.st, "n-0000000001", "100.96.0.4"); err == nil || !strings.Contains(err.Error(), "choose another place") {
+		t.Errorf("a drive: %v", err)
+	}
+	// Online storage: nothing to do.
+	s.st.SetBackupTarget(ctx, store.BackupTarget{ServerID: "n-0000000001", Provider: "provider:1", Repository: "s3:https://s3.example.com/b/x"})
+	if m, err := PlanStoreMove(ctx, lab.Paths, s.st, "n-0000000001", "100.96.0.4"); m != nil || err != nil {
+		t.Errorf("online storage: %+v, %v", m, err)
+	}
+	// Its own disk: a store on it.
+	s.st.SetBackupTarget(ctx, store.BackupTarget{ServerID: "n-0000000001", Provider: "folder:own", Repository: repo})
+	m, err := PlanStoreMove(ctx, lab.Paths, s.st, "n-0000000001", "100.96.0.4")
+	if err != nil || m == nil {
+		t.Fatalf("its own disk: %+v, %v", m, err)
+	}
+	want := "rest:http://100.96.0.4:8000/n-0000000001/" + labID
+	if m.Target.Repository != want || m.Target.StoreHost != "n-0000000001" || m.Target.StoreHash == "" || m.AdminHash == "" {
+		t.Errorf("the store's record: %+v", m)
+	}
+	if err := m.record(ctx, s.st); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok, _ := s.st.StoreAdmin(ctx, "n-0000000001"); !ok {
+		t.Error("no admin access to the store")
+	}
+	if err := m.apply(s.lab); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(lab.Paths.BackupStoreDir(), "n-0000000001", labID, "config")); string(data) != "a restic repository" {
+		t.Error("the repository didn't move into the store")
+	}
+	if _, err := os.Stat(filepath.Join(lab.Paths.BackupStoreDir(), "roostack")); err == nil {
+		t.Error("the empty folders it was in are still there")
+	}
+	got, _ := config.Load(s.lab)
+	if got.Backup.Repository != want || !got.Backup.PrunedByController || len(got.Backup.Env) != 2 {
+		t.Errorf("lab.yaml's backup: %+v", got.Backup)
+	}
+	// A copy on a drive: refused.
+	s.st.SetBackupCopy(ctx, store.BackupTarget{ServerID: "n-0000000001", Provider: "drive:def", Repository: "/mnt/other/x"})
+	if _, err := PlanStoreMove(ctx, lab.Paths, s.st, "n-0000000001", "100.96.0.4"); err == nil || !strings.Contains(err.Error(), "copy") {
+		t.Errorf("a copy on a drive: %v", err)
 	}
 }

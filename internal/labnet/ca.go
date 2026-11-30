@@ -108,12 +108,14 @@ func (ca *CA) Issue(csrDER []byte, nodeID string, addr netip.Addr) ([]byte, *x50
 
 // IssueController signs the controller's own certificate: a server's,
 // with the role and the epoch it runs the lab in (ControllerEpoch).
-func (ca *CA) IssueController(csrDER []byte, nodeID string, epoch int) ([]byte, *x509.Certificate, error) {
-	return ca.issueRole(csrDER, nodeID, ControllerAddr, certValidity, epoch)
+// own is its own address too, when it isn't ControllerAddr (a server that
+// took the job over from another; zero for none).
+func (ca *CA) IssueController(csrDER []byte, nodeID string, epoch int, own netip.Addr) ([]byte, *x509.Certificate, error) {
+	return ca.issueRole(csrDER, nodeID, ControllerAddr, certValidity, epoch, own)
 }
 
 func (ca *CA) issue(csrDER []byte, nodeID string, addr netip.Addr, validity time.Duration) ([]byte, *x509.Certificate, error) {
-	return ca.issueRole(csrDER, nodeID, addr, validity, -1)
+	return ca.issueRole(csrDER, nodeID, addr, validity, -1, netip.Addr{})
 }
 
 // controllerURIPrefix starts the URI a controller's certificate carries:
@@ -145,7 +147,7 @@ func ControllerEpoch(c *x509.Certificate) (epoch int, ok bool) {
 }
 
 // issueRole signs a certificate; epoch ≥ 0 makes it a controller's.
-func (ca *CA) issueRole(csrDER []byte, nodeID string, addr netip.Addr, validity time.Duration, epoch int) ([]byte, *x509.Certificate, error) {
+func (ca *CA) issueRole(csrDER []byte, nodeID string, addr netip.Addr, validity time.Duration, epoch int, also netip.Addr) ([]byte, *x509.Certificate, error) {
 	csr, err := x509.ParseCertificateRequest(csrDER)
 	if err != nil {
 		return nil, nil, err
@@ -162,6 +164,9 @@ func (ca *CA) issueRole(csrDER []byte, nodeID string, addr netip.Addr, validity 
 		NotAfter:    time.Now().Add(validity),
 		KeyUsage:    x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+	}
+	if also.IsValid() && also != addr {
+		tmpl.IPAddresses = append(tmpl.IPAddresses, also.AsSlice())
 	}
 	if epoch >= 0 {
 		u, err := url.Parse(controllerURIPrefix + strconv.Itoa(epoch))

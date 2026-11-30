@@ -42,7 +42,23 @@ func TestWireGuardValidate(t *testing.T) {
 	if confKey(conf) != "yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=" || confAddress(conf) != "100.96.0.2/24" {
 		t.Error("reading the config back")
 	}
+	// The controller's address as a second one, on a server that took the
+	// job over: both in the file, its own read back first.
+	hub := good
+	hub.Extra = "100.96.0.1/24"
+	if err := hub.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if conf := hub.Config("yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk="); !strings.Contains(conf, "Address = 100.96.0.2/24, 100.96.0.1/24") ||
+		confAddress(conf) != "100.96.0.2/24" {
+		t.Errorf("with a second address:\n%s", conf)
+	}
 	for name, bad := range map[string]func(*WireGuard){
+		"second address outside":  func(w *WireGuard) { w.Extra = "192.168.1.5/24" },
+		"second address injected": func(w *WireGuard) { w.Extra = "100.96.0.1/24\nPostUp = rm -rf /" },
+		"second address elsewhere": func(w *WireGuard) {
+			w.Interface, w.Address, w.Extra = PeopleInterface, "100.96.128.1/17", "100.96.128.2/17"
+		},
 		"address outside":  func(w *WireGuard) { w.Address = "192.168.1.5/24" },
 		"allowed all":      func(w *WireGuard) { w.Peers[0].AllowedIPs = []string{"0.0.0.0/0"} },
 		"endpoint newline": func(w *WireGuard) { w.Peers[0].Endpoint = "host:1\\nPostUp = rm -rf /" },

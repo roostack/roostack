@@ -131,7 +131,7 @@ func (h *Hub) init(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	cert, _, err := ca.IssueController(csr, h.Self.ID, 0)
+	cert, _, err := ca.IssueController(csr, h.Self.ID, 0, netip.Addr{})
 	if err != nil {
 		return err
 	}
@@ -166,8 +166,17 @@ func (h *Hub) SyncPeers(ctx context.Context) error {
 	}
 	// The hub forwards one server's backups to another's store (SPEC.md
 	// §10.10); its firewall lets nothing else through.
-	wg := agent.WireGuard{Address: fmt.Sprintf("%s/%d", ControllerAddr, DefaultPrefix.Bits()), ListenPort: agent.WireGuardPort,
+	// Its own address, and the controller's beside it on a server that
+	// took the job over from another (it keeps its own for its store).
+	own := ControllerAddr
+	if m, ok, err := LoadMembership(h.StateDir); err == nil && ok && m.Addr.IsValid() {
+		own = m.Addr
+	}
+	wg := agent.WireGuard{Address: fmt.Sprintf("%s/%d", own, DefaultPrefix.Bits()), ListenPort: agent.WireGuardPort,
 		Forward: true}
+	if own != ControllerAddr {
+		wg.Extra = fmt.Sprintf("%s/%d", ControllerAddr, DefaultPrefix.Bits())
+	}
 	// Servers dial the hub, except those it dials (a cloud server in a
 	// lab whose controller is at home), kept open with a keepalive.
 	peer := func(key, addr, dial string) agent.Peer {
@@ -249,6 +258,10 @@ func (h *Hub) NewJoinCode(ctx context.Context, endpoint, dial string) (JoinCode,
 // freeAddr returns the lowest address no server or code uses.
 func (h *Hub) freeAddr(ctx context.Context) (netip.Addr, error) {
 	used := map[netip.Addr]bool{ControllerAddr: true}
+	// This server's own, when it took the job over from another.
+	if m, ok, err := LoadMembership(h.StateDir); err == nil && ok {
+		used[m.Addr] = true
+	}
 	servers, err := h.Store.Servers(ctx)
 	if err != nil {
 		return netip.Addr{}, err

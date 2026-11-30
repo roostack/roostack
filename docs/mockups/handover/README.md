@@ -28,7 +28,7 @@ The example: the Smiths' lab runs on `nuc` (at home, with Photos, Mealie, and Va
 
 ## Questions
 
-1. **The action's name.** "Make nuc-2025 run the lab…" (recommended: it's how the Servers page already describes the role, "Runs the lab"), or "Hand the lab to nuc-2025…", or "Make nuc-2025 the controller…" ("controller" isn't used on the pages today).
+1. ~~**The action's name.**~~ **Decided (the maintainer, 2026-12-01): "Make nuc-2025 the lab controller".**
 2. **Taking the job back by itself** (page 5): after five minutes without an answer, the old server runs the lab again and brings the other servers back (recommended), or it waits for the Owner to choose on the old server's own page?
 3. **The notice afterwards** (page 4): until a visitor from outside reaches a public service through the new server, or for a day (recommended), or until the Owner closes it?
 4. **Crossing between home and the internet** (step 4, decided "either way"): the getting-ready page would ask the setup wizard's questions there (public pages or tunnels only, the way in). Fine to leave it out of this first version of the pages, and say on the page that it's coming (recommended), since its pages are their own piece?

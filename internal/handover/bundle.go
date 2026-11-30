@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path"
 	"path/filepath"
@@ -29,7 +30,9 @@ import (
 	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/fsutil"
+	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/instance"
+	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/store"
 )
 
@@ -89,6 +92,12 @@ type Source struct {
 	Self string
 	Next string
 	Old  store.Server
+	// Moved is the old controller's new address when it was the lab's
+	// first controller (labnet.Handover.Moved), zero otherwise: backups
+	// at its store follow it there.
+	Moved netip.Addr
+	// StoreMove, when its backups are on its own disk (PlanStoreMove).
+	StoreMove *StoreMove
 }
 
 // Make writes a bundle of the lab's state to w.
@@ -120,6 +129,12 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 		return err
 	}
 	err = cp.HandOverServers(ctx, src.Next, src.Old)
+	if err == nil && src.StoreMove != nil {
+		err = src.StoreMove.record(ctx, cp)
+	}
+	if err == nil && src.Moved.IsValid() {
+		err = cp.RewriteRepositories(ctx, func(repo string) string { return labnet.MovedStore(repo, src.Moved) })
+	}
 	if err == nil {
 		// Other labs' backups, if this server stores any, stay with it.
 		var guests []store.Guest
@@ -395,6 +410,12 @@ func Install(ctx context.Context, staged string, paths config.Paths, labFile str
 			return err
 		}
 	}
+	// A server that joined has made no SSH choice of its own, which on a
+	// controller means first-run setup hasn't finished (its firewall and
+	// Roostack's own DNS server wait for one): it takes the lab's.
+	if own.Firewall.SSH == "" {
+		own.Firewall = lab.Firewall
+	}
 	if err := lab.WithServerOwn(own).Save(labFile); err != nil {
 		return err
 	}
@@ -442,7 +463,7 @@ func OwnKey(paths config.Paths) string {
 // DNS provider's login goes). ownKey replaces the recovery key as its
 // backup key: a key of its own, already added to its repositories
 // ("" for a server without backups, whose recovery key just goes).
-func Drop(ctx context.Context, paths config.Paths, labFile string, st *store.Store, sec Secrets, ownKey string) error {
+func Drop(ctx context.Context, paths config.Paths, labFile string, st *store.Store, sec Secrets, ownKey string, move *StoreMove) error {
 	if ownKey != "" {
 		if err := fsutil.WritePrivate(backup.KeyFile(paths), []byte(ownKey+"\n")); err != nil {
 			return err
@@ -471,6 +492,11 @@ func Drop(ctx context.Context, paths config.Paths, labFile string, st *store.Sto
 	if err := lab.ServerOwn().Save(labFile); err != nil {
 		return err
 	}
+	if move != nil {
+		if err := move.apply(labFile); err != nil {
+			return fmt.Errorf("moving this server's backups into its store: %w", err)
+		}
+	}
 	names, err := sec.List(ctx)
 	if err != nil {
 		return err
@@ -483,4 +509,115 @@ func Drop(ctx context.Context, paths config.Paths, labFile string, st *store.Sto
 		}
 	}
 	return nil
+}
+
+// StoreMove turns the old controller's backups on its own disk into a
+// backup store on it, as every other server's own disk is (SPEC.md
+// §10.10): a repository folder only the controller could reach becomes
+// one the next controller reaches over Roostack's network, to prune and
+// restore from. The same files move into the store's folder.
+type StoreMove struct {
+	// From is the repository's folder now, and To its folder in the store
+	// (config.Paths.BackupStoreDir, then the server's ID and the lab's).
+	From, To string
+	// Target is its record for the next controller (store.BackupTarget):
+	// at the old controller's store, with its password's hash.
+	Target store.BackupTarget
+	// Env is the old controller's own credentials for its store, for its
+	// lab.yaml.
+	Env []string
+	// AdminPassword and AdminHash are the next controller's access to the
+	// store, "" when it has one already.
+	AdminPassword, AdminHash string
+}
+
+// PlanStoreMove says how the old controller's backups carry on as one of
+// the lab's servers: nil when they need nothing (online storage, another
+// server's disk, or none), a StoreMove for a folder on its own disk, or an
+// error saying what to change first for a drive or a folder elsewhere,
+// which only the server running the lab can use.
+func PlanStoreMove(ctx context.Context, paths config.Paths, st *store.Store, self, addr string) (*StoreMove, error) {
+	copies, err := st.BackupCopies(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range copies {
+		if c.ServerID == self && strings.HasPrefix(c.Repository, "/") {
+			return nil, fmt.Errorf("a copy of this server's backups is on a drive or folder on it (%s), which only the server running the lab "+
+				"can use for now: remove that copy from its backup plan first", c.Repository)
+		}
+	}
+	targets, err := st.BackupTargets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(targets, func(t store.BackupTarget) bool { return t.ServerID == self })
+	if i < 0 || !strings.HasPrefix(targets[i].Repository, "/") {
+		return nil, nil
+	}
+	from := filepath.Clean(targets[i].Repository)
+	root := filepath.Clean(paths.BackupStoreDir())
+	if !strings.HasPrefix(from, root+string(filepath.Separator)) {
+		return nil, fmt.Errorf("this server's backups go to a drive or folder on it (%s), which only the server running the lab can use "+
+			"for now: choose another place for them first (its own disk, another server's, or online storage)", from)
+	}
+	labID, err := st.LabID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pw, hash, err := labnet.NewPassword()
+	if err != nil {
+		return nil, err
+	}
+	path := "/" + self + "/" + labID
+	m := &StoreMove{From: from, To: filepath.Join(root, self, labID),
+		Target: store.BackupTarget{ServerID: self, Provider: "server:" + self, Repository: fmt.Sprintf("rest:http://%s:%d%s", addr, storagePort, path),
+			StoreHost: self, StoreHash: hash, Created: time.Now()},
+		Env: []string{"RESTIC_REST_USERNAME=" + self, "RESTIC_REST_PASSWORD=" + pw}}
+	if _, _, ok, err := st.StoreAdmin(ctx, self); err != nil {
+		return nil, err
+	} else if !ok {
+		if m.AdminPassword, m.AdminHash, err = labnet.NewPassword(); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
+}
+
+// storagePort is the backup store's port on Roostack's network
+// (generate.StoragePort).
+const storagePort = generate.StoragePort
+
+// record puts the store's records in the copy of the database.
+func (m *StoreMove) record(ctx context.Context, cp *store.Store) error {
+	if err := cp.SetBackupTarget(ctx, m.Target); err != nil {
+		return err
+	}
+	if m.AdminHash != "" {
+		return cp.SetStoreAdmin(ctx, m.Target.ServerID, m.AdminPassword, m.AdminHash)
+	}
+	return nil
+}
+
+// apply moves the repository into the store and points lab.yaml at it,
+// on the old controller once the next one runs the lab.
+func (m *StoreMove) apply(labFile string) error {
+	if err := os.MkdirAll(filepath.Dir(m.To), 0o750); err != nil {
+		return err
+	}
+	if _, err := os.Stat(m.To); err == nil {
+		return fmt.Errorf("%s is there already, so the backups at %s weren't moved into the store", m.To, m.From)
+	}
+	if err := os.Rename(m.From, m.To); err != nil {
+		return err
+	}
+	// The folders it was in, now empty (the controller's own-disk layout).
+	for dir := filepath.Dir(m.From); strings.HasPrefix(dir, filepath.Dir(filepath.Dir(m.To))+string(filepath.Separator)); dir = filepath.Dir(dir) {
+		if os.Remove(dir) != nil {
+			break
+		}
+	}
+	return config.Update(labFile, func(l *config.Lab) {
+		l.Backup.Repository, l.Backup.Env, l.Backup.Drive, l.Backup.PrunedByController = m.Target.Repository, m.Env, config.BackupDrive{}, true
+	})
 }

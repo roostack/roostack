@@ -38,6 +38,12 @@ func (m *Manager) ownResolver(r Resolver, services []state.Service, infos map[st
 		h := own
 		if i := slices.IndexFunc(homes, func(h DNSHome) bool { return h.ID == r.Choice.Server }); i >= 0 {
 			h = homes[i]
+		} else if o := m.node(r.Choice.Server); o != nil && r.Choice.Server != "" && r.Choice.Server != own.ID {
+			// Chosen, but its home address isn't known yet (the controller
+			// has only just heard from it, as after a hand-over): it stays
+			// there rather than moving to the controller, which home devices
+			// don't ask.
+			h = DNSHome{ID: r.Choice.Server, Name: o.Identity().Name}
 		}
 		if len(homes) > 1 {
 			r.Homes = homes
@@ -73,6 +79,9 @@ func (m *Manager) ownResolver(r Resolver, services []state.Service, infos map[st
 	}
 	if r.Addr == "" {
 		r.Why = "its server has no home address"
+		if r.OwnServer != m.Lab.NodeID && !m.Lab.OnInternet() {
+			r.Why = "Roostack hasn't heard " + r.OwnServerName + "'s home address yet"
+		}
 		return r
 	}
 	r.ServerAddr = net.JoinHostPort(r.Addr, strconv.Itoa(labdns.Port))

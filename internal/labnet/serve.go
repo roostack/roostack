@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"roostack.cloud/roostack/internal/agent"
@@ -27,13 +28,30 @@ import (
 // until ctx ends. The address appears once WireGuard is up (on a new
 // controller, when the first join code is made), so it keeps trying.
 func Serve(ctx context.Context, stateDir string, handler http.Handler, log *slog.Logger) {
-	var ln net.Listener
+	var lns []net.Listener
 	for {
 		m, ok, err := LoadMembership(stateDir)
 		if err == nil && ok {
-			addr := net.JoinHostPort(m.Addr.String(), strconv.Itoa(Port))
-			if ln, err = net.Listen("tcp", addr); err == nil {
+			// The controller is reached at ControllerAddr; one that took the
+			// job over is at its own address too.
+			addrs := []netip.Addr{m.Addr}
+			if m.Role == config.RoleController && m.Addr != ControllerAddr {
+				addrs = append(addrs, ControllerAddr)
+			}
+			lns = nil
+			for _, a := range addrs {
+				ln, lerr := net.Listen("tcp", net.JoinHostPort(a.String(), strconv.Itoa(Port)))
+				if lerr != nil {
+					err = lerr
+					break
+				}
+				lns = append(lns, ln)
+			}
+			if err == nil {
 				break
+			}
+			for _, ln := range lns {
+				ln.Close()
 			}
 		}
 		if !sleep.For(ctx, 10*time.Second) {
@@ -43,7 +61,9 @@ func Serve(ctx context.Context, stateDir string, handler http.Handler, log *slog
 	tlsConf, err := Identity{Dir: IdentityDir(stateDir)}.ServerTLS()
 	if err != nil {
 		log.Error("lab API", "err", err)
-		ln.Close()
+		for _, ln := range lns {
+			ln.Close()
+		}
 		return
 	}
 	srv := &http.Server{Handler: handler, TLSConfig: tlsConf, ReadHeaderTimeout: 10 * time.Second,
@@ -52,10 +72,18 @@ func Serve(ctx context.Context, stateDir string, handler http.Handler, log *slog
 		<-ctx.Done()
 		srv.Close()
 	}()
-	log.Info("lab API listening", "addr", ln.Addr())
-	if err := srv.ServeTLS(ln, "", ""); !errors.Is(err, http.ErrServerClosed) {
-		log.Error("lab API", "err", err)
+	var wg sync.WaitGroup
+	for _, ln := range lns {
+		log.Info("lab API listening", "addr", ln.Addr())
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := srv.ServeTLS(ln, "", ""); !errors.Is(err, http.ErrServerClosed) {
+				log.Error("lab API", "err", err)
+			}
+		}()
 	}
+	wg.Wait()
 }
 
 // Caller is the verified server making a lab API request, or "".
