@@ -1,0 +1,265 @@
+package labnet
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/netip"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"roostack.cloud/roostack/internal/agent"
+	"roostack.cloud/roostack/internal/config"
+	"roostack.cloud/roostack/internal/nodeid"
+	"roostack.cloud/roostack/internal/store"
+)
+
+// A controller's certificate says it's the controller, and in which
+// epoch; a node's says neither. One from before epochs counts as epoch 0.
+func TestControllerEpoch(t *testing.T) {
+	ca, err := LoadOrCreateCA(t.TempDir(), "home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := Identity{Dir: t.TempDir()}
+	csr, err := id.CSR("n-0000000003")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, c, err := ca.IssueController(csr, "n-0000000003", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := ControllerEpoch(c); !ok || e != 3 {
+		t.Errorf("controller certificate: epoch %d, %v; want 3", e, ok)
+	}
+	if len(c.IPAddresses) != 1 || !c.IPAddresses[0].Equal(ControllerAddr.AsSlice()) {
+		t.Errorf("controller certificate addresses %v, want %s", c.IPAddresses, ControllerAddr)
+	}
+	_, c, _ = ca.Issue(csr, "n-0000000003", netip.MustParseAddr("100.96.0.3"))
+	if e, ok := ControllerEpoch(c); ok {
+		t.Errorf("a node's certificate counted as a controller's, epoch %d", e)
+	}
+	_, c, _ = ca.Issue(csr, "n-0000000001", ControllerAddr)
+	if e, ok := ControllerEpoch(c); !ok || e != 0 {
+		t.Errorf("a controller's certificate from before epochs: epoch %d, %v; want 0", e, ok)
+	}
+
+	// It still works for mutual TLS, by name.
+	ctrl := Identity{Dir: t.TempDir()}
+	csr, _ = ctrl.CSR("n-0000000001")
+	cert, _, err := ca.IssueController(csr, "n-0000000001", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ctrl.Save(cert, CertPEM(ca.Cert)); err != nil {
+		t.Fatal(err)
+	}
+	node := newServer(t, ca, "n-0000000002", netip.MustParseAddr("100.96.0.2"))
+	srv, _ := ctrl.ServerTLS()
+	cli, _ := node.ClientTLS("n-0000000001")
+	if peer, err := handshake(t, srv, cli); err != nil || peer != "n-0000000002" {
+		t.Errorf("node → controller: peer %q, err %v", peer, err)
+	}
+}
+
+// The controller renews its own certificate in the epoch it runs the lab
+// in.
+func TestRenewSelfKeepsEpoch(t *testing.T) {
+	dir := t.TempDir()
+	h := &Hub{StateDir: dir, LabName: func() string { return "home" }}
+	h.Self.ID = "n-0000000001"
+	if err := (Membership{Role: config.RoleController, Addr: ControllerAddr, PrefixBits: 24, Epoch: 4}).Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	id := Identity{Dir: IdentityDir(dir)}
+	csr, _ := id.CSR("n-0000000001")
+	pemBytes, err := h.RenewSelf(context.Background(), csr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := parseCertPEM(pemBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := ControllerEpoch(c); !ok || e != 4 {
+		t.Errorf("renewed: epoch %d, %v; want 4", e, ok)
+	}
+}
+
+const nextHubKey = "HIgo9xNzJMWLKASShiTqIybxZ0U3wGLiUeJ1PKf8ykw="
+
+func TestFollowHandover(t *testing.T) {
+	ctx := context.Background()
+	node := func(t *testing.T, m Membership) string {
+		dir := t.TempDir()
+		if err := m.Save(dir); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	h := Handover{Epoch: 1, ControllerID: "n-0000000003", HubKey: nextHubKey, HubEndpoint: "192.168.1.30:51820",
+		Addr: netip.MustParseAddr("100.96.0.2"), PrefixBits: 24}
+
+	t.Run("a node", func(t *testing.T) {
+		dir := node(t, Membership{Role: config.RoleNode, Addr: netip.MustParseAddr("100.96.0.2"), PrefixBits: 24,
+			ControllerID: "n-0000000001", ControllerAddr: ControllerAddr, LabName: "home", UI: "https://roost.example.com"})
+		ag := &fakeAgent{}
+		// Nothing to follow yet.
+		if ok, err := Follow(ctx, dir, ag); ok || err != nil {
+			t.Fatalf("follow without a hand-over: %v, %v", ok, err)
+		}
+		if err := h.SavePending(dir); err != nil {
+			t.Fatal(err)
+		}
+		ok, err := Follow(ctx, dir, ag)
+		if !ok || err != nil {
+			t.Fatalf("follow: %v, %v", ok, err)
+		}
+		want := agent.WireGuard{Address: "100.96.0.2/24", Peers: []agent.Peer{{PublicKey: nextHubKey, Endpoint: "192.168.1.30:51820",
+			Keepalive: Keepalive, AllowedIPs: []string{"100.96.0.0/24"}}}}
+		if !reflect.DeepEqual(ag.last, want) {
+			t.Errorf("WireGuard %+v\nwant %+v", ag.last, want)
+		}
+		m, _, _ := LoadMembership(dir)
+		wantM := Membership{Role: config.RoleNode, Addr: netip.MustParseAddr("100.96.0.2"), PrefixBits: 24,
+			ControllerID: "n-0000000003", ControllerAddr: ControllerAddr, Epoch: 1, LabName: "home", UI: "https://roost.example.com"}
+		if m != wantM {
+			t.Errorf("membership %+v\nwant %+v", m, wantM)
+		}
+		if _, ok, _ := LoadPending(dir); ok {
+			t.Error("the hand-over is still pending")
+		}
+		// The same hand-over again is refused: it's no newer.
+		if err := h.SavePending(dir); err == nil || !strings.Contains(err.Error(), "epoch 1") {
+			t.Errorf("an old hand-over: %v", err)
+		}
+	})
+
+	t.Run("the old controller", func(t *testing.T) {
+		// It takes the address the next controller leaves, and becomes a
+		// node of it.
+		dir := node(t, Membership{Role: config.RoleController, Addr: ControllerAddr, PrefixBits: 24})
+		ag := &fakeAgent{}
+		old := h
+		old.Addr, old.LabName, old.UI = netip.MustParseAddr("100.96.0.3"), "home", "https://roost.example.com"
+		if err := old.SavePending(dir); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := Follow(ctx, dir, ag); !ok || err != nil {
+			t.Fatalf("follow: %v, %v", ok, err)
+		}
+		m, _, _ := LoadMembership(dir)
+		if m.Role != config.RoleNode || m.Addr != old.Addr || m.ControllerID != "n-0000000003" || m.Epoch != 1 || m.LabName != "home" {
+			t.Errorf("membership %+v", m)
+		}
+		if ag.last.Address != "100.96.0.3/24" || ag.last.Forward || ag.last.ListenPort != 0 {
+			t.Errorf("WireGuard %+v", ag.last)
+		}
+	})
+
+	t.Run("the next controller dials", func(t *testing.T) {
+		dir := node(t, Membership{Role: config.RoleNode, Addr: netip.MustParseAddr("100.96.0.2"), PrefixBits: 24,
+			ControllerID: "n-0000000001", ControllerAddr: ControllerAddr})
+		ag := &fakeAgent{}
+		dials := h
+		dials.HubEndpoint = ""
+		if err := dials.SavePending(dir); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := Follow(ctx, dir, ag); !ok || err != nil {
+			t.Fatalf("follow: %v, %v", ok, err)
+		}
+		if ag.last.ListenPort != agent.WireGuardPort || ag.last.Peers[0].Endpoint != "" || ag.last.Peers[0].Keepalive != 0 {
+			t.Errorf("WireGuard %+v", ag.last)
+		}
+	})
+
+	t.Run("refused", func(t *testing.T) {
+		dir := node(t, Membership{Role: config.RoleNode, Addr: netip.MustParseAddr("100.96.0.2"), PrefixBits: 24,
+			ControllerID: "n-0000000001", ControllerAddr: ControllerAddr, Epoch: 2})
+		for name, bad := range map[string]func(*Handover){
+			"not newer":       func(h *Handover) { h.Epoch = 2 },
+			"no epoch":        func(h *Handover) { h.Epoch = 0 },
+			"bad key":         func(h *Handover) { h.HubKey = "x" },
+			"bad endpoint":    func(h *Handover) { h.HubEndpoint = "192.168.1.30" },
+			"bad controller":  func(h *Handover) { h.ControllerID = "../x" },
+			"controller addr": func(h *Handover) { h.Addr = ControllerAddr },
+			"outside":         func(h *Handover) { h.Addr = netip.MustParseAddr("10.0.0.2") },
+		} {
+			x := h
+			x.Epoch = 3
+			bad(&x)
+			if err := x.SavePending(dir); err == nil {
+				t.Errorf("%s: accepted", name)
+			}
+		}
+		if _, ok, _ := LoadPending(dir); ok {
+			t.Error("a refused hand-over was kept")
+		}
+	})
+}
+
+// The controller works out what each server will follow: the next
+// controller's key everywhere, the servers it dials dialled by the next
+// one, and its own address for itself.
+func TestPlanHandover(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "roostack.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	h := &Hub{StateDir: dir, LabName: func() string { return "home" }, Self: nodeid.Identity{ID: "n-0000000001", Name: "nuc"}, Store: st,
+		Agent: &fakeAgent{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now, SwitchDelay: time.Millisecond,
+		UI: "https://roost.example.com"}
+	ctx := context.Background()
+	join := func(id, endpoint, dial string) string {
+		t.Helper()
+		code, err := h.NewJoinCode(ctx, endpoint, dial)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, _ := agent.NewWireGuardKey()
+		pub, _ := agent.WireGuardPublicKey(key)
+		csr, _ := Identity{Dir: t.TempDir()}.CSR(id)
+		if _, err := h.Join(ctx, JoinRequest{Token: code.Token, NodeID: id, Name: id, PublicKey: pub, CSR: csr}); err != nil {
+			t.Fatal(err)
+		}
+		return pub
+	}
+	join("n-0000000002", "", "203.0.113.5:51820")             // a cloud server the controller dials: 100.96.0.2
+	nextKey := join("n-0000000003", "192.168.1.10:51820", "") // at home: 100.96.0.3
+
+	if _, err := h.PlanHandover(ctx, "n-0000000003", "", ""); err == nil {
+		t.Error("a hand-over to a server the controller doesn't dial needs its address")
+	}
+	if _, err := h.PlanHandover(ctx, "n-0000000009", "192.168.1.30:51820", ""); err == nil {
+		t.Error("a hand-over to a server not in the lab")
+	}
+	plan, err := h.PlanHandover(ctx, "n-0000000003", "192.168.1.30:51820", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := Handover{Epoch: 1, ControllerID: "n-0000000003", HubKey: nextKey, PrefixBits: 24, LabName: "home", UI: "https://roost.example.com"}
+	cloud, own := base, base
+	cloud.Addr = netip.MustParseAddr("100.96.0.2") // dialled by the next controller
+	own.Addr, own.HubEndpoint = netip.MustParseAddr("100.96.0.3"), "192.168.1.30:51820"
+	want := map[string]Handover{"n-0000000002": cloud, "n-0000000001": own}
+	if !reflect.DeepEqual(plan, want) {
+		t.Errorf("plan %+v\nwant %+v", plan, want)
+	}
+
+	// To the cloud server: the others dial it where the controller does.
+	plan, err = h.PlanHandover(ctx, "n-0000000002", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan["n-0000000003"].HubEndpoint != "203.0.113.5:51820" || plan["n-0000000001"].HubEndpoint != "203.0.113.5:51820" ||
+		plan["n-0000000001"].Addr != netip.MustParseAddr("100.96.0.2") {
+		t.Errorf("plan %+v", plan)
+	}
+}

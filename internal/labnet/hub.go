@@ -131,7 +131,7 @@ func (h *Hub) init(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	cert, _, err := ca.Issue(csr, h.Self.ID, ControllerAddr)
+	cert, _, err := ca.IssueController(csr, h.Self.ID, 0)
 	if err != nil {
 		return err
 	}

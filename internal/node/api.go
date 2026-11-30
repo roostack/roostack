@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"time"
 
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/usererr"
@@ -23,9 +24,22 @@ type Server struct {
 	Leave func()
 	// Rename saves the server's new name (optional).
 	Rename func(name string) error
+	// PrepareHandover keeps a hand-over to another controller until the
+	// switch, and Follow follows it: after the reply has gone, the server
+	// changes its link to the hub and restarts (optional; handoverwire.go).
+	PrepareHandover func(labnet.Handover) error
+	Follow          func() error
 
 	mu      sync.Mutex
 	version int64
+	heard   time.Time
+}
+
+// Heard is when the controller last called this server.
+func (s *Server) Heard() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.heard
 }
 
 // Version is the assignment version the node has.
@@ -72,6 +86,7 @@ func (s *Server) Handler() http.Handler {
 	s.guestHostRoutes(handle, decode) // guesthost.go
 	s.mediaRoutes(handle, decode)     // media.go
 	s.importRoutes(handle)            // importwire.go
+	s.handoverRoutes(handle)          // handoverwire.go
 	return mux
 }
 
@@ -115,6 +130,9 @@ func (s *Server) fromController(w http.ResponseWriter, r *http.Request) bool {
 		labnet.WriteError(w, http.StatusForbidden, errors.New("only the lab's controller may call this server"))
 		return false
 	}
+	s.mu.Lock()
+	s.heard = time.Now()
+	s.mu.Unlock()
 	return true
 }
 
