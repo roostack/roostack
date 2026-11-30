@@ -95,16 +95,16 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
 
 ## Phase 2: Multiple machines (SPEC §10, draft)
 
-- [ ] Seams
+- [x] Seams (SPEC §10.7), then the two-VM prototype and labs of several servers
 - [ ] Multi-machine follow-ups
   - [ ] Backups across machines (SPEC.md §10.10)
     - [ ] Try the S3 bucket check and rollback on a real AWS, Wasabi or MinIO bucket with a key that can't delete old versions (ASSUMPTIONS N8)
     - [ ] Scoped keys per server where an S3 provider can make them (AWS, MinIO, Wasabi session policies, as Cloud does), so a server can't reach the others' folders
   - [ ] Move other labs' backups when the offering server changes
-  - [ ] Move a service between machines (SPEC.md §10.10)
+  - [x] Move a service between machines (SPEC.md §10.10, as built 2026-09-28)
   - [ ] Renew the lab CA (20 years); nodes behind a hub that isn't the controller
-- [ ] Controller move (planned hand-over) and promotion from a node's replica
-- [ ] Edge: public service at home routed through a cloud node (TLS passthrough over WireGuard, PROXY protocol)
+- [ ] **Controller move (planned hand-over), then promotion from a node's replica** ([docs/CONTROLLER-HANDOVER-PLAN.md](docs/CONTROLLER-HANDOVER-PLAN.md); decided 2026-11-30: the job moves between servers, `100.96.0.1` with it, an epoch from the lab's certificate authority, between home and the internet from the start)
+- [x] Edge: public service at home routed through a cloud node (TLS passthrough over WireGuard, PROXY protocol; SPEC §10.5, as built 2026-10-11, and ways in 2026-11-24)
 - [ ] Failover: cold standby first
 - [x] Who counts as home on the network (security review of 2026-10-16: H3, H4, M23; SPEC §6.10 item 1)
   - [x] People's devices on Roostack's network: superseded by the lab's VPN (SPEC §10.11, built 2026-11-11). Devices are a trust class of their own (`trust.People`), never home; each reaches the home's other devices only with its "The home network" box ticked, where the Owner allows it
