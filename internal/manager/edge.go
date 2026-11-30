@@ -321,6 +321,13 @@ func (m *Manager) edgeDirect(lab config.Lab, services []state.Service, infos map
 	return out
 }
 
+// PublicHosts lists the lab's public names, sorted: what comes in through
+// the lab's way in (a hand-over that moves Caddy names them, when the way
+// in is the router's port forward).
+func PublicHosts(lab config.Lab, services []state.Service) []string {
+	return publicHostsOf(lab, services, false)
+}
+
 // publicHostsOf lists the public names of services, sorted, with each
 // one's old name too when old is set. This is where a public address
 // choosing its own way in (SPEC.md §10.5, later) would pick the ones for

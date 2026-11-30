@@ -62,7 +62,7 @@
       {{if .Homes}}
       <label>The server at home that runs it
         <select name="dns_server">{{range .Homes}}<option value="{{.ID}}"{{if eq .ID $.Resolver.OwnServer}} selected{{end}}>{{.Name}} ({{.Addr}})</option>{{end}}</select></label>
-      <p class="hint">Your lab's controller is on the internet, so a server at home answers for the home network.</p>
+      <p class="hint">{{if $.Internet}}Your lab's controller is on the internet, so a server at home answers for the home network.{{else}}Home devices ask it at that server's address, so if you choose another, change the DNS server your router hands out to the new address too.{{end}}</p>
       {{end}}
       <label>A public DNS server for when your network has none
         <input name="fallback" value="{{.Choice.Fallback}}" inputmode="decimal" autocomplete="off" placeholder="9.9.9.9"></label>

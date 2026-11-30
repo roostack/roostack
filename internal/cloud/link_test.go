@@ -804,3 +804,45 @@ func TestPauseRelay(t *testing.T) {
 		t.Errorf("the lab's own closing taken for Cloud's: %v %v", s.RelayPaused(), changes)
 	}
 }
+
+// statusWG is a fakeWG that says whether the relay's interface is here.
+type statusWG struct {
+	fakeWG
+	here bool
+}
+
+func (f *statusWG) WireGuardStatus(_ context.Context, iface string) (agent.WireGuardStatus, error) {
+	return agent.WireGuardStatus{Configured: f.here}, nil
+}
+
+// TestRelayHere: a relayed lab whose controller has no tunnel to the relay
+// (the job handed to it, or its state restored onto a new server) sets it
+// up and asks for the relay again with its key; one that has it changes
+// nothing.
+func TestRelayHere(t *testing.T) {
+	f, s, _ := fakeCloud(t)
+	wg := &statusWG{here: true}
+	s.WireGuard = wg
+	ctx := context.Background()
+	link(t, f, s, "")
+	if err := s.relayHere(ctx); err != nil || len(wg.applied) != 0 {
+		t.Fatalf("not relayed: %v, %d applies", err, len(wg.applied))
+	}
+	if err := s.Relay(ctx, []string{"photos.smiths.roost.test"}, config.Countries{}, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	n, asked := len(wg.applied), f.Count("PUT "+cloudapi.PathLabRelay)
+	if err := s.relayHere(ctx); err != nil || len(wg.applied) != n {
+		t.Errorf("tunnel here: %v, %d applies", err, len(wg.applied)-n)
+	}
+	wg.here = false
+	if err := s.relayHere(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(wg.applied) == n || wg.applied[len(wg.applied)-1].Interface != agent.RelayInterface {
+		t.Errorf("the tunnel wasn't set up: %+v", wg.applied[n:])
+	}
+	if got := f.Count("PUT " + cloudapi.PathLabRelay); got != asked+1 {
+		t.Errorf("asked for the relay %d more times, want 1", got-asked)
+	}
+}

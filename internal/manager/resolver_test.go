@@ -130,6 +130,36 @@ func TestOwnResolver(t *testing.T) {
 	if got := m.Lab.Resolver; got.Server != "" || got.Fallback != "1.1.1.1" {
 		t.Errorf("saved %+v: an unknown server is forgotten", got)
 	}
+
+	// At home, it can run on another server at home (where a hand-over
+	// leaves it): that server is sent the names, still pointing at the
+	// controller, which serves them.
+	m.Lab.Network = config.NetworkHome
+	if err := m.SetResolver(ctx, config.Resolver{Use: config.ResolverRoostack, Server: home.id.ID}); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	r = m.Resolver(ctx)
+	if r.OwnServer != home.id.ID || r.Addr != "192.168.1.10" || len(r.Homes) != 3 || r.Homes[0].ID != m.Lab.NodeID {
+		t.Fatalf("at home, on another server: %+v", r)
+	}
+	if c := home.fakeRemote.last.Lab.DNS; c == nil || len(c.Names) == 0 {
+		t.Fatalf("the server running it was sent %+v", c)
+	} else {
+		for name, addr := range c.Names {
+			if addr != "192.168.1.5" {
+				t.Errorf("%s → %s, want the controller's home address", name, addr)
+			}
+		}
+	}
+	// No choice: the controller, as before.
+	if err := m.SetResolver(ctx, config.Resolver{Use: config.ResolverRoostack}); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	if r := m.Resolver(ctx); r.OwnServer != m.Lab.NodeID {
+		t.Errorf("at home with no choice: %+v", r)
+	}
 }
 
 // TestLabDNSNames: Roostack's own DNS server answers every name Caddy

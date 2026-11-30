@@ -408,14 +408,42 @@ func (s *Service) RelayName() (string, *cloudapi.RelayDomain) {
 // edges (one rebuilt with a new address and key, Cloud's `cloud
 // edge-update`) are dialled at once, and the lab applies them.
 func (s *Service) RefreshRelay(ctx context.Context, every time.Duration) {
+	if err := s.relayHere(ctx); err != nil {
+		s.log.Warn("Roostack Cloud: setting the relay's tunnel up on this server", "err", err)
+	}
 	for {
 		if !sleep.For(ctx, every) {
 			return
+		}
+		if err := s.relayHere(ctx); err != nil {
+			s.log.Warn("Roostack Cloud: setting the relay's tunnel up on this server", "err", err)
 		}
 		if err := s.refreshRelay(ctx); err != nil {
 			s.log.Warn("Roostack Cloud: asking how the relay stands", "err", err)
 		}
 	}
+}
+
+// relayHere sets the relay's tunnel up on this server when the lab is
+// relayed but the tunnel isn't here: the controller's job was handed to
+// this server, or its state came back from a backup onto a new one. The
+// tunnel's key is made here, and asking for the relay again tells Cloud
+// it, so the edges come to this server.
+func (s *Service) relayHere(ctx context.Context) error {
+	st, ok := s.WireGuard.(interface {
+		WireGuardStatus(ctx context.Context, iface string) (agent.WireGuardStatus, error)
+	})
+	s.mu.Lock()
+	relayed := s.st.Linked && s.st.Relay != nil
+	s.mu.Unlock()
+	if !ok || !relayed {
+		return nil
+	}
+	if cur, err := st.WireGuardStatus(ctx, agent.RelayInterface); err != nil || cur.Configured {
+		return err
+	}
+	s.log.Info("Roostack Cloud: the relay's tunnel isn't on this server, so it's being set up here")
+	return s.askRelayAgain(ctx, "set up on this server", func(*cloudapi.RelayRequest) {}, func(cloudapi.Relay) string { return "" })
 }
 
 // refreshRelay asks Cloud how the relay stands once. When the servers'

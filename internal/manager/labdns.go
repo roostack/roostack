@@ -25,14 +25,27 @@ import (
 // while the names file is there (labdns), and each apply writes the file
 // there and deletes it elsewhere (node.Local.applyLabDNS).
 
-// ownResolver is r with Roostack's own DNS server in use: on the
-// controller while it's at home, else on a server at home that the Owner
-// chose (by default the first by name).
+// ownResolver is r with Roostack's own DNS server in use: on a server at
+// home that the Owner chose, by default the controller while it's at home,
+// else the first by name. A hand-over to another controller leaves it on
+// the server it was on (docs/CONTROLLER-HANDOVER-PLAN.md), since home
+// devices and the router know it by that server's address.
 func (m *Manager) ownResolver(r Resolver, services []state.Service, infos map[string]linkInfo) Resolver {
 	r.Own = true
 	if !m.Lab.OnInternet() {
-		r.OwnServer, r.OwnServerName, r.Addr = m.Lab.NodeID, m.Node.Identity().Name, m.vpnHomeAddress()
-		r.Addrs6 = labnet.HomeAddresses6()
+		own := DNSHome{ID: m.Lab.NodeID, Name: m.Node.Identity().Name, Addr: m.vpnHomeAddress()}
+		homes := append([]DNSHome{own}, m.dnsHomes(infos)...)
+		h := own
+		if i := slices.IndexFunc(homes, func(h DNSHome) bool { return h.ID == r.Choice.Server }); i >= 0 {
+			h = homes[i]
+		}
+		if len(homes) > 1 {
+			r.Homes = homes
+		}
+		r.OwnServer, r.OwnServerName, r.Addr = h.ID, h.Name, h.Addr
+		if h.ID == own.ID {
+			r.Addrs6 = labnet.HomeAddresses6()
+		}
 	} else {
 		r.Homes = m.dnsHomes(infos)
 		if len(r.Homes) == 0 {

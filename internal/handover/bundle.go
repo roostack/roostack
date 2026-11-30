@@ -24,8 +24,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
+	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/config"
+	"roostack.cloud/roostack/internal/fsutil"
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/store"
 )
@@ -43,6 +46,9 @@ const (
 	dbEntry       = "roostack.db"
 	servicesEntry = "services"
 	secretsEntry  = "secrets.json"
+	// recoveryEntry is the recovery key, which on the controller is its
+	// backup key (backup.KeyFile) and nowhere else (SPEC.md §10.8).
+	recoveryEntry = "recovery-key"
 )
 
 // MaxBundle is the most a bundle may hold, unpacked: the database's
@@ -114,6 +120,13 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 		return err
 	}
 	err = cp.HandOverServers(ctx, src.Next, src.Old)
+	if err == nil {
+		// Other labs' backups, if this server stores any, stay with it.
+		var guests []store.Guest
+		if guests, err = cp.Guests(ctx, time.Time{}); err == nil && len(guests) > 0 {
+			err = pinSetting(ctx, cp, guestsServerKey, src.Self)
+		}
+	}
 	if cerr := cp.Close(); err == nil {
 		err = cerr
 	}
@@ -126,7 +139,20 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 	if err := addFile(tw, dbEntry, db); err != nil {
 		return err
 	}
-	if err := addFile(tw, labEntry, src.LabFile); err != nil {
+	// What home devices and the router reach at this server's address
+	// stays here (docs/CONTROLLER-HANDOVER-PLAN.md): the lab's VPN and
+	// Roostack's own DNS server at home, which "" meant was the
+	// controller's job.
+	lab, err := config.Load(src.LabFile)
+	if err != nil {
+		return err
+	}
+	lab = pinToOld(lab, src.Self)
+	labCopy := filepath.Join(tmp, labEntry)
+	if err := lab.Save(labCopy); err != nil {
+		return err
+	}
+	if err := addFile(tw, labEntry, labCopy); err != nil {
 		return err
 	}
 
@@ -164,6 +190,9 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 			return err
 		}
 	}
+	if err := addFile(tw, recoveryEntry, backup.KeyFile(src.Paths)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 
 	secrets := map[string][]byte{}
 	names, err := src.Secrets.List(ctx)
@@ -185,6 +214,34 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 		return err
 	}
 	return addBytes(tw, secretsEntry, data)
+}
+
+// guestsServerKey names the server hosting other labs' backups
+// (manager.Guests), "" meaning the controller: they're stored on its
+// disk, so they stay with it.
+const guestsServerKey = "guests.server"
+
+// pinSetting sets a setting that's unset, in the copy of the database.
+func pinSetting(ctx context.Context, st *store.Store, key, value string) error {
+	v, err := st.Setting(ctx, key)
+	if err != nil || v != "" {
+		return err
+	}
+	return st.SetSetting(ctx, key, value)
+}
+
+// pinToOld names the old controller where lab.yaml left it to the
+// controller and it should stay: the lab's VPN, whose devices and port
+// forward know its address, and Roostack's own DNS server at home, which
+// the router hands out by its address.
+func pinToOld(lab config.Lab, self string) config.Lab {
+	if lab.VPN.On && lab.VPN.Server == "" {
+		lab.VPN.Server = self
+	}
+	if !lab.OnInternet() && lab.Resolver.Server == "" {
+		lab.Resolver.Server = self
+	}
+	return lab
 }
 
 // addTree adds a folder of the state folder, if it's there: its plain
@@ -230,7 +287,7 @@ func allowed(name string) bool {
 	top, rest, nested := strings.Cut(name, "/")
 	switch {
 	case !nested:
-		return top == labEntry || top == dbEntry || top == secretsEntry || slices.Contains(labFiles, top)
+		return top == labEntry || top == dbEntry || top == secretsEntry || top == recoveryEntry || slices.Contains(labFiles, top)
 	case top == servicesEntry:
 		return !strings.Contains(rest, "/") && strings.HasSuffix(rest, ".yaml")
 	default:
@@ -341,6 +398,26 @@ func Install(ctx context.Context, staged string, paths config.Paths, labFile str
 	if err := lab.WithServerOwn(own).Save(labFile); err != nil {
 		return err
 	}
+	// The recovery key becomes this server's backup key: its own
+	// backups open with it too, since the controller made their
+	// repositories with it. A lab without one has no backups yet. Its own
+	// key is kept aside (OwnKeyFile) in case the hand-over is cancelled.
+	if data, err := os.ReadFile(backup.KeyFile(paths)); err == nil {
+		if err := fsutil.WritePrivate(OwnKeyFile(paths), data); err != nil {
+			return err
+		}
+	}
+	if key, err := os.ReadFile(filepath.Join(staged, recoveryEntry)); err == nil {
+		if err := fsutil.WritePrivate(backup.KeyFile(paths), key); err != nil {
+			return err
+		}
+	} else if errors.Is(err, fs.ErrNotExist) {
+		if err := os.Remove(backup.KeyFile(paths)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	} else {
+		return err
+	}
 	for name, v := range secrets {
 		if err := sec.Replace(ctx, name, v); err != nil {
 			return fmt.Errorf("the secret %s: %w", name, err)
@@ -349,11 +426,31 @@ func Install(ctx context.Context, staged string, paths config.Paths, labFile str
 	return os.RemoveAll(staged)
 }
 
+// OwnKeyFile is where the server taking over keeps its own backup key
+// while the recovery key is in its place, until the switch.
+func OwnKeyFile(paths config.Paths) string { return backup.KeyFile(paths) + ".own" }
+
+// OwnKey is that key, "" if it had none.
+func OwnKey(paths config.Paths) string {
+	data, _ := os.ReadFile(OwnKeyFile(paths))
+	return strings.TrimSpace(string(data))
+}
+
 // Drop removes the lab's state from the old controller once the next one
 // has it, keeping what's this server's own: its database's own records and
 // settings, lab.yaml's server settings, and its services' secrets (the
-// DNS provider's login goes).
-func Drop(ctx context.Context, paths config.Paths, labFile string, st *store.Store, sec Secrets) error {
+// DNS provider's login goes). ownKey replaces the recovery key as its
+// backup key: a key of its own, already added to its repositories
+// ("" for a server without backups, whose recovery key just goes).
+func Drop(ctx context.Context, paths config.Paths, labFile string, st *store.Store, sec Secrets, ownKey string) error {
+	if ownKey != "" {
+		if err := fsutil.WritePrivate(backup.KeyFile(paths), []byte(ownKey+"\n")); err != nil {
+			return err
+		}
+	} else if err := os.Remove(backup.KeyFile(paths)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	os.Remove(OwnKeyFile(paths))
 	if err := st.DropLab(ctx); err != nil {
 		return err
 	}
