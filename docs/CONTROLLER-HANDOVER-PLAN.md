@@ -2,7 +2,7 @@
 
 A design for the maintainer to decide on: a planned hand-over first, then promotion from a node's replica on the same machinery (TASKS.md, Phase 2; SPEC.md §10.1). Nothing is built yet.
 
-**Decided (2026-11-30), the maintainer:** 1A (the job moves), 2A (`100.96.0.1` moves with it), 3A (an epoch from the lab's certificate authority), and 5B (between home and the internet from the start). Decisions 4 and 6 are as proposed below, unless the maintainer says otherwise.
+**Decided (2026-11-30), the maintainer:** 1A (the job moves), 2A (`100.96.0.1` moves with it), 3A (an epoch from the lab's certificate authority), and 5B (between home and the internet from the start). Decisions 4 and 6 as proposed below (the maintainer, 2026-11-30). Replicas come with promotion, but the state copy is built once for both ("What I'd build first", step 2).
 
 ## Why
 
@@ -89,7 +89,7 @@ Once the hand-over works, promotion needs three more things:
 ## What I'd build first
 
 1. The epoch and the role in certificates, with servers following a higher epoch, and `100.96.0.1` moving with the job, tested on two VMs with no UI: a command that hands over on the old controller.
-2. The state copy, the frozen pages, and taking over again if it doesn't finish.
+2. The state copy, the frozen pages, and taking over again if it doesn't finish. The copy is one bundle of the controller's state, made to serve replicas too: a hand-over sends a fresh one over the lab API; a replica will be the same bundle, encrypted with the recovery key, sent from time to time. A hand-over doesn't use replicas, because a replica can be up to a day old and the old controller is there to send the latest.
 3. The ways in moving (DNS records, the edge, the relay, and the VPN), and the pages: getting ready, the switch, and the log.
 4. Crossing between home and the internet: the setup wizard's questions on the getting-ready page, and the lab's kind of place changing at the switch.
 5. "Replace this server": the guided page for new hardware.
