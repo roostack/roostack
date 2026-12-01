@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - name: Versions
         run: grep -E '^[A-Z0-9_]+=' .github/versions.env >> "$GITHUB_ENV"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
       - name: gofmt and go vet
@@ -61,7 +61,7 @@ jobs:
           persist-credentials: false
       - name: Versions
         run: grep -E '^[A-Z0-9_]+=' .github/versions.env >> "$GITHUB_ENV"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
       - name: Get restic
@@ -122,7 +122,7 @@ jobs:
           persist-credentials: false
       - name: Versions
         run: grep -E '^[A-Z0-9_]+=' .github/versions.env >> "$GITHUB_ENV"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: false
@@ -175,7 +175,7 @@ jobs:
           done < <(git ls-files -z)
           echo "${#scripts[@]} scripts"
           shellcheck "${scripts[@]}"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
       - name: actionlint
@@ -189,7 +189,7 @@ jobs:
           persist-credentials: false
       - name: Versions
         run: grep -E '^[A-Z0-9_]+=' .github/versions.env >> "$GITHUB_ENV"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
       # Fails only on a vulnerability the code can reach.
