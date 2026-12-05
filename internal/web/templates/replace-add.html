@@ -1,0 +1,53 @@
+{{define "title"}}Replace {{.Old.Name}}{{end}}
+{{define "content"}}
+{{/* Replacing a server, step 1: add the new computer (replace.go; mock-up
+     docs/mockups/replace/add.html). */}}
+{{back "/servers" "Servers"}}
+<div class="page-head"><div>
+  <h1>Replace {{.Old.Name}} with a new computer</h1>
+  <p class="lede">Roostack will move {{.Old.Name}}'s services, settings, and backups to the new computer, and then you'll take
+    {{.Old.Name}} out of the lab. Services will keep running while their data copies, and each will be away only for its last few minutes.</p>
+</div></div>
+{{with .Error}}{{notice "error" .}}{{end}}
+
+<section class="card section">
+  <ol class="install-steps">
+    <li class="step-now"><span class="mark" aria-hidden="true"><span class="spinner"></span></span><span>Add the new computer to the lab</span><small></small></li>
+    <li class="step-todo"><span class="mark" aria-hidden="true">○</span><span>Choose what happens</span><small></small></li>
+    <li class="step-todo"><span class="mark" aria-hidden="true">○</span><span>Move everything</span><small></small></li>
+    <li class="step-todo"><span class="mark" aria-hidden="true">○</span><span>Take {{.Old.Name}} out of the lab</span><small></small></li>
+  </ol>
+</section>
+
+<section class="card section">
+  <h2>1. Add the new computer</h2>
+  {{if .JoinCode}}
+  <ol class="steps">
+    <li>Install Debian 13 and Roostack on it: <code>curl -fsSL https://dl.roostack.cloud/install.sh | sudo sh</code>
+      (<a href="/help/start/install/" target="_blank" rel="noopener">How to install{{template "new-window"}}</a>).</li>
+    <li>Open its setup page (the address its installer showed), enter its setup code, choose <strong>Add it to a lab you already have</strong>,
+      and paste this join code:</li>
+  </ol>
+  {{copyBox .JoinCode}}
+  <p class="hint">It works once, within an hour. Anyone with it can add a server to your lab until it's used, so don't share it.</p>
+  <p hx-get="/servers/{{.Old.ID}}/replace/joined" hx-trigger="every 3s" hx-swap="none"><span class="spinner"></span> Waiting for the new
+    computer to join… This page will move on by itself.</p>
+  {{else}}
+  <p>First, Roostack will make a join code for the new computer's setup page. The code holds where the new computer will reach this server,
+    so choose that first.</p>
+  <form method="post" action="/servers/{{.Old.ID}}/replace/join" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{template "address-choice" .AddressChoice}}
+    <div class="actions-row"><button type="submit">Make a join code</button></div>
+  </form>
+  {{end}}
+</section>
+
+{{with .Candidates}}
+<section class="card section">
+  <h2>Or use a server that's already in the lab</h2>
+  <p class="hint">These servers run no services, so one can take over everything on {{$.Old.Name}}.</p>
+  <p>{{range .}}<a class="button secondary" href="/servers/{{$.Old.ID}}/replace/{{.ID}}">Use {{.Name}}</a> {{end}}</p>
+</section>
+{{end}}
+{{end}}

@@ -577,7 +577,18 @@ func (c *controller) wireNetwork() {
 	c.hub.VPNServer = c.mgr.VPNElsewhere
 	c.hub.Start(ctx)
 	// Making another server the lab controller from Roostack's pages.
-	srv.Handover = &handoverPages{c: c}
+	ho := &handoverPages{c: c}
+	srv.Handover = ho
+	// Replacing a server: a plan under way carries on once the servers
+	// have had a moment to connect (after a restart, or on the new
+	// controller after the hand-over).
+	rp := newReplacer(c, ho)
+	srv.Replace = rp
+	go func() {
+		if sleep.For(ctx, 20*time.Second) {
+			rp.run.Start(ctx)
+		}
+	}()
 	// A fresh server can join an existing lab from its first-run page
 	// (SPEC.md §10.2), as `roostack node join` does: undone if it fails,
 	// then Roostack restarts as part of the lab.

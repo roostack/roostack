@@ -1,0 +1,78 @@
+# Replace a server with a new computer
+
+When a server is old, slow, or about to fail, the Owner can swap it for a
+new computer. Roostack will move everything on it to the new one, step by
+step: its services, the lab controller's job if it has it, the lab's DNS
+server and VPN, and its backups' places. You'll then take the old server
+out of the lab.
+
+It works for any server, the one running the lab included, and for a lab
+of only one server.
+
+## How
+
+1. On **Servers**, choose **Replace … with a new computer…** on the old
+   server's card.
+2. **Add the new computer.** Choose where it will reach this server (its
+   home-network address when both are at home), then make a join code.
+   Install Debian 13 and Roostack on the new computer, open its setup page,
+   choose **Add it to a lab you already have**, and paste the code. The
+   page will move on by itself once it has joined. A server that's already
+   in the lab and runs no services can be chosen instead.
+3. **Check the plan.** The page says:
+    - whether the new computer has room, runs the same release, and can be
+      reached;
+    - what will move, smallest first, and how: copied directly, or through
+      a backup for a large service. You can choose **Remove it** for a
+      service instead, which keeps its backups so you can restore it
+      later. A service that can't move, such as one reading media
+      libraries on the old server, can only be removed for now;
+    - when the old server runs the lab, the same questions as
+      [Make another server the lab controller](controller.md);
+    - where the new computer will back up: the old server's places that it
+      can use too, each in a folder of its own. A drive plugged into the
+      old server can't be used from there: tick that you'll move it, and
+      once everything has moved Roostack will offer it as the new
+      computer's main backup;
+    - what you'll need to change on your router.
+4. Enter your password and a code from your authenticator app, and choose
+   **Start moving**.
+
+You can leave the page: the move will carry on, after a restart too, and
+**Servers** shows how far it's got. While the lab controller's job moves,
+Roostack's pages will pause for a minute, then open again served by the
+new computer.
+
+## If a step fails
+
+The move will stop there and say why. A service that didn't finish moving
+will be running on the old server again. Choose **Try again** to carry on
+from that step, or **Stop replacing** to leave things as they are: nothing
+that has moved will move back, so the lab will keep both servers, with some
+services on each.
+
+## Taking the old server out
+
+Once everything has moved, the page says whether the new computer has made
+a backup, and reminds you of any router change. Open a service or two to
+check they work, then choose **Take … out of the lab**. It's the one step
+that can't be undone: the old server will stop being part of the lab and
+keep nothing of it. Its disk will still have what it had, so erase it
+before you give it away or recycle it.
+
+The old server's backups will stay where they were (apart from those on its
+own disk), so you can still restore a service from them.
+
+??? info "Technical details"
+    The plan is kept in the controller's database (the setting `replace`),
+    so it carries on after a restart, and after the hand-over on the new
+    controller, which receives it with the lab's state. Each service moves
+    as [Move to another server](move.md) does, and the hand-over is the
+    same as `roostack controller hand-over`, except that the old server's
+    backups on a drive or folder of its own don't stop it: the new
+    controller forgets them, as the old server is leaving. Its log is on
+    the moving page under Technical details.
+
+    Not yet: moving media libraries, a backup store other servers use, the
+    lab's edge, or other labs' backups to the new computer. The plan's
+    checks say when one of those stops it.

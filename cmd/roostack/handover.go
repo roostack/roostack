@@ -146,6 +146,11 @@ type handoverRequest struct {
 	// Cross moves the lab between home and the internet with the job
 	// (handover.Crossing), nil when both are in the same kind of place.
 	Cross *handover.Crossing
+	// Leaving: this server is being replaced (internal/replace) and runs
+	// no services any more, so backups on a drive or folder of its own,
+	// which only the server running the lab can use, needn't carry on:
+	// the new controller forgets them.
+	Leaving bool
 }
 
 // handOverWith runs a hand-over with this server's database and agent,
@@ -263,6 +268,10 @@ func handOverWith(ctx context.Context, lab config.Lab, labPath string, st *store
 	// Its backups on its own disk become a store on it, which the next
 	// controller can reach; a drive or another folder stops it here.
 	move, err := handover.PlanStoreMove(ctx, lab.Paths, st, self.ID, plan[self.ID].Addr.String())
+	if err != nil && req.Leaving {
+		say("This server's backups on its own drive or folder will stop being the lab's: it's leaving the lab")
+		move, err = nil, nil
+	}
 	if err != nil {
 		return switched, err
 	}

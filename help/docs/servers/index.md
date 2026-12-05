@@ -52,6 +52,8 @@ choose another limit, or none, on its settings page, under
 - [Add a server](add.md)
 - [Move a service](move.md) to another server
 - [When a server is gone](gone.md): bring its services back elsewhere
+- [Make another server the lab controller](controller.md)
+- [Replace a server with a new computer](replace.md): move everything on it, then take it out
 - [Storage for other labs](storage-for-others.md): space for a friend's
   backups, and yours at theirs
 

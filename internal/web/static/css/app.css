@@ -700,6 +700,9 @@ ol.install-steps li { display: grid; grid-template-columns: 1.4em minmax(0, 1fr)
 ol.install-steps li.step-done { color: var(--fg); }
 ol.install-steps li.step-done .mark { color: var(--ok); }
 ol.install-steps li.step-now { color: var(--fg); font-weight: var(--weight-medium); }
+/* A check that failed: a red cross, as a passed one has a green tick. */
+ol.install-steps li.step-bad { color: var(--fg); }
+ol.install-steps li.step-bad .mark { color: var(--bad); }
 ol.install-steps .mark { text-align: center; }
 ol.install-steps small { color: var(--muted); font-weight: var(--weight-normal); }
 /* How long a step took stays on one line; a note under a step's words

@@ -1,0 +1,95 @@
+{{define "title"}}Replace {{.Plan.OldName}}{{end}}
+{{define "content"}}
+{{/* Replacing a server, steps 3 and 4: following the plan, then taking the
+     old server out (replace.go; mock-ups docs/mockups/replace/progress.html
+     and done.html). */}}
+{{with .Plan}}
+{{back "/servers" "Servers"}}
+<div class="page-head"><div>
+  {{if eq .Phase "done"}}
+  <h1>{{.NewName}} has replaced {{.OldName}}</h1>
+  <p class="lede">Everything has moved. {{.OldName}} is still in the lab, running nothing, until you take it out.</p>
+  {{else}}
+  <h1>Replacing {{.OldName}} with {{.NewName}}</h1>
+  <p class="lede">You can leave this page: the move will carry on, and Servers shows how far it's got.</p>
+  {{end}}
+</div></div>
+
+<section class="card section">
+  <ol class="install-steps">
+    <li class="step-done"><span class="mark" aria-hidden="true">✓</span><span>Add the new computer to the lab<small>{{.NewName}} is in the lab.</small></span><small></small></li>
+    <li class="step-done"><span class="mark" aria-hidden="true">✓</span><span>Choose what happens</span><small></small></li>
+    {{if eq .Phase "done"}}
+    <li class="step-done"><span class="mark" aria-hidden="true">✓</span><span>Move everything</span><small></small></li>
+    <li class="step-now"><span class="mark" aria-hidden="true"><span class="spinner"></span></span><span>Take {{.OldName}} out of the lab</span><small></small></li>
+    {{else}}
+    <li class="step-now"><span class="mark" aria-hidden="true"><span class="spinner"></span></span><span>Move everything</span><small>since {{when .Started}}</small></li>
+    <li class="step-todo"><span class="mark" aria-hidden="true">○</span><span>Take {{.OldName}} out of the lab</span><small></small></li>
+    {{end}}
+  </ol>
+</section>
+
+{{if eq .Phase "done"}}
+{{with $.Done}}
+<section class="card section">
+  <h2>Before you take {{$.Plan.OldName}} out</h2>
+  <ol class="install-steps">
+    {{if not .Backup.IsZero}}<li class="step-done"><span class="mark" aria-hidden="true">✓</span><span>{{$.Plan.NewName}} has backed up<small>{{when .Backup}}.</small></span><small></small></li>
+    {{else if .HasMain}}<li class="step-bad"><span class="mark" aria-hidden="true">✗</span><span>{{$.Plan.NewName}} hasn't backed up yet<small>Its first backup will run within the hour, or choose Back up now on its Backups page.</small></span><small></small></li>
+    {{else}}<li class="step-bad"><span class="mark" aria-hidden="true">✗</span><span>{{$.Plan.NewName}} has no backups yet<small>Choose where it backs up on its Backups page.</small></span><small></small></li>{{end}}
+  </ol>
+  {{if .DriveSeen}}
+  <form method="post" action="/replace/drive" class="stack">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <p>{{$.Plan.DriveName}} is plugged into {{$.Plan.NewName}} now.</p>
+    <div class="actions-row"><button type="submit" class="secondary">Make it {{$.Plan.NewName}}'s main backup</button></div>
+  </form>
+  {{else if and $.Plan.DriveMove (not .DriveUsed)}}<p>Plug {{$.Plan.DriveName}} into {{$.Plan.NewName}}, and Roostack will offer it here as {{$.Plan.NewName}}'s main backup.</p>{{end}}
+  {{with .Reminders}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  <p>Then open a service or two, and sign in, to check they work.</p>
+  <p class="hint">Once you take {{$.Plan.OldName}} out, it will stop being part of the lab and keep nothing of it{{if .Backup.IsZero}}, and since {{$.Plan.NewName}}
+    hasn't backed up yet, {{$.Plan.NewName}} will have the only copy of anything that's changed since {{$.Plan.OldName}}'s last backup{{end}}.
+    {{$.Plan.OldName}}'s disk will still have what it had: erase it before you give it away or recycle it.
+    {{$.Plan.OldName}}'s backups will stay, so you can still restore a service from them.</p>
+  <div class="actions-row">
+    {{confirm "/replace/take-out" (printf "Take %s out of the lab?" $.Plan.OldName) (printf "Take %s out of the lab" $.Plan.OldName) "danger"}}
+    <a class="button secondary" href="/servers">Not yet</a>
+  </div>
+</section>
+{{end}}
+{{else}}
+<section class="card section">
+  <h2>3. Move everything</h2>
+  <div{{if .Running}} hx-get="/replace" hx-trigger="every 3s [document.visibilityState === 'visible']" hx-swap="innerHTML"{{end}}>{{template "replace-steps" $}}</div>
+</section>
+{{end}}
+
+<details class="technical section"><summary>Technical details</summary>
+  <p>Each service moves as <a href="/help/servers/move/" target="_blank" rel="noopener">Move to another server{{template "new-window"}}</a>
+    does{{if .Controller}}, and the lab controller's job moves as <a href="/help/servers/controller/" target="_blank" rel="noopener">Make
+    … the lab controller{{template "new-window"}}</a> does{{end}}. The plan is kept in the controller's database (the setting
+    <code>replace</code>), so it carries on after a restart{{if .Controller}} and after the hand-over, on {{.NewName}}{{end}}.</p>
+  {{with .Log}}<pre>{{range .}}{{.At.Format "15:04:05"}} {{.Text}}
+{{end}}</pre>{{end}}
+</details>
+{{end}}
+{{end}}
+
+{{define "replace-steps"}}
+<ol class="install-steps">
+  {{range .Steps}}<li class="step-{{.State}}"><span class="mark" aria-hidden="true">{{if eq .State "done"}}✓{{else if eq .State "now"}}<span class="spinner"></span>{{else if eq .State "bad"}}✗{{else}}○{{end}}</span><span>{{.Text}}</span><small></small></li>
+  {{end}}
+</ol>
+{{with .Plan.Err}}
+<p class="error" role="alert">{{.}}</p>
+<p class="hint">A service that didn't finish moving is running on {{$.Plan.OldName}} again. Nothing that has moved will move back, so if you
+  stop, the lab will keep both servers, with some services on each.</p>
+<div class="actions-row">
+  <form method="post" action="/replace/again"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit">Try again</button></form>
+  <form method="post" action="/replace/stop"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit" class="secondary">Stop replacing</button></form>
+</div>
+{{else}}
+<p class="hint">The rest of Roostack works as usual meanwhile.{{if $.Plan.Controller}} While the lab controller's job moves, Roostack's pages
+  will pause for a minute, then open again served by {{$.Plan.NewName}}.{{end}}</p>
+{{end}}
+{{end}}

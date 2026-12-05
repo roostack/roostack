@@ -152,6 +152,8 @@ type Server struct {
 	// Handover makes another server the lab controller (handover.go); nil
 	// offers nothing.
 	Handover HandoverRunner
+	// Replace replaces one of the lab's servers with another (replace.go).
+	Replace ReplaceRunner
 	// DNS reports whether home devices can reach services (SPEC.md §6.5.1).
 	DNS DNSStatus
 	// Mail sends email (SPEC.md §6.13). Nil hides Settings → Email.
@@ -564,7 +566,7 @@ func NewServer(st *store.Store, log *slog.Logger, services func(context.Context)
 	for _, page := range []string{"login", "totp", "setup", "twofactor", "catalog", "local-add", "local-editor", "install", "remove", "setup-timezone", "setup-ssh",
 		"setup-domain", "setup-backup", "recovery-key", "restarting", "dns-takeover", "setup-restore", "setup-joined",
 		"home", "services", "services-updates", "service", "backups", "restore", "error", "settings-server-gone", "settings-server-unreachable", "settings", "account-appearance", "users", "about",
-		"handover", "handover-moving", "settings-domain", "settings-vpn", "settings-network", "settings-email", "settings-history", "settings-history-event", "settings-updates", "settings-servers", "move", "settings-storage", "settings-look", "settings-sign-in", "settings-cleanup",
+		"handover", "handover-moving", "replace-add", "replace-plan", "replace-progress", "settings-domain", "settings-vpn", "settings-network", "settings-email", "settings-history", "settings-history-event", "settings-updates", "settings-servers", "move", "settings-storage", "settings-look", "settings-sign-in", "settings-cleanup",
 		"backups-recovery-key", "service-public", "service-settings", "settings-public", "backups-key-change", "settings-cloud", "cloud-open", "cloud-linked", "visitors",
 		"backups-junk", "setup-finished", "settings-media", "settings-media-add", "settings-media-folders", "settings-media-library", "monitoring", "monitoring-check", "monitoring-server",
 		"import", "import-folders", "photos", "photos-home", "photos-folders", "pause", "pause-close"} {
@@ -679,6 +681,7 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	})))
 	mux.Handle("GET /settings/servers/{server}", s.requireOwner(s.serverPage))
 	s.handoverRoutes(mux)
+	s.replaceRoutes(mux)
 	mux.Handle("GET /settings/servers/{server}/disk", s.requireOwner(s.diskPart))
 	s.serverRoutes(mux)
 	mux.Handle("POST /settings/servers/{server}/rename", s.requireOwner(s.renameServerSubmit))
