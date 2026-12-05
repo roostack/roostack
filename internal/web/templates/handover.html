@@ -121,7 +121,7 @@
       <label>Your password <input name="password" type="password" autocomplete="current-password" required></label>
       {{if $.StepUp.Code}}<label>Code from your authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" required></label>{{end}}
     </div>
-    <div class="actions">
+    <div class="actions-row">
       <button type="submit"{{if not .ChecksPass}} disabled{{end}}>Make {{.ToName}} the lab controller</button>
       <a class="button secondary" href="/servers">Cancel</a>
     </div>
