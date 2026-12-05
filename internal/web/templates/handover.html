@@ -21,8 +21,7 @@
     <li>This page will then open again at the same address, served by {{.ToName}}, and you'll stay signed in.</li>
   </ol>
   <p class="hint"><a href="/help/servers/controller/" target="_blank" rel="noopener">How it works{{template "new-window"}}</a></p>
-  <p class="hint">If {{.ToName}} doesn't answer within five minutes, {{.From}} will run the lab again as before, and Servers will say why.
-    Handing the lab between home and a server on the internet isn't possible here yet: it's coming in a later version.</p>
+  <p class="hint">If {{.ToName}} doesn't answer within five minutes, {{.From}} will run the lab again as before, and Servers will say why.</p>
 </section>
 
 <section class="card section">
@@ -34,8 +33,57 @@
   </ol>
 </section>
 
+{{/* Where the new controller is: a choice that changes the rest of the
+     page, so it's its own form (and the page again with it). */}}
+<form method="get" class="card section" x-data>
+  <h2>Where is {{.ToName}}?</h2>
+  <fieldset>
+    <label class="check"><input type="radio" name="network" value="home" {{if eq .Answers.Network "home"}}checked{{end}} x-on:change="$el.form.requestSubmit()">
+      <span>At home, behind a router{{if eq .Here "home"}}, like {{.From}}{{end}}</span></label>
+    <label class="check"><input type="radio" name="network" value="internet" {{if eq .Answers.Network "internet"}}checked{{end}} x-on:change="$el.form.requestSubmit()">
+      <span>On the internet (a cloud server){{if eq .Here "internet"}}, like {{.From}}{{end}}</span></label>
+  </fieldset>
+  <noscript><button type="submit" class="secondary">Update the page</button></noscript>
+  {{if .Crossing}}<p class="hint">The lab is {{if eq .Here "home"}}at home{{else}}on the internet{{end}} now, so it will move
+    {{if eq .Answers.Network "home"}}home{{else}}onto the internet{{end}} with the job: the questions below are the ones its setup asked.</p>{{end}}
+</form>
+
 <form method="post" class="stack">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <input type="hidden" name="network" value="{{.Answers.Network}}">
+  {{if .Crossing}}{{if eq .Answers.Network "internet"}}
+  <section class="card section">
+    <h2>Roostack's own pages</h2>
+    <p class="hint">On the internet, public services will come straight to {{.ToName}} at its own address{{if .Public}}, so the lab's edge and
+      Roostack Cloud's relay, if it uses either, will be turned off{{end}}. Private ones will only be reachable through an SSH tunnel or
+      the lab's VPN.</p>
+    <label class="check"><input type="radio" name="ui" value="public" {{if ne .Answers.UI "tunnel"}}checked{{end}}>
+      <span>Public, at the lab's address (recommended)<small>Anyone can reach the login page. Your password and a code from your
+        authenticator app will protect it, CrowdSec will block attackers, and password tries will be limited.</small></span></label>
+    <label class="check"><input type="radio" name="ui" value="tunnel" {{if eq .Answers.UI "tunnel"}}checked{{end}}>
+      <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the login page.</small></span></label>
+  </section>
+  {{else}}
+  {{if .Public}}
+  <section class="card section" x-data>
+    <h2>How visitors from outside will reach your public services</h2>
+    <label class="check"><input type="radio" name="wayin" value="router" {{if or (eq .Answers.WayIn "") (eq .Answers.WayIn "router")}}checked{{end}} x-on:change="location.assign('?network=home&wayin=' + $el.value)">
+      <span>Through your router (recommended)<small>Your router forwards ports 443 and 80 to {{.ToName}}.</small></span></label>
+    {{range .Edges}}<label class="check"><input type="radio" name="wayin" value="edge:{{.ID}}" {{if eq $.Check.Answers.WayIn (printf "edge:%s" .ID)}}checked{{end}} x-on:change="location.assign('?network=home&wayin=' + $el.value)">
+      <span>Through {{.Name}}, as the lab's edge<small>{{.Name}} stays on the internet and passes visitors home over the lab's own network:
+        nothing to change on your router.</small></span></label>{{end}}
+    {{if .CanRelay}}<label class="check"><input type="radio" name="wayin" value="relay" {{if eq .Answers.WayIn "relay"}}checked{{end}} x-on:change="location.assign('?network=home&wayin=' + $el.value)">
+      <span>Through Roostack Cloud's relay<small>Visitors come through Roostack Cloud's edges: nothing to change on your router, and no
+        server of your own on the internet.</small></span></label>{{end}}
+  </section>
+  {{end}}
+  <section class="card section">
+    <h2>Where {{.ToName}} will reach {{.From}}</h2>
+    <label>{{.From}}'s address and WireGuard's port <input name="dial" value="{{.Answers.Dial}}" placeholder="203.0.113.7:51820" autocomplete="off" required></label>
+    <p class="hint">A server at home can't be reached from outside, so {{.ToName}} will connect to {{.From}} and to the lab's other servers
+      on the internet itself. Their providers' firewalls have to let UDP port 51820 in.</p>
+  </section>
+  {{end}}{{end}}
   <section class="card section">
     <h2>Where the other servers will reach {{.ToName}}</h2>
     <label>Its address and WireGuard's port <input name="endpoint" value="{{.Endpoint}}" placeholder="192.168.1.31:51820" autocomplete="off" required></label>
@@ -74,7 +122,7 @@
       {{if $.StepUp.Code}}<label>Code from your authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" required></label>{{end}}
     </div>
     <div class="actions">
-      <button type="submit"{{if not (or .Ready (not .Endpoint))}} disabled{{end}}>Make {{.ToName}} the lab controller</button>
+      <button type="submit"{{if not .ChecksPass}} disabled{{end}}>Make {{.ToName}} the lab controller</button>
       <a class="button secondary" href="/servers">Cancel</a>
     </div>
   </section>

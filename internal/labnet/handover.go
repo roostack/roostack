@@ -210,8 +210,18 @@ func Follow(ctx context.Context, stateDir string, ag WireGuardAgent) (ok bool, e
 	if _, err := ag.ApplyWireGuard(ctx, h.WireGuard()); err != nil {
 		return false, fmt.Errorf("connecting to the next controller: %w", err)
 	}
+	if h.HubEndpoint == "" {
+		// The next controller connects to this server: its port opens now,
+		// before Roostack restarts and its firewall keeps it so (Dialled).
+		if o, ok := ag.(interface{ AllowWireGuardJoin(context.Context) error }); ok {
+			if err := o.AllowWireGuardJoin(ctx); err != nil {
+				return false, fmt.Errorf("opening WireGuard's port for the next controller: %w", err)
+			}
+		}
+	}
 	next := Membership{Role: config.RoleNode, Addr: h.Addr, PrefixBits: h.PrefixBits, ControllerID: h.ControllerID,
-		ControllerAddr: ControllerAddr, Epoch: h.Epoch, LabName: cmp.Or(h.LabName, m.LabName), UI: cmp.Or(h.UI, m.UI)}
+		ControllerAddr: ControllerAddr, Epoch: h.Epoch, LabName: cmp.Or(h.LabName, m.LabName), UI: cmp.Or(h.UI, m.UI),
+		Dialled: h.HubEndpoint == ""}
 	if err := next.Save(stateDir); err != nil {
 		return false, err
 	}
@@ -309,16 +319,32 @@ func Become(ctx context.Context, stateDir, selfID string, ag WireGuardAgent) err
 	return ClearPending(stateDir)
 }
 
+// PlanOptions are how a hand-over reaches the next controller.
+type PlanOptions struct {
+	// Endpoint is where the servers that dial the hub will reach next
+	// (host:port): "" means where this controller dials it now, for a
+	// server it dials (a cloud server).
+	Endpoint string
+	// OldDial is where next will dial this controller once it's a node,
+	// "" when it will dial next instead.
+	OldDial string
+	// OldKey is this controller's WireGuard key, so the others can come
+	// back to it if next never answers.
+	OldKey string
+	// Dials are other servers next will dial, by ID, at host:port: a
+	// server at home taking over from one on the internet can't be
+	// reached, so it connects to each server that isn't at home (as this
+	// controller dials those it dials already, which carry on).
+	Dials map[string]string
+}
+
 // PlanHandover works out what each server needs to follow next, the
 // server taking the job over, by ID; this controller's own is under its
-// ID. endpoint is where the servers that dial the hub will reach next
-// (host:port): "" means where this controller dials it now, for a server
-// it dials (a cloud server). The servers this controller dials will be
-// dialled by next in its place, at the same address. oldDial is where
-// next will dial this controller once it's a node, "" when it will dial
-// next instead. oldKey is this controller's WireGuard key, so the others
-// can come back to it if next never answers.
-func (h *Hub) PlanHandover(ctx context.Context, next, endpoint, oldDial, oldKey string) (map[string]Handover, error) {
+// ID. The servers this controller dials will be dialled by next in its
+// place, at the same address, as will those in opts.Dials; the others
+// dial next at opts.Endpoint.
+func (h *Hub) PlanHandover(ctx context.Context, next string, opts PlanOptions) (map[string]Handover, error) {
+	endpoint, oldDial, oldKey := opts.Endpoint, opts.OldDial, opts.OldKey
 	m, ok, err := LoadMembership(h.StateDir)
 	if err != nil {
 		return nil, err
@@ -336,7 +362,13 @@ func (h *Hub) PlanHandover(ctx context.Context, next, endpoint, oldDial, oldKey 
 	}
 	n := servers[i]
 	endpoint = cmp.Or(endpoint, n.Dial)
-	if endpoint == "" {
+	dialsAll := true
+	for _, s := range servers {
+		if s.ID != next && s.Dial == "" && opts.Dials[s.ID] == "" {
+			dialsAll = false
+		}
+	}
+	if endpoint == "" && !(dialsAll && oldDial != "") {
 		return nil, fmt.Errorf("say where the lab's other servers will reach %s (its address and WireGuard's port, %d)", n.Name, agent.WireGuardPort)
 	}
 	if _, err := netip.ParseAddr(n.Addr); err != nil {
@@ -363,7 +395,7 @@ func (h *Hub) PlanHandover(ctx context.Context, next, endpoint, oldDial, oldKey 
 		if err != nil {
 			return nil, fmt.Errorf("%s's address: %w", s.Name, err)
 		}
-		if s.Dial == "" {
+		if s.Dial == "" && opts.Dials[s.ID] == "" {
 			x.HubEndpoint = endpoint
 		}
 		x.OldDials = s.Dial != ""

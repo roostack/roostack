@@ -24,6 +24,7 @@ import (
 	"roostack.cloud/roostack/internal/fsutil"
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/labdns"
+	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/reconcile"
 	"roostack.cloud/roostack/internal/state"
@@ -749,6 +750,11 @@ func (n *Local) applyOnce(ctx context.Context) (err error) {
 	// The firewall follows the services, e.g. a package port just turned on.
 	roles := firewall.Roles{Store: a.Storage != nil, ProxyPorts: a.ProxyPorts, GuestAddr: a.GuestAddr, Guests: a.Guests,
 		LinksListen: a.Links != nil && a.Links.Listen, VPN: a.People != nil, PortForwards: a.PortForwards, Tunnels: a.Tunnels, Relayed: a.Relay != nil}
+	// The controller connects to this server (labnet.Membership.Dialled):
+	// WireGuard's port stays open for it, as for direct links.
+	if m, ok, _ := labnet.LoadMembership(n.Lab.Paths.StateDir); ok && m.Dialled && m.Role == config.RoleNode {
+		roles.LinksListen = true
+	}
 	if err := n.applyPeople(ctx, act, a.People); err != nil {
 		return fmt.Errorf("setting up the lab's VPN: %w", err)
 	}

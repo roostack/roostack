@@ -914,3 +914,13 @@ func (m *Manager) ServerRelease(id string) string {
 	}
 	return ""
 }
+
+// ServerHomeAddresses are a server's addresses on its home network, as it
+// last said (none known: nil).
+func (m *Manager) ServerHomeAddresses(ctx context.Context, id string) []string {
+	if l := node.Capability(m.node(id), node.Node.Linked); l != nil {
+		addrs, _ := l.LinkStatus(ctx)
+		return addrs
+	}
+	return nil
+}

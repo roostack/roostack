@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,7 +35,7 @@ type handoverPages struct {
 }
 
 // HandoverCheck works out the getting-ready page.
-func (h *handoverPages) HandoverCheck(ctx context.Context, server, endpoint string) (web.HandoverCheck, error) {
+func (h *handoverPages) HandoverCheck(ctx context.Context, server string, a web.HandoverAnswers) (web.HandoverCheck, error) {
 	c := h.c
 	lab, err := config.Load(c.labPath)
 	if err != nil {
@@ -55,10 +58,29 @@ func (h *handoverPages) HandoverCheck(ctx context.Context, server, endpoint stri
 	if next == nil {
 		return web.HandoverCheck{}, usererr.New("That isn't one of the lab's other servers.")
 	}
-	check := web.HandoverCheck{To: next.ID, ToName: next.Name, From: c.id.Name, Epoch: m.Epoch, NextEpoch: m.Epoch + 1}
+	peers, _ := c.hub.Peers(ctx)
+	here := cmp.Or(lab.Network, config.NetworkHome)
+	check := web.HandoverCheck{To: next.ID, ToName: next.Name, From: c.id.Name, Epoch: m.Epoch, NextEpoch: m.Epoch + 1, Here: here}
 	add := func(ok bool, text string) {
 		check.Checks = append(check.Checks, web.HandoverCheckItem{OK: ok, Text: text})
 	}
+
+	// Where the new controller is: as the Owner said, else as its
+	// location setting says, else from where it connects.
+	if a.Network != config.NetworkHome && a.Network != config.NetworkInternet {
+		loc, _ := c.st.Setting(ctx, manager.LocationKey+next.ID)
+		switch {
+		case loc == manager.LocationHome:
+			a.Network = config.NetworkHome
+		case loc == manager.LocationAway && here == config.NetworkHome:
+			a.Network = config.NetworkInternet
+		case loc == "" && isPublic(peers[next.ID].Seen) && here == config.NetworkHome:
+			a.Network = config.NetworkInternet
+		default:
+			a.Network = here
+		}
+	}
+	check.Crossing = a.Network != here
 
 	// Every server can be reached and runs this release.
 	var unreached, behind []string
@@ -82,58 +104,82 @@ func (h *handoverPages) HandoverCheck(ctx context.Context, server, endpoint stri
 	} else {
 		add(false, fmt.Sprintf("Every server needs Roostack %s, as this one has, and %s doesn't yet: update it first", version, firstHosts(behind)))
 	}
-
-	// The same kind of place: between home and the internet isn't here
-	// yet (the maintainer, 2026-12-01).
-	loc, _ := c.st.Setting(ctx, manager.LocationKey+next.ID)
-	switch {
-	case lab.OnInternet() && loc == manager.LocationHome, !lab.OnInternet() && loc == manager.LocationAway:
-		add(false, fmt.Sprintf("%s is %s and %s %s: handing the lab between home and the internet is coming in a later version",
-			next.Name, map[bool]string{true: "at home", false: "somewhere else"}[loc == manager.LocationHome],
-			c.id.Name, map[bool]string{true: "is on the internet", false: "is at home"}[lab.OnInternet()]))
-	default:
-		add(true, fmt.Sprintf("%s is %s, like %s", next.Name, map[bool]string{true: "on the internet", false: "at home"}[lab.OnInternet()], c.id.Name))
-	}
-
 	// Nothing running that the copy would cut short.
 	if coord := c.restarts.coord.Load(); coord != nil {
 		if r := coord.Status().Running; r != nil {
 			add(false, fmt.Sprintf("Roostack is running a job here (%s): try again once it has finished", r.Name))
 		}
 	}
-
 	// This server's backups carry on as one of the lab's servers.
 	if _, err := handover.PlanStoreMove(ctx, lab.Paths, c.st, c.id.ID, "100.96.0.254"); err != nil {
 		add(false, words.Capitalise(err.Error()))
 	}
 
-	// Where the others will reach it: where this server dials it, or its
-	// address at home.
-	check.Endpoint = endpoint
-	if check.Endpoint == "" {
-		if peers, err := c.hub.Peers(ctx); err == nil {
-			p := peers[next.ID]
-			switch {
-			case p.Dial != "":
-				check.Endpoint = p.Dial
-			case p.Seen != "" && !lab.OnInternet():
-				if host, _, err := net.SplitHostPort(p.Seen); err == nil {
-					check.Endpoint = net.JoinHostPort(host, strconv.Itoa(agent.WireGuardPort))
+	// The questions a crossing brings.
+	services, _ := state.LoadServices(lab)
+	hosts := manager.PublicHosts(lab, services)
+	check.Public = len(hosts) > 0
+	if check.Crossing && a.Network == config.NetworkHome {
+		if lab.OnInternet() {
+			check.Edges = append(check.Edges, web.HandoverServer{ID: c.id.ID, Name: c.id.Name})
+		}
+		for _, s := range servers {
+			if s.This || s.ID == next.ID {
+				continue
+			}
+			if loc, _ := c.st.Setting(ctx, manager.LocationKey+s.ID); loc == manager.LocationAway || loc == "" && isPublic(peers[s.ID].Seen) {
+				check.Edges = append(check.Edges, web.HandoverServer{ID: s.ID, Name: s.Name})
+			}
+		}
+		check.CanRelay = c.link != nil && c.link.Status().Linked
+		switch {
+		case a.WayIn == "relay" && check.CanRelay:
+		case strings.HasPrefix(a.WayIn, "edge:") && slices.ContainsFunc(check.Edges, func(e web.HandoverServer) bool { return "edge:"+e.ID == a.WayIn }):
+		default:
+			a.WayIn = "router"
+		}
+		// Where it will reach this server: this server's public address.
+		if a.Dial == "" {
+			if recs := c.records.Load(); recs != nil && lab.OnInternet() {
+				if ip := recs.Status().IP; ip != "" {
+					a.Dial = net.JoinHostPort(ip, strconv.Itoa(agent.WireGuardPort))
 				}
 			}
 		}
 	}
 
-	// The router's port forward, and what stays here.
-	services, _ := state.LoadServices(lab)
-	if !lab.OnInternet() && lab.Public.Edge == "" && !lab.Public.Relay {
-		if hosts := manager.PublicHosts(lab, services); len(hosts) > 0 {
-			r := &web.HandoverRouter{Hosts: hosts}
-			if host, _, err := net.SplitHostPort(check.Endpoint); err == nil {
-				r.To = host
+	// Where the others will reach it: where this server dials it, its
+	// public address on the internet, or its address at home.
+	if a.Endpoint == "" {
+		p := peers[next.ID]
+		switch {
+		case p.Dial != "":
+			a.Endpoint = p.Dial
+		case a.Network == config.NetworkHome:
+			if addrs := c.mgr.ServerHomeAddresses(ctx, next.ID); len(addrs) > 0 {
+				a.Endpoint = net.JoinHostPort(addrs[0], strconv.Itoa(agent.WireGuardPort))
+			} else if host, _, err := net.SplitHostPort(p.Seen); err == nil && !lab.OnInternet() {
+				a.Endpoint = net.JoinHostPort(host, strconv.Itoa(agent.WireGuardPort))
 			}
-			check.Router = r
+		default:
+			if host, _, err := net.SplitHostPort(p.Seen); err == nil {
+				a.Endpoint = net.JoinHostPort(host, strconv.Itoa(agent.WireGuardPort))
+			}
 		}
+	}
+	check.Endpoint = a.Endpoint
+
+	// The router's port forward, and what stays here.
+	throughRouter := !lab.OnInternet() && lab.Public.Edge == "" && !lab.Public.Relay
+	if check.Crossing {
+		throughRouter = a.Network == config.NetworkHome && a.WayIn == "router"
+	}
+	if throughRouter && check.Public {
+		r := &web.HandoverRouter{Hosts: hosts}
+		if host, _, err := net.SplitHostPort(a.Endpoint); err == nil {
+			r.To = host
+		}
+		check.Router = r
 	}
 	if res := c.mgr.Resolver(ctx); res.Own && !lab.OnInternet() && (res.OwnServer == "" || res.OwnServer == c.id.ID) {
 		check.Stays = append(check.Stays, web.HandoverStay{What: "Your lab's DNS server",
@@ -148,11 +194,32 @@ func (h *handoverPages) HandoverCheck(ctx context.Context, server, endpoint stri
 			Text: fmt.Sprintf("%s will back up as before, with a key of its own: the recovery key will go to %s, which will be the only server to have it.",
 				c.id.Name, next.Name)})
 	}
-	check.Command = fmt.Sprintf("sudo roostack controller hand-over %s -endpoint %s", next.Name, cmp.Or(check.Endpoint, "<address:51820>"))
+	check.Answers = a
+	check.Command = fmt.Sprintf("sudo roostack controller hand-over %s -endpoint %s", next.Name, cmp.Or(a.Endpoint, "<address:51820>"))
+	if check.Crossing {
+		check.Command += " -network " + a.Network
+		if a.Network == config.NetworkInternet && a.UI == "tunnel" {
+			check.Command += " -ui tunnel"
+		}
+		if a.Network == config.NetworkHome {
+			check.Command += " -way-in " + a.WayIn + " -dial " + cmp.Or(a.Dial, "<address:51820>")
+		}
+	}
 	if check.Router != nil {
 		check.Command += " -router-ok"
 	}
 	return check, nil
+}
+
+// isPublic says whether a host:port is on the internet rather than a
+// home network.
+func isPublic(hostPort string) bool {
+	host, _, err := net.SplitHostPort(hostPort)
+	if err != nil {
+		return false
+	}
+	a, err := netip.ParseAddr(host)
+	return err == nil && !a.IsPrivate() && !a.IsLoopback() && !a.IsLinkLocalUnicast()
 }
 
 // StartHandover runs the hand-over in the background: Roostack holds its
@@ -186,8 +253,18 @@ func (h *handoverPages) StartHandover(server string, start web.HandoverStart) er
 		lab, err := config.Load(c.labPath)
 		switched := false
 		if err == nil {
-			switched, err = handOverWith(context.Background(), lab, c.labPath, c.st, c.agent,
-				handoverRequest{Next: server, Endpoint: start.Endpoint, RouterOK: start.RouterOK}, say)
+			req := handoverRequest{Next: server, Endpoint: start.Endpoint, RouterOK: start.RouterOK}
+			if start.Network != cmp.Or(lab.Network, config.NetworkHome) {
+				req.Cross = &handover.Crossing{Network: start.Network, UITunnelOnly: start.UI == "tunnel", Relay: start.WayIn == "relay",
+					Edge: strings.TrimPrefix(start.WayIn, "edge:")}
+				if !strings.HasPrefix(start.WayIn, "edge:") {
+					req.Cross.Edge = ""
+				}
+				if start.Network == config.NetworkHome {
+					req.Dial = start.Dial
+				}
+			}
+			switched, err = handOverWith(context.Background(), lab, c.labPath, c.st, c.agent, req, say)
 		}
 		h.mu.Lock()
 		h.prog.Running, h.prog.Switched, h.prog.Finished = false, switched, time.Now()

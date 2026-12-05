@@ -22,10 +22,21 @@ type fakeHandover struct {
 	prog    HandoverProgress
 }
 
-func (f *fakeHandover) HandoverCheck(_ context.Context, server, endpoint string) (HandoverCheck, error) {
+func (f *fakeHandover) HandoverCheck(_ context.Context, server string, a HandoverAnswers) (HandoverCheck, error) {
 	c := f.check
-	if endpoint != "" {
-		c.Endpoint = endpoint
+	if a.Endpoint != "" {
+		c.Endpoint = a.Endpoint
+	}
+	c.Answers.Endpoint = c.Endpoint
+	if a.Network != "" {
+		c.Answers.Network = a.Network
+		c.Crossing = a.Network != c.Here
+	}
+	if a.WayIn != "" {
+		c.Answers.WayIn = a.WayIn
+	}
+	if a.Dial != "" {
+		c.Answers.Dial = a.Dial
 	}
 	return c, nil
 }
@@ -49,7 +60,8 @@ func (f *fakeHandover) HandoverProgress() HandoverProgress {
 // moving page while it runs.
 func TestHandoverPages(t *testing.T) {
 	h, _ := loggedIn(t, auth.RoleOwner)
-	fh := &fakeHandover{check: HandoverCheck{To: "n-0000000002", ToName: "nuc-2025", From: "nuc", Epoch: 0, NextEpoch: 1,
+	fh := &fakeHandover{check: HandoverCheck{To: "n-0000000002", ToName: "nuc-2025", From: "nuc", Epoch: 0, NextEpoch: 1, Here: "home",
+		Answers:  HandoverAnswers{Network: "home"},
 		Checks:   []HandoverCheckItem{{OK: true, Text: "nuc-2025 and every other server can be reached (1)"}},
 		Router:   &HandoverRouter{Hosts: []string{"photos.lab.example.com"}, To: "192.168.1.31"},
 		Stays:    []HandoverStay{{What: "Your lab's DNS server", Text: "Home devices ask it at nuc's address, so it will stay there."}},
@@ -121,5 +133,42 @@ func TestHandoverNote(t *testing.T) {
 	handover.SaveNote(ctx, h.store, handover.Note{From: "nuc", To: "nuc-2025", At: time.Now().Add(-25 * time.Hour)})
 	if _, body := h.get("/servers"); strings.Contains(body, "runs the lab now") {
 		t.Error("the notice shows after a day")
+	}
+}
+
+// Moving the lab between home and the internet: the questions it brings,
+// and the answers reach the runner.
+func TestHandoverCrossing(t *testing.T) {
+	h, _ := loggedIn(t, auth.RoleOwner)
+	fh := &fakeHandover{check: HandoverCheck{To: "n-0000000002", ToName: "vps", From: "nuc", Here: "home", Public: true,
+		Answers:  HandoverAnswers{Network: "home"},
+		Checks:   []HandoverCheckItem{{OK: true, Text: "vps and every other server can be reached (1)"}},
+		Endpoint: "203.0.113.7:51820"}}
+	h.server.Handover = fh
+	_, body := h.get("/servers/n-0000000002/controller?network=internet")
+	for _, want := range []string{"Where is vps?", "Roostack's own pages", "Only through an SSH tunnel", "turned off"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("to the internet, the page doesn't say %q", want)
+		}
+	}
+	// From the internet to home: the ways in, and where it reaches nuc.
+	fh.check.Here, fh.check.Edges, fh.check.CanRelay = "internet", []HandoverServer{{ID: "n-0000000001", Name: "nuc"}}, true
+	_, body = h.get("/servers/n-0000000002/controller?network=home")
+	for _, want := range []string{"How visitors from outside will reach your public services", "Through your router", "Through nuc, as the lab's edge",
+		"Roostack Cloud's relay", "Where vps will reach nuc"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("to home, the page doesn't say %q", want)
+		}
+	}
+	u, _ := h.store.ListUsers(context.Background())
+	full, _ := h.store.UserByUsername(context.Background(), u[0].Username)
+	code, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(31*time.Second))
+	h.post("/servers/n-0000000002/controller", url.Values{"network": {"home"}, "wayin": {"edge:n-0000000001"}, "dial": {"203.0.113.5:51820"},
+		"endpoint": {"192.168.1.31:51820"}, "password": {"a long password"}, "code": {code}}, h.srv.URL)
+	if len(fh.started) != 1 {
+		t.Fatalf("not started")
+	}
+	if a := fh.started[0].HandoverAnswers; a.Network != "home" || a.WayIn != "edge:n-0000000001" || a.Dial != "203.0.113.5:51820" {
+		t.Errorf("answers %+v", a)
 	}
 }

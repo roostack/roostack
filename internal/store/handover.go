@@ -158,6 +158,12 @@ func (s *Store) DropLab(ctx context.Context) error {
 	return err
 }
 
+// SetServerDial says where the controller dials a server (Server.Dial).
+func (s *Store) SetServerDial(ctx context.Context, id, dial string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE servers SET dial = ? WHERE id = ?`, dial, id)
+	return err
+}
+
 // RewriteRepositories changes every backup's repository URL with
 // rewrite: the main backups' and the copies'. A hand-over uses it when the
 // old controller's store moves to another address.

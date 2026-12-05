@@ -37,6 +37,10 @@ type Membership struct {
 	// time another server takes the job over, and this server follows a
 	// controller only in an epoch at least as high (ControllerEpoch).
 	Epoch int `json:"epoch,omitempty"`
+	// Dialled: the controller connects to this server, which listens on
+	// WireGuard's port (a cloud server in a lab run from home), so its
+	// firewall keeps the port open for it.
+	Dialled bool `json:"dialled,omitempty"`
 	// LabName and UI name the lab and where its pages are, from the join
 	// code, for this server's own page (nodes).
 	LabName string `json:"lab_name,omitempty"`

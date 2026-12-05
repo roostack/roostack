@@ -16,20 +16,32 @@ settings, people, and records: each service keeps running where it is.
    the lab controller…** on its card.
 2. The page checks what it needs:
     - every server can be reached and runs the same release of Roostack;
-    - both servers are at home, or both on the internet (handing the lab
-      between home and the internet is coming in a later version);
     - no job, such as a backup, is running;
     - the old server's backups can carry on: backups on its own disk become
       a backup store on it, but a drive or another folder has to be swapped
       for another place first, in its backup plan.
-3. It says what you'll need to change, if anything. When your public
+3. It asks **where the new server is**, at home or on the internet,
+   filled in from what Roostack knows. When that's not where your lab is
+   now, the lab moves with the job, and the page asks what that changes:
+    - **onto the internet**: whether Roostack's own pages will be public at
+      your lab's address, or reachable only through an SSH tunnel. Public
+      services will come straight to the new server, so the lab's edge and
+      Roostack Cloud's relay, if it used either, will be turned off;
+    - **home**: how visitors from outside will reach your public services:
+      through your router (the default), through a server on the internet
+      as the lab's edge (the old one can be it), or through Roostack Cloud's
+      relay. And where the new server will reach the old one, since a
+      server at home can't be reached from outside: it will connect to the
+      old one and to the lab's other servers on the internet itself, whose
+      providers' firewalls have to let UDP port 51820 in.
+4. It says what you'll need to change, if anything. When your public
    services come in through your router's port forward, the router has to
    forward to the new server's address afterwards: tick that you'll change
    it.
-4. It says what will stay on the old server: the lab's DNS server and the
+5. It says what will stay on the old server: the lab's DNS server and the
    lab's VPN, which your router and devices know by its address. You can
    move them later in **Settings → Home network** and **Settings → VPN**.
-5. Enter your password and a code from your authenticator app, and choose
+6. Enter your password and a code from your authenticator app, and choose
    **Make it the lab controller**.
 
 Roostack's pages will pause for a minute or so while the lab's settings and
@@ -64,8 +76,11 @@ made before still there.
     `-endpoint` is where the other servers will reach the new one (not
     needed for a server the old one connects to), `-dial` is where the new
     one will connect to the old one when only the old one can be reached,
-    and `-router-ok` goes ahead although public services come in through
-    the router's port forward.
+    `-router-ok` goes ahead although public services come in through the
+    router's port forward, and `-network home` or `-network internet` says
+    where the new server is when that's not where the lab is, with
+    `-ui tunnel` (onto the internet) or `-way-in router|edge:<server ID>|relay`
+    (home).
 
     Every server keeps its own address on Roostack's network; the one
     running the lab also has `100.96.0.1`. Servers follow the controller

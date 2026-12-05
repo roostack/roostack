@@ -100,7 +100,40 @@ type Source struct {
 	StoreMove *StoreMove
 	// Note is what the next controller's Servers page will say happened.
 	Note Note
+	// Dials are the servers the next controller will dial, by ID
+	// (labnet.PlanOptions.Dials): it keeps where.
+	Dials map[string]string
+	// Cross moves the lab between home and the internet, nil if not.
+	Cross *Crossing
 }
+
+// Crossing is a hand-over between a server at home and one on the
+// internet (docs/CONTROLLER-HANDOVER-PLAN.md, step 4; the maintainer's
+// choices of 2026-12-05): the lab's kind of place changes with the job,
+// with the setup wizard's questions answered on the getting-ready page.
+type Crossing struct {
+	// Network is where the lab will be: config.NetworkHome or
+	// NetworkInternet.
+	Network string
+	// UITunnelOnly, on the internet: Roostack's own pages only through an
+	// SSH tunnel.
+	UITunnelOnly bool
+	// At home, how visitors from outside reach public services: through
+	// the router's port forward (neither set, the default), the lab's own
+	// edge (a cloud server's ID), or Roostack Cloud's relay. On the
+	// internet they come straight in: the edge and the relay go.
+	Edge  string
+	Relay bool
+}
+
+// RelayKey is the note a hand-over leaves the next controller to turn
+// Roostack Cloud's relay "on" or "off" once it runs the lab, which asks
+// Cloud.
+const RelayKey = "handover.relay"
+
+// locationKey is where a server is in the lab's settings
+// (manager.LocationKey).
+const locationKey = "server-location."
 
 // Make writes a bundle of the lab's state to w.
 func Make(ctx context.Context, w io.Writer, src Source) (err error) {
@@ -119,6 +152,10 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 		return err
 	}
 	defer os.RemoveAll(tmp)
+	lab0, err := config.Load(src.LabFile)
+	if err != nil {
+		return err
+	}
 
 	// The database, with the old controller as one of the servers and the
 	// next one as none.
@@ -133,6 +170,14 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 	err = cp.HandOverServers(ctx, src.Next, src.Old)
 	if err == nil && !src.Note.At.IsZero() {
 		err = SaveNote(ctx, cp, src.Note)
+	}
+	for id, d := range src.Dials {
+		if err == nil {
+			err = cp.SetServerDial(ctx, id, d)
+		}
+	}
+	if err == nil && src.Cross != nil {
+		err = src.Cross.record(ctx, cp, src.Self, src.Next, lab0)
 	}
 	if err == nil && src.StoreMove != nil {
 		err = src.StoreMove.record(ctx, cp)
@@ -163,11 +208,13 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 	// stays here (docs/CONTROLLER-HANDOVER-PLAN.md): the lab's VPN and
 	// Roostack's own DNS server at home, which "" meant was the
 	// controller's job.
-	lab, err := config.Load(src.LabFile)
-	if err != nil {
-		return err
+	lab := pinToOld(lab0, src.Self)
+	// Where it is on its home network is each controller's own: the next
+	// one finds its own.
+	lab.DNS.LANIP = ""
+	if src.Cross != nil {
+		lab = src.Cross.apply(lab)
 	}
-	lab = pinToOld(lab, src.Self)
 	labCopy := filepath.Join(tmp, labEntry)
 	if err := lab.Save(labCopy); err != nil {
 		return err
@@ -671,4 +718,38 @@ func LoadNote(ctx context.Context, st interface {
 		return Note{}, false
 	}
 	return n, true
+}
+
+// apply is the lab's settings in its new kind of place.
+func (c *Crossing) apply(lab config.Lab) config.Lab {
+	lab.Network = c.Network
+	if c.Network == config.NetworkInternet {
+		lab.Public.UITunnelOnly, lab.Public.Edge = c.UITunnelOnly, ""
+	} else {
+		lab.Public.UITunnelOnly, lab.Public.Edge = false, c.Edge
+	}
+	return lab
+}
+
+// record notes, in the next controller's copy of the database, where the
+// two servers are and whether the relay changes.
+func (c *Crossing) record(ctx context.Context, cp *store.Store, self, next string, before config.Lab) error {
+	nextLoc, selfLoc := "home", "away"
+	if c.Network == config.NetworkInternet {
+		nextLoc, selfLoc = "away", "home"
+	}
+	if err := cp.SetSetting(ctx, locationKey+next, nextLoc); err != nil {
+		return err
+	}
+	if err := cp.SetSetting(ctx, locationKey+self, selfLoc); err != nil {
+		return err
+	}
+	relay := c.Network == config.NetworkHome && c.Relay
+	switch {
+	case relay && !before.Public.Relay:
+		return cp.SetSetting(ctx, RelayKey, "on")
+	case !relay && before.Public.Relay:
+		return cp.SetSetting(ctx, RelayKey, "off")
+	}
+	return nil
 }
