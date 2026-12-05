@@ -1,9 +1,10 @@
 // Package replace swaps one of the lab's servers for another (SPEC.md
-// §10.1, "Replace this server"; mock-ups in docs/mockups/replace): the new
-// server's backups are set up, the old server's services move to it one at
-// a time, smallest first, the lab controller's job follows if the old
-// server had it, then the lab's DNS server and VPN. The Owner takes the
-// old server out afterwards.
+// §10.1, "Replace this server"; mock-ups in docs/mockups/replace): the old
+// server is backed up first, its services move to the new one at a time,
+// smallest first, the lab controller's job follows if the old server had
+// it, then the lab's DNS server and VPN, and the new server takes over
+// the old one's backups, carrying on in its folder at each place. The
+// Owner takes the old server out afterwards.
 //
 // The plan is a lab setting, so it carries on after a restart, and after
 // the hand-over on the new controller, which receives it in the hand-over's
@@ -121,11 +122,12 @@ type Line struct {
 
 // Steps other than services'.
 const (
-	StepBackups  = "backups"
+	StepBackups  = "backups" // backing the old server up first
 	StepHandover = "handover"
 	StepOldDrive = "old-drive"
 	StepDNS      = "dns"
 	StepVPN      = "vpn"
+	StepTakeOver = "take-over" // the new server taking the backups over
 )
 
 // ServiceStep is the step moving (or removing) a service.
@@ -143,7 +145,9 @@ func (p Plan) Running() bool { return p.Phase == Moving && p.Err == "" }
 func (p Plan) Status() string {
 	switch {
 	case p.Now == StepBackups:
-		return "setting up " + p.NewName + "'s backups"
+		return "backing " + p.OldName + " up first"
+	case p.Now == StepTakeOver:
+		return "handing " + p.OldName + "'s backups to " + p.NewName
 	case p.Now == StepHandover:
 		return "making " + p.NewName + " the lab controller"
 	}
@@ -252,9 +256,11 @@ func Order(items []Item) {
 type Ops interface {
 	// This is the server running the plan (the lab's controller).
 	This() string
-	// SetUpBackups points the new server's backups at the old one's
-	// places it can use too, each in a folder of its own, and waits.
-	SetUpBackups(ctx context.Context, p Plan, say func(string)) error
+	// BackUpOld backs the old server up before anything moves, so every
+	// service has a recent backup, and waits: the new server backs up
+	// only once it has taken the old one's backups over. It says what
+	// happened; a backup that fails doesn't stop the plan.
+	BackUpOld(ctx context.Context, p Plan, say func(string))
 	// MoveService moves a service to the new server, and waits.
 	MoveService(ctx context.Context, name, to, way string) error
 	// RemoveService takes a service out of the lab, its backups kept.
@@ -273,6 +279,11 @@ type Ops interface {
 	// server if the old one runs them, and say whether they did.
 	MoveDNS(ctx context.Context, p Plan) (bool, error)
 	MoveVPN(ctx context.Context, p Plan) (bool, error)
+	// TakeOverBackups makes the new server carry on in the old one's
+	// backups at each place both can use, with the moved services'
+	// history, stops the old server backing up and takes its access away,
+	// then starts the new server's first backup there.
+	TakeOverBackups(ctx context.Context, p Plan, say func(string)) error
 }
 
 // Runner runs the plan on the lab's controller.
@@ -390,12 +401,9 @@ func (r *Runner) Run(ctx context.Context) {
 		}
 	}
 	if !p.Did(StepBackups) {
-		start(StepBackups, "Setting up "+p.NewName+"'s backups")
-		if err := r.Ops.SetUpBackups(ctx, p, say); err != nil {
-			fail("setting up "+p.NewName+"'s backups", err)
-			return
-		}
-		// SetUpBackups said what it did.
+		start(StepBackups, "Backing "+p.OldName+" up first, so that every service has a recent backup")
+		r.Ops.BackUpOld(ctx, p, say)
+		// BackUpOld said what happened.
 		p.Done, p.Now = append(p.Done, StepBackups), ""
 		save()
 	}
@@ -471,6 +479,15 @@ func (r *Runner) Run(ctx context.Context) {
 		} else {
 			save()
 		}
+	}
+	if !p.Did(StepTakeOver) {
+		start(StepTakeOver, p.NewName+" is taking over "+p.OldName+"'s backups")
+		if err := r.Ops.TakeOverBackups(ctx, p, say); err != nil {
+			fail("handing "+p.OldName+"'s backups to "+p.NewName, err)
+			return
+		}
+		p.Done, p.Now = append(p.Done, StepTakeOver), ""
+		save()
 	}
 	p.Phase, p.Finished = Done, r.now()
 	say("Everything has moved to " + p.NewName)

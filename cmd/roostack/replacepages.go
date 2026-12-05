@@ -10,6 +10,7 @@ import (
 
 	"roostack.cloud/roostack/internal/activity"
 	"roostack.cloud/roostack/internal/agent"
+	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/destination"
 	"roostack.cloud/roostack/internal/handover"
 	"roostack.cloud/roostack/internal/manager"
@@ -17,6 +18,7 @@ import (
 	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/usererr"
 	"roostack.cloud/roostack/internal/web"
+	"roostack.cloud/roostack/internal/words"
 	"roostack.cloud/roostack/units"
 )
 
@@ -306,18 +308,28 @@ func (r *replacer) UseDrive(ctx context.Context) error {
 	if !ok || !p.DriveMove {
 		return usererr.New("There's no backup drive to use.")
 	}
+	// The new server carries on in the old one's folder on the drive
+	// (manager.BackupFolder), whose key there goes once it has.
 	ref := destination.New(destination.Drive, p.DriveID)
-	if _, _, ok := r.c.mgr.BackupTargetOf(ctx, p.New); !ok {
-		return r.c.mgr.SetBackupDestination(ctx, p.New, ref)
-	}
+	_, _, hasMain := r.c.mgr.BackupTargetOf(ctx, p.New)
 	since := time.Now()
-	if err := r.c.mgr.AddBackupCopy(ctx, p.New, ref); err != nil {
+	var err error
+	if hasMain {
+		err = r.c.mgr.AddBackupCopy(ctx, p.New, ref)
+	} else {
+		err = r.c.mgr.SetBackupDestination(ctx, p.New, ref)
+	}
+	if err != nil {
 		return err
 	}
 	go func() {
 		ctx := context.Background()
 		if err := r.waitSetup(ctx, p.New, since); err != nil {
 			r.c.log.Error("adding the backup drive", "err", err)
+			return
+		}
+		r.c.mgr.TakeOverDrive(ctx, p.Old, p.New, ref)
+		if !hasMain {
 			return
 		}
 		if err := r.c.mgr.PromoteBackupCopy(ctx, p.New, ref); err != nil {
@@ -344,44 +356,54 @@ func (r *replacer) TakeOut(ctx context.Context) error {
 
 func (r *replacer) This() string { return r.c.id.ID }
 
-// SetUpBackups points the new server's backups at the old one's places it
-// can use too: the first as its main backup, the rest as copies.
-func (r *replacer) SetUpBackups(ctx context.Context, p replace.Plan, say func(string)) error {
+// BackUpOld backs the old server up before anything moves, so every
+// service has a recent backup: the new server backs up only once it has
+// taken the old one's backups over, at the end.
+func (r *replacer) BackUpOld(ctx context.Context, p replace.Plan, say func(string)) {
 	m := r.c.mgr
-	if _, title, ok := m.BackupTargetOf(ctx, p.New); ok {
-		say(fmt.Sprintf("%s backs up to %s already, which will stay as it is", p.NewName, title))
-		return nil
+	if _, _, ok := m.BackupTargetOf(ctx, p.Old); !ok {
+		say(fmt.Sprintf("%s has no backups to bring up to date", p.OldName))
+		return
 	}
-	facts, err := m.ReplaceFacts(ctx, p.Old, p.New)
+	run, err := m.BackUpNow(ctx, p.Old)
 	if err != nil {
+		say(fmt.Sprintf("%s's backup didn't finish (%s), so each service's latest backup is from before the replacement started",
+			p.OldName, words.FirstLine(strings.TrimSpace(err.Error()))))
+		return
+	}
+	say(fmt.Sprintf("%s backed up at %s", p.OldName, run.Finished.Local().Format("15:04")))
+}
+
+// TakeOverBackups makes the new server carry on in the old one's backups
+// at each place both can use, one at a time (it restarts Roostack for
+// each), then starts its first backup there.
+func (r *replacer) TakeOverBackups(ctx context.Context, p replace.Plan, say func(string)) error {
+	m := r.c.mgr
+	if err := m.BeginTakeOver(ctx, p.Old, p.New, say); err != nil {
 		return err
 	}
-	first := true
-	for _, pl := range facts.Places {
-		if !pl.Usable {
-			continue
+	places := m.TakeOverPlaces(ctx, p.Old, p.New)
+	for _, pl := range places {
+		if err := m.TakeOver(ctx, p.Old, p.New, pl); err != nil {
+			return fmt.Errorf("carrying on at %s: %w", pl.Title, err)
 		}
-		since := time.Now()
-		if first {
-			err = m.SetBackupDestination(ctx, p.New, pl.Ref)
-		} else {
-			err = m.AddBackupCopy(ctx, p.New, pl.Ref)
+		say(fmt.Sprintf("%s took over %s's backups at %s", p.NewName, p.OldName, pl.Title))
+		if err := r.waitReachable(ctx, p.New); err != nil {
+			return err
 		}
-		if err == nil {
-			err = r.waitSetup(ctx, p.New, since)
-		}
-		if err != nil {
-			return fmt.Errorf("backing up to %s: %w", pl.Title, err)
-		}
-		say(fmt.Sprintf("%s will back up to %s", p.NewName, pl.Title))
-		first = false
 	}
-	if first {
-		say(fmt.Sprintf("%s has no backups yet: %s backs up nowhere it can use too", p.NewName, p.OldName))
+	if _, _, ok := m.BackupTargetOf(ctx, p.New); !ok {
+		if !p.DriveMove {
+			say(fmt.Sprintf("%s has no backups yet: %s backed up nowhere it can use too", p.NewName, p.OldName))
+		}
 		return nil
 	}
-	// It restarts Roostack to use them: the moves wait for it.
-	return r.waitReachable(ctx, p.New)
+	if n := m.NodeByID(p.New); n != nil && n.Backups() != nil {
+		if err := n.Backups().RunNow(ctx); err == nil || errors.Is(err, backup.ErrAlreadyQueued) {
+			say(p.NewName + " is making its first backup")
+		}
+	}
+	return nil
 }
 
 // waitSetup waits for setting up a server's backups to end.

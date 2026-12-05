@@ -399,7 +399,8 @@ const (
 const MaxLabName = 80
 
 // ServerBackup is a server's backups in Roostack Cloud: Server is its
-// folder there (StorageRequest.Server), Name what the lab calls it, and
+// folder there (StorageRequest.Server: the server's ID, or the one of a
+// server it replaced and carries on from), Name what the lab calls it, and
 // Last when its last backup there finished (zero: none yet).
 type ServerBackup struct {
 	Server string    `json:"server"`

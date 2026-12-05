@@ -51,7 +51,10 @@
 //   - keychange.go: KeyChanges, changing the recovery key;
 //   - cloudreport.go: which servers back up to Roostack Cloud;
 //   - remotestorage.go: this lab's storage at other labs, as a backup
-//     destination.
+//     destination;
+//   - folder.go: each server's backup folder, the old server's for one
+//     that replaced it (SPEC.md §6.9, "Carrying on in another server's
+//     folder").
 //
 // Moving and restoring (SPEC.md §10.10):
 //   - transfer.go: transferJob, the steps a move and a restore share;
@@ -59,7 +62,10 @@
 //   - move.go: moving a service to another server, and the data kept;
 //   - lost.go: a lost server, and restoring its services elsewhere;
 //   - hold.go: a service held stopped after a restore or move whose
-//     databases didn't load (SPEC.md §6.9).
+//     databases didn't load (SPEC.md §6.9);
+//   - replace.go, replacepause.go: replacing a server with another, what
+//     its plan depends on, taking its backups over, and the lab's changes
+//     held meanwhile (SPEC.md §10.1, step 5).
 //
 // Storage for other labs (SPEC.md §10.10):
 //   - guests.go, guesthost.go: Guests, the labs that store backups here,

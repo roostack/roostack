@@ -211,17 +211,17 @@ func (m *Manager) proxyPorts(ctx context.Context) []int {
 // server reaches it (through the controller's proxy, as its own user
 // there: remoteServerUser) and as the controller does (directly, with the
 // lab's admin access there).
-func (m *Manager) remoteRepos(r RemoteStorage, labID, serverID string) (serverURL string, serverEnv []string, adminURL string, adminEnv []string) {
+func (m *Manager) remoteRepos(r RemoteStorage, labID, serverID, folder string) (serverURL string, serverEnv []string, adminURL string, adminEnv []string) {
 	// rest-server takes at most two levels, and a user reaches only the
 	// first level named after it (--private-repos), as on a server's
-	// disk.
-	path := "/" + serverID + "/" + labID
+	// disk: the server's folder (folder.go).
+	path := "/" + folder + "/" + labID
 	host := m.addressOf(m.Lab.NodeID)
 	if serverID == m.Lab.NodeID {
 		host = "127.0.0.1"
 	}
 	serverURL = fmt.Sprintf("rest:http://%s:%d%s", host, r.ProxyPort, path)
-	serverEnv = []string{"RESTIC_REST_USERNAME=" + serverID, "RESTIC_REST_PASSWORD=" + r.Servers[serverID]}
+	serverEnv = []string{"RESTIC_REST_USERNAME=" + folder, "RESTIC_REST_PASSWORD=" + r.Servers[folder]}
 	adminURL, adminEnv = remoteAdmin(r, serverURL)
 	return
 }
@@ -243,8 +243,11 @@ func remoteAdmin(r RemoteStorage, serverURL string) (string, []string) {
 // store (SPEC.md §10.10, review M21), so a server that's taken over can't
 // add to its siblings' backups there or read them: a password kept in the
 // lab's record, whose hash the host is given over the guest API (again
-// each time, in case it lost it). It returns the record with it.
+// each time, in case it lost it). The user is named after the server's
+// folder (folder.go), which is what it reaches there. It returns the
+// record with it.
 func (m *Manager) remoteServerUser(ctx context.Context, ref, serverID string) (RemoteStorage, error) {
+	folder := m.BackupFolder(ctx, serverID)
 	m.remoteConfigMu.Lock()
 	defer m.remoteConfigMu.Unlock()
 	d, err := m.destinationOf(ctx, ref)
@@ -253,7 +256,7 @@ func (m *Manager) remoteServerUser(ctx context.Context, ref, serverID string) (R
 	}
 	r := d.remote
 	r.Ref = ref
-	pw := r.Servers[serverID]
+	pw := r.Servers[folder]
 	var hash string
 	if pw == "" {
 		pw, hash, err = labnet.NewPassword()
@@ -263,16 +266,16 @@ func (m *Manager) remoteServerUser(ctx context.Context, ref, serverID string) (R
 	if err != nil {
 		return r, err
 	}
-	if err := labnet.SetGuestUser(ctx, r.HostAddr, r.User, r.AdminPassword, serverID, hash); err != nil {
+	if err := labnet.SetGuestUser(ctx, r.HostAddr, r.User, r.AdminPassword, folder, hash); err != nil {
 		return r, usererr.New("%s didn't take a user for %s: %v. Check their lab is running and try again.", r.HostName, m.nameOf(serverID), err)
 	}
-	if r.Servers[serverID] == pw {
+	if r.Servers[folder] == pw {
 		return r, nil
 	}
 	if r.Servers == nil {
 		r.Servers = map[string]string{}
 	}
-	r.Servers[serverID] = pw
+	r.Servers[folder] = pw
 	cfg, _ := json.Marshal(r)
 	p := d.provider
 	p.Config = string(cfg)
@@ -282,16 +285,18 @@ func (m *Manager) remoteServerUser(ctx context.Context, ref, serverID string) (R
 // removeRemoteUsers removes a server's users at other labs (it's leaving
 // the lab), and forgets their passwords.
 func (m *Manager) removeRemoteUsers(ctx context.Context, act *activity.Log, serverID string) {
-	if m.BackupStore == nil {
+	// A server that replaced it carries on in its folder, with that user.
+	if m.BackupStore == nil || m.folderShared(ctx, serverID) {
 		return
 	}
+	folder := m.BackupFolder(ctx, serverID)
 	m.remoteConfigMu.Lock()
 	defer m.remoteConfigMu.Unlock()
 	for _, r := range m.RemoteStorages(ctx) {
-		if r.Servers[serverID] == "" {
+		if r.Servers[folder] == "" {
 			continue
 		}
-		if err := labnet.RemoveGuestUser(ctx, r.HostAddr, r.User, r.AdminPassword, serverID); err != nil {
+		if err := labnet.RemoveGuestUser(ctx, r.HostAddr, r.User, r.AdminPassword, folder); err != nil {
 			act.Printf("Couldn't remove %s's user at %s (%v): it can't reach it without this lab's network anyway.",
 				m.nameOf(serverID), r.HostName, err)
 			m.Log.Warn("removing a server's user at another lab", "server", serverID, "host", r.HostName, "err", err)
@@ -302,11 +307,34 @@ func (m *Manager) removeRemoteUsers(ctx context.Context, act *activity.Log, serv
 		if err != nil {
 			continue
 		}
-		delete(r.Servers, serverID)
+		delete(r.Servers, folder)
 		cfg, _ := json.Marshal(r)
 		p.Config = string(cfg)
 		if err := m.BackupStore.UpdateBackupProvider(ctx, p); err != nil {
 			m.Log.Warn("forgetting a removed server's password at another lab", "err", err)
+		}
+	}
+}
+
+// forgetRemotePasswords forgets the passwords of a folder's users at other
+// labs, so that the next server set up there gets a new one and the one
+// before can't reach it any more (a replacement's take-over).
+func (m *Manager) forgetRemotePasswords(ctx context.Context, folder string) {
+	m.remoteConfigMu.Lock()
+	defer m.remoteConfigMu.Unlock()
+	for _, r := range m.RemoteStorages(ctx) {
+		if r.Servers[folder] == "" {
+			continue
+		}
+		p, err := m.provider(ctx, destination.Parse(r.Ref).ID)
+		if err != nil {
+			continue
+		}
+		delete(r.Servers, folder)
+		cfg, _ := json.Marshal(r)
+		p.Config = string(cfg)
+		if err := m.BackupStore.UpdateBackupProvider(ctx, p); err != nil {
+			m.Log.Warn("forgetting a password at another lab", "err", err)
 		}
 	}
 }

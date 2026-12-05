@@ -433,3 +433,73 @@ func TestUnreadableFolder(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// A server that replaced another carries on in its folder: its backup as
+// the controller is offered there only with the controller's seal for
+// that folder, made with the recovery key (backup.Seal); one a node made
+// without the key, or for another folder, isn't (review M26).
+func TestSealedFolder(t *testing.T) {
+	t.Parallel()
+	bin := restictest.Bin(t)
+	ctx := context.Background()
+	keys := t.TempDir()
+	key := filepath.Join(keys, "recovery-key")
+	write(t, key, "the lab's recovery key\n")
+	disk := t.TempDir()
+	id := nodeid.Identity{ID: "n-2222222222", Name: "nuc-2025"} // carrying on in nuc's folder
+	for _, c := range []struct {
+		name, folder string
+		seal         *backup.Seal
+		offered      bool
+	}{
+		{"sealed", "n-0123456789", &backup.Seal{}, true},
+		{"no seal", "n-0123456789", nil, false},
+		{"another key", "n-0123456789", func() *backup.Seal { s := backup.MakeSeal("a guess", id.ID, "n-0123456789"); return &s }(), false},
+		{"another folder", "n-0123456789", func() *backup.Seal {
+			s := backup.MakeSeal("the lab's recovery key", id.ID, "n-1111111111")
+			return &s
+		}(), false},
+	} {
+		root := t.TempDir()
+		paths := config.Paths{StateDir: filepath.Join(root, "state")}
+		write(t, filepath.Join(paths.StateDir, "lab.yaml"), "domain: lab.example.com\n")
+		if err := id.Save(paths.StateDir); err != nil {
+			t.Fatal(err)
+		}
+		os.MkdirAll(labnet.IdentityDir(paths.StateDir), 0o700)
+		m, _ := json.Marshal(labnet.Membership{Role: config.RoleController})
+		write(t, labnet.MembershipFile(paths.StateDir), string(m))
+		switch {
+		case c.seal != nil && c.seal.MAC == "":
+			write(t, backup.KeyFile(paths), "the lab's recovery key\n")
+			if err := backup.WriteSeal(paths, id.ID, c.folder); err != nil {
+				t.Fatal(err)
+			}
+			os.Remove(backup.KeyFile(paths))
+		case c.seal != nil:
+			data, _ := json.Marshal(c.seal)
+			write(t, backup.SealFile(paths), string(data))
+		}
+		dir := filepath.Join(disk, c.name, "roostack", "lab-1", c.folder)
+		r := &backup.Repo{Bin: bin, URL: dir, PasswordFile: key, CacheDir: filepath.Join(keys, "cache")}
+		if err := r.Init(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Backup(ctx, backup.BackupOptions{Paths: []string{paths.StateDir}, Tags: []string{backup.TagRoostack, backup.TagServer}}); err != nil {
+			t.Fatal(err)
+		}
+		f := &Finder{OpenRepo: func(url string, env []string) *backup.Repo {
+			return &backup.Repo{Bin: bin, URL: url, PasswordFile: key, CacheDir: filepath.Join(keys, "cache")}
+		}}
+		found, unopened, err := f.Find(ctx, Source{Kind: "folder", Folder: filepath.Join(disk, c.name)})
+		if c.offered {
+			if err != nil || len(found) != 1 || found[0].ServerID != id.ID || found[0].Folder != c.folder {
+				t.Errorf("%s: found %+v, %+v, %v", c.name, found, unopened, err)
+			}
+			continue
+		}
+		if len(found) != 0 || len(unopened) != 1 || !unopened[0].Forged {
+			t.Errorf("%s: offered: %+v, %+v, %v", c.name, found, unopened, err)
+		}
+	}
+}

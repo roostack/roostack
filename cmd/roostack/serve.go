@@ -482,7 +482,10 @@ func (c *controller) wireCloud() error {
 			return link.StorageKeys(ctx, cloudapi.StorageRequest{Purpose: cloudapi.StorageBackup, Server: server})
 		}
 		self := lab.NodeID
-		c.cloudKeys.set(func(ctx context.Context) (cloudapi.StorageKeys, error) { return c.storageKeys(ctx, self) })
+		// Its folder may be the server's it replaced (manager.BackupFolder).
+		c.cloudKeys.set(func(ctx context.Context) (cloudapi.StorageKeys, error) {
+			return c.storageKeys(ctx, c.mgr.BackupFolder(ctx, self))
+		})
 	}
 	// The relay in the lab's settings without a link (unlinked before
 	// Unrelayed turned it off, or Cloud turned off here): off, so nothing
@@ -655,6 +658,13 @@ func (c *controller) wireBackups() {
 	}
 	mgr.EnsureRecoveryKey = func() error { return setup.EnsureRecoveryKey(lab.Paths) }
 	mgr.OpenRepo = repoOpener(lab)
+	// The controller's seal, for a folder that isn't its own (SPEC.md
+	// §6.9): kept now, as a hand-over may have brought a folder with the
+	// lab, and whenever it changes.
+	mgr.SealFolder = func(folder string) error { return backup.WriteSeal(lab.Paths, lab.NodeID, folder) }
+	if err := mgr.SealFolder(mgr.BackupFolder(c.ctx, lab.NodeID)); err != nil {
+		c.log.Error("keeping the controller's seal for its backup folder", "err", err)
+	}
 	mgr.Drives = c.agent
 }
 

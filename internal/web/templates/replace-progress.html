@@ -44,13 +44,14 @@
     <p>{{$.Plan.DriveName}} is plugged into {{$.Plan.NewName}} now.</p>
     <div class="actions-row"><button type="submit" class="secondary">Make it {{$.Plan.NewName}}'s main backup</button></div>
   </form>
-  {{else if and $.Plan.DriveMove (not .DriveUsed)}}<p>Plug {{$.Plan.DriveName}} into {{$.Plan.NewName}}, and Roostack will offer it here as {{$.Plan.NewName}}'s main backup.</p>{{end}}
+  {{else if and $.Plan.DriveMove (not .DriveUsed)}}<p>Plug {{$.Plan.DriveName}} into {{$.Plan.NewName}}, and Roostack will offer it here as {{$.Plan.NewName}}'s main backup,
+    carrying on in {{$.Plan.OldName}}'s backups on it.</p>{{end}}
   {{with .Reminders}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
   <p>Then open a service or two, and sign in, to check they work.</p>
   <p class="hint">Once you take {{$.Plan.OldName}} out, it will stop being part of the lab and keep nothing of it{{if .Backup.IsZero}}, and since {{$.Plan.NewName}}
     hasn't backed up yet, {{$.Plan.NewName}} will have the only copy of anything that's changed since {{$.Plan.OldName}}'s last backup{{end}}.
     {{$.Plan.OldName}}'s disk will still have what it had: erase it before you give it away or recycle it.
-    {{$.Plan.OldName}}'s backups will stay, so you can still restore a service from them.</p>
+    The backups {{$.Plan.OldName}} made are part of {{$.Plan.NewName}}'s now, so you can still restore a service from them.</p>
   <div class="actions-row">
     {{confirm "/replace/take-out" (printf "Take %s out of the lab?" $.Plan.OldName) (printf "Take %s out of the lab" $.Plan.OldName) "danger"}}
     <a class="button secondary" href="/servers">Not yet</a>

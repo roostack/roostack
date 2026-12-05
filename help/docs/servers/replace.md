@@ -3,8 +3,8 @@
 When a server is old, slow, or about to fail, the Owner can swap it for a
 new computer. Roostack will move everything on it to the new one, step by
 step: its services, the lab controller's job if it has it, the lab's DNS
-server and VPN, and its backups' places. You'll then take the old server
-out of the lab.
+server and VPN, and its backups, which the new computer will carry on
+with. You'll then take the old server out of the lab.
 
 It works for any server, the one running the lab included, and for a lab
 of only one server.
@@ -29,11 +29,10 @@ of only one server.
       libraries on the old server, can only be removed for now;
     - when the old server runs the lab, the same questions as
       [Make another server the lab controller](controller.md);
-    - where the new computer will back up: the old server's places that it
-      can use too, each in a folder of its own. A drive plugged into the
-      old server can't be used from there: tick that you'll move it, and
-      once everything has moved Roostack will offer it as the new
-      computer's main backup;
+    - where the new computer will carry on with the old server's backups
+      (below). A drive plugged into the old server can't be used from
+      there: tick that you'll move it, and once everything has moved
+      Roostack will offer it as the new computer's main backup;
     - what you'll need to change on your router.
 4. Enter your password and a code from your authenticator app, and choose
    **Start moving**.
@@ -47,6 +46,20 @@ step fails, changes will keep waiting until you choose **Try again** or
 **Stop replacing**. While the lab controller's job moves,
 Roostack's pages will pause for a minute, then open again served by the
 new computer.
+
+## Backups
+
+Roostack will back the old server up before anything moves, so every
+service has a recent backup. Once everything has moved, the new computer
+will carry on in the old server's backups at each of its places that the
+new one can use too, such as Roostack Cloud or a storage provider. Each
+service then keeps all its backups in one place, from before and after
+the move, and nothing is stored twice. The old server will stop backing
+up and lose its access there, and the new computer will make its first
+backup straight away.
+
+Services that have moved won't be backed up again until then, so it's
+best to let the replacement run straight through.
 
 ## If a step fails
 
@@ -65,8 +78,8 @@ that can't be undone: the old server will stop being part of the lab and
 keep nothing of it. Its disk will still have what it had, so erase it
 before you give it away or recycle it.
 
-The old server's backups will stay where they were (apart from those on its
-own disk), so you can still restore a service from them.
+The backups the old server made are part of the new computer's now (apart
+from those on its own disk), so you can still restore a service from them.
 
 ??? info "Technical details"
     The plan is kept in the controller's database (the setting `replace`),
@@ -77,6 +90,15 @@ own disk), so you can still restore a service from them.
     backups on a drive or folder of its own don't stop it: the new
     controller forgets them, as the old server is leaving. Its log is on
     the moving page under Technical details.
+
+    Every server backs up in a folder named after it at each place
+    (`roostack/<lab>/<server>`). The new computer keeps the old server's
+    folder rather than starting its own, with a key of its own in each
+    repository and the old server's taken away. Since a server's folder
+    then isn't named after it, the lab controller seals its backups with
+    a key made from the recovery key (`backup-seal.json` in its state), so
+    that a [full-lab restore](../backups/restore.md) can still tell its
+    backups from one another server made.
 
     Not yet: moving media libraries, a backup store other servers use, the
     lab's edge, or other labs' backups to the new computer. The plan's

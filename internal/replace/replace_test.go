@@ -49,9 +49,10 @@ func (f *fakeOps) step(s string) error {
 	return nil
 }
 
-func (f *fakeOps) This() string { return f.this }
-func (f *fakeOps) SetUpBackups(context.Context, Plan, func(string)) error {
-	return f.step("backups")
+func (f *fakeOps) This() string                                  { return f.this }
+func (f *fakeOps) BackUpOld(context.Context, Plan, func(string)) { f.step("backups") }
+func (f *fakeOps) TakeOverBackups(context.Context, Plan, func(string)) error {
+	return f.step("take-over")
 }
 func (f *fakeOps) MoveService(_ context.Context, name, to, way string) error {
 	return f.step("move " + name + " " + way)
@@ -90,7 +91,7 @@ func TestRunNode(t *testing.T) {
 	Save(ctx, s, plan())
 	r := &Runner{Settings: s, Ops: ops}
 	r.Run(ctx)
-	want := []string{"backups", "move vault copy", "move mealie copy", "move photos backup", "remove plex", "dns", "vpn"}
+	want := []string{"backups", "move vault copy", "move mealie copy", "move photos backup", "remove plex", "dns", "vpn", "take-over"}
 	if !slices.Equal(ops.did, want) {
 		t.Fatalf("steps\n got %q\nwant %q", ops.did, want)
 	}
@@ -120,8 +121,24 @@ func TestRunFailsAndTriesAgain(t *testing.T) {
 	p.Err = ""
 	Save(ctx, s, p)
 	r.Run(ctx)
-	if want := []string{"move mealie copy", "move photos backup", "remove plex", "dns", "vpn"}; !slices.Equal(ops.did, want) {
+	if want := []string{"move mealie copy", "move photos backup", "remove plex", "dns", "vpn", "take-over"}; !slices.Equal(ops.did, want) {
 		t.Fatalf("trying again\n got %q\nwant %q", ops.did, want)
+	}
+	// Taking the backups over fails: trying again does only that.
+	p, _, _ = Load(ctx, s)
+	p.Phase, p.Done = Moving, slices.DeleteFunc(p.Done, func(d string) bool { return d == StepTakeOver })
+	Save(ctx, s, p)
+	ops.did, ops.fail = nil, map[string]error{"take-over": errors.New("Roostack Cloud didn't answer")}
+	r.Run(ctx)
+	if p, _, _ = Load(ctx, s); p.Err != "The replacement stopped while handing nuc's backups to nuc-2025: Roostack Cloud didn't answer" {
+		t.Fatalf("after the take-over failed: %+v", p)
+	}
+	p.Err = ""
+	Save(ctx, s, p)
+	ops.did = nil
+	r.Run(ctx)
+	if want := []string{"take-over"}; !slices.Equal(ops.did, want) {
+		t.Fatalf("trying the take-over again\n got %q\nwant %q", ops.did, want)
 	}
 }
 
@@ -143,7 +160,7 @@ func TestRunController(t *testing.T) {
 	// The new controller, which received the plan in the bundle.
 	nw := &fakeOps{this: "n-2"}
 	(&Runner{Settings: s, Ops: nw}).Run(ctx)
-	if want := []string{"old-drive", "dns", "vpn"}; !slices.Equal(nw.did, want) {
+	if want := []string{"old-drive", "dns", "vpn", "take-over"}; !slices.Equal(nw.did, want) {
 		t.Fatalf("on the new controller\n got %q\nwant %q", nw.did, want)
 	}
 	if p, _, _ := Load(ctx, s); p.Phase != Done || !p.Did(StepHandover) {

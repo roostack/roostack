@@ -57,6 +57,10 @@ type Settings interface {
 	// PromoteBackupCopy makes a copy the main backup, and the main backup a
 	// copy (old names it), keeping both repositories and their keys.
 	PromoteBackupCopy(ctx context.Context, name string, old BackupCopy) error
+	// StopBackups stops the server backing up anywhere: a server that
+	// replaced it carries on in its repositories (SPEC.md §10.1, step 5).
+	// It restarts Roostack.
+	StopBackups(ctx context.Context) error
 }
 
 // BackupCopy is an extra copy of a server's backups, somewhere else.
@@ -382,6 +386,19 @@ func (h *HostSettings) SetBackupDestination(ctx context.Context, d BackupDestina
 		return fmt.Errorf("saving the backup destination: %w", err)
 	}
 	// Backups are set up when Roostack starts.
+	h.Restart()
+	return nil
+}
+
+func (h *HostSettings) StopBackups(ctx context.Context) error {
+	if err := config.Update(h.LabPath, func(l *config.Lab) {
+		l.Backup.Repository, l.Backup.Env, l.Backup.PrunedByController, l.Backup.Cloud = "", nil, false, false
+		l.Backup.Drive, l.Backup.Copies = config.BackupDrive{}, nil
+	}); err != nil {
+		return fmt.Errorf("stopping backups: %w", err)
+	}
+	// Its key file stays: on the controller it's the recovery key, and
+	// elsewhere the repositories no longer have it.
 	h.Restart()
 	return nil
 }

@@ -12,8 +12,8 @@ import (
 // CloudBackups are the lab's servers that back up to Roostack Cloud (their
 // main backup, or a copy), each with when its last backup there finished,
 // for the lab's report to Cloud (SPEC.md §6.6): the lab's page in Cloud
-// shows them. Server is the server's ID, as its folder in Cloud is named
-// (StorageRequest.Server). A server that can't be asked is listed with
+// shows them. Server is the server's folder in Cloud (StorageRequest.Server):
+// its ID, or the one of the server it replaced (BackupFolder). A server that can't be asked is listed with
 // no time.
 func (m *Manager) CloudBackups(ctx context.Context) ([]cloudapi.ServerBackup, error) {
 	out := []cloudapi.ServerBackup{}
@@ -43,7 +43,8 @@ func (m *Manager) CloudBackups(ctx context.Context) ([]cloudapi.ServerBackup, er
 		if !main && len(repos) == 0 {
 			continue
 		}
-		b := cloudapi.ServerBackup{Server: id, Name: n.Identity().Name}
+		// Its folder, which may be the one of the server it replaced.
+		b := cloudapi.ServerBackup{Server: m.BackupFolder(ctx, id), Name: n.Identity().Name}
 		if bk := n.Backups(); bk != nil {
 			nctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			st, err := bk.Status(nctx)

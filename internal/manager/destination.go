@@ -147,7 +147,7 @@ func (m *Manager) access(ctx context.Context, serverID string, d resolvedDest, t
 		if d.isB2() && t.ScopedKey != "" {
 			labID, _ := m.labID(ctx)
 			return Access{B2: true, HidesOnly: true, Versioned: true,
-				KeepsHidden: m.keepsHidden(ctx, d.s3, backup.ServerFolder(d.s3.Prefix, labID, serverID)+"/")}
+				KeepsHidden: m.keepsHidden(ctx, d.s3, backup.ServerFolder(d.s3.Prefix, labID, m.BackupFolder(ctx, serverID))+"/")}
 		}
 		if d.isB2() {
 			return Access{B2: true, CanDelete: true, Versioned: true}

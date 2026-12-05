@@ -99,7 +99,7 @@ func TestReplacePages(t *testing.T) {
 	u, _ := h.store.ListUsers(context.Background())
 	totp := func(n int) string {
 		full, _ := h.store.UserByUsername(context.Background(), u[0].Username)
-		c, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(time.Duration(n)*31*time.Second))
+		c, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(time.Duration(n)*30*time.Second))
 		return c
 	}
 	// Plex can't move: moving it isn't accepted.

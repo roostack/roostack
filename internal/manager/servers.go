@@ -854,8 +854,13 @@ func (m *Manager) markRemoved(ctx context.Context, id string) {
 	}
 	targets, _ := m.BackupStore.BackupTargets(ctx)
 	copies, _ := m.BackupStore.BackupCopies(ctx)
-	for _, t := range append(targets, copies...) {
+	all := append(targets, copies...)
+	for _, t := range all {
 		if t.ServerID != id || destination.Parse(t.Provider).Kind == destination.Setup {
+			continue
+		}
+		// A server that replaced it carries on in this repository.
+		if slices.ContainsFunc(all, func(o store.BackupTarget) bool { return o.ServerID != id && o.Repository == t.Repository }) {
 			continue
 		}
 		repo, err := m.adminRepo(ctx, t)

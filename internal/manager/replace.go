@@ -2,12 +2,17 @@ package manager
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"time"
 
+	"roostack.cloud/roostack/internal/activity"
+	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/destination"
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/state"
+	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/words"
 )
 
@@ -31,8 +36,9 @@ type ReplaceService struct {
 type ReplacePlace struct {
 	Ref, Title string
 	Main       bool
-	// Usable: the new server can use it, in a folder of its own. A drive
-	// or folder on the old server, or the old server's own disk, isn't.
+	// Usable: the new server can carry on there, in the old server's
+	// folder. A drive or folder on the old server, the old server's own
+	// disk, or the new server's, isn't.
 	Usable bool
 	// DriveID and DriveName name a drive plugged into the old server.
 	DriveID, DriveName string
@@ -95,10 +101,10 @@ func (m *Manager) ReplaceFacts(ctx context.Context, old, new string) (ReplaceFac
 
 	// Where the old server backs up.
 	if t, title, ok := m.BackupTargetOf(ctx, old); ok {
-		f.Places = append(f.Places, m.replacePlace(ctx, old, t.Provider, title, true))
+		f.Places = append(f.Places, m.replacePlace(ctx, old, new, t.Provider, title, true))
 	}
 	for _, c := range m.BackupCopiesOf(ctx, old) {
-		f.Places = append(f.Places, m.replacePlace(ctx, old, c.Ref, c.Title, false))
+		f.Places = append(f.Places, m.replacePlace(ctx, old, new, c.Ref, c.Title, false))
 	}
 
 	// Jobs it does for others.
@@ -139,15 +145,234 @@ func (m *Manager) backupMovable(ctx context.Context, id string) (string, bool) {
 }
 
 // replacePlace describes one of the old server's backup places.
-func (m *Manager) replacePlace(ctx context.Context, old, ref, title string, main bool) ReplacePlace {
+func (m *Manager) replacePlace(ctx context.Context, old, new, ref, title string, main bool) ReplacePlace {
 	p := ReplacePlace{Ref: ref, Title: title, Main: main}
 	switch r := destination.Parse(ref); r.Kind {
 	case destination.Cloud, destination.Provider:
 		p.Usable = true
 	case destination.Server:
-		p.Usable = r.ID != old
+		// Not the new server's own disk either: it can't back up to itself.
+		p.Usable = r.ID != old && r.ID != new
 	case destination.Drive:
 		p.DriveID, p.DriveName = r.ID, m.driveTitle(ctx, old, ref)
 	}
 	return p
+}
+
+// Taking over the old server's backups, once everything has moved
+// (SPEC.md §10.1, step 5; §6.9, "Carrying on in another server's
+// folder"): the new server carries on in the old server's folder at each
+// place both can use, with the moved services' history, and the old
+// server stops backing up and loses its access there.
+
+// BeginTakeOver makes new back up in old's folder from now on, forgets
+// new's own backups so far (they hold only its own settings, and stay
+// where they are), and stops old backing up. It does nothing the second
+// time, once new's folder is old's.
+func (m *Manager) BeginTakeOver(ctx context.Context, old, new string, say func(string)) error {
+	folder := m.BackupFolder(ctx, old)
+	if m.BackupFolder(ctx, new) == folder {
+		return nil
+	}
+	if m.BackupStore != nil {
+		if _, _, ok := m.BackupTargetOf(ctx, new); ok {
+			say(fmt.Sprintf("%s's own backups so far, of its settings only, will stay where they are", m.nameOf(new)))
+		}
+		targets, _ := m.BackupStore.BackupTargets(ctx)
+		copies, _ := m.BackupStore.BackupCopies(ctx)
+		for _, t := range targets {
+			if t.ServerID == new {
+				m.deleteScopedKey(ctx, t)
+				if err := m.BackupStore.RemoveBackupTarget(ctx, new); err != nil {
+					return err
+				}
+			}
+		}
+		for _, t := range copies {
+			if t.ServerID == new {
+				m.deleteScopedKey(ctx, t)
+				if err := m.BackupStore.RemoveBackupCopy(ctx, new, t.Provider); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if err := m.setBackupFolder(ctx, new, folder); err != nil {
+		return err
+	}
+	if n := m.node(old); n != nil && n.Settings() != nil {
+		if err := n.Settings().StopBackups(ctx); err != nil {
+			say(fmt.Sprintf("Roostack couldn't tell %s to stop backing up (%v), but it won't be able to once %s has taken over",
+				m.nameOf(old), words.FirstLine(err.Error()), m.nameOf(new)))
+		} else {
+			say(m.nameOf(old) + " stopped backing up")
+		}
+	}
+	// Its users at other labs get new passwords as the new server takes
+	// them over, so the old one can't reach them.
+	m.forgetRemotePasswords(ctx, folder)
+	return nil
+}
+
+// TakeOverPlace is one of the old server's places the new one will
+// carry on at.
+type TakeOverPlace struct {
+	Ref, Title string
+	Main       bool
+}
+
+// TakeOverPlaces are the old server's places that the new one can use
+// too and hasn't finished taking over (the old server's record there
+// goes last), its main backup first.
+func (m *Manager) TakeOverPlaces(ctx context.Context, old, new string) []TakeOverPlace {
+	var out []TakeOverPlace
+	add := func(ref, title string, main bool) {
+		if p := m.replacePlace(ctx, old, new, ref, title, main); p.Usable {
+			out = append(out, TakeOverPlace{Ref: ref, Title: title, Main: main})
+		}
+	}
+	if t, title, ok := m.BackupTargetOf(ctx, old); ok {
+		add(t.Provider, title, true)
+	}
+	for _, c := range m.BackupCopiesOf(ctx, old) {
+		add(c.Ref, c.Title, false)
+	}
+	return out
+}
+
+// TakeOver makes new carry on at one of old's places: its main backup if
+// it has none yet, else a copy. The server restarts Roostack to use it,
+// which, when it's the controller, may stop this halfway: done again, it
+// carries on from there. The old server's record there goes once the new
+// one has its own, with its key in the repository and its scoped key.
+func (m *Manager) TakeOver(ctx context.Context, old, new string, p TakeOverPlace) error {
+	n := m.node(new)
+	if n == nil || n.Settings() == nil {
+		return fmt.Errorf("Roostack can't reach %s", m.nameOf(new))
+	}
+	choice, err := m.choiceFor(ctx, new, p.Ref)
+	if err != nil {
+		return err
+	}
+	if choice == nil {
+		return fmt.Errorf("%s can't back up to %s", m.nameOf(new), inSentence(p.Title))
+	}
+	before, _ := m.recordAt(ctx, old, p.Ref)
+	act := m.Activity.Start(activity.BackupSetupFor(new), fmt.Sprintf("%s taking over %s's backups at %s", m.nameOf(new), m.nameOf(old), inSentence(p.Title)))
+	mine, main := m.recordAt(ctx, new, p.Ref)
+	switch {
+	case mine.ServerID != "":
+		act.Step("%s carries on there already", capital(m.nameOf(new)))
+	default:
+		_, _, hasMain := m.BackupTargetOf(ctx, new)
+		main = !hasMain
+		if main {
+			err = m.setUpRepository(ctx, act, new, n, *choice)
+		} else {
+			err = m.setUpCopy(ctx, act, new, n, *choice)
+		}
+	}
+	if err == nil && before.ServerID != "" {
+		err = m.forgetTakenOver(ctx, act, old, new, before, main)
+	}
+	act.Finish(err)
+	return err
+}
+
+// forgetTakenOver forgets the old server's record at a place the new one
+// has taken over, keeping when its backups there started, and takes its
+// key in the repository away.
+func (m *Manager) forgetTakenOver(ctx context.Context, act *activity.Log, old, new string, before store.BackupTarget, main bool) error {
+	now, _ := m.recordAt(ctx, new, before.Provider)
+	if repo, err := m.adminRepo(ctx, now); err == nil {
+		if n, err := repo.RemoveKeysOf(ctx, old); err != nil {
+			act.Printf("Couldn't take %s's key away there: %s", m.nameOf(old), words.FirstLine(err.Error()))
+		} else if n > 0 {
+			act.Printf("Took %s's key away there", m.nameOf(old))
+		}
+	}
+	m.deleteScopedKey(ctx, before)
+	var err error
+	if _, oldMain := m.recordAt(ctx, old, before.Provider); oldMain {
+		err = m.BackupStore.RemoveBackupTarget(ctx, old)
+	} else {
+		err = m.BackupStore.RemoveBackupCopy(ctx, old, before.Provider)
+	}
+	if err != nil {
+		return err
+	}
+	// Only now, so that the two records never tie for a store's user
+	// (storageFor): the new one's backups there started with the old one's.
+	if now.ServerID != "" && !before.Created.IsZero() {
+		now.Created = before.Created
+		save := m.BackupStore.SetBackupCopy
+		if main {
+			save = m.BackupStore.SetBackupTarget
+		}
+		err = save(ctx, now)
+	}
+	m.Apply() // a store's users
+	return err
+}
+
+// deleteScopedKey deletes a record's Backblaze key limited to its folder,
+// if it has one.
+func (m *Manager) deleteScopedKey(ctx context.Context, t store.BackupTarget) {
+	if t.ScopedKey == "" {
+		return
+	}
+	d, err := m.destinationOf(ctx, t.Provider)
+	if err != nil || !d.isB2() {
+		return
+	}
+	if err := m.b2(d.s3).DeleteKey(ctx, t.ScopedKey); err != nil {
+		m.Log.Warn("deleting a Backblaze key", "server", m.nameOf(t.ServerID), "err", err)
+	}
+}
+
+// TakeOverDrive takes the old server's key away from its repository on a
+// drive the new server has carried on at (Replace's UseDrive).
+func (m *Manager) TakeOverDrive(ctx context.Context, old, new, ref string) {
+	t, _ := m.recordAt(ctx, new, ref)
+	if t.ServerID == "" {
+		return
+	}
+	if repo, err := m.adminRepo(ctx, t); err == nil {
+		if _, err := repo.RemoveKeysOf(ctx, old); err != nil {
+			m.Log.Warn("taking the old server's key away on its drive", "server", m.nameOf(old), "err", err)
+		}
+	}
+}
+
+// recordAt is a server's record at a place, and whether it's its main
+// backup (rather than a copy); a zero record if it has none there.
+func (m *Manager) recordAt(ctx context.Context, server, ref string) (store.BackupTarget, bool) {
+	if t, _, ok := m.BackupTargetOf(ctx, server); ok && t.Provider == ref {
+		return t, true
+	}
+	if m.BackupStore != nil {
+		if cs, err := m.BackupStore.BackupCopies(ctx); err == nil {
+			for _, c := range cs {
+				if c.ServerID == server && c.Provider == ref {
+					return c, false
+				}
+			}
+		}
+	}
+	return store.BackupTarget{}, false
+}
+
+// BackUpNow backs a server up at once and waits for it: the backup's run,
+// or why it didn't happen or finish.
+func (m *Manager) BackUpNow(ctx context.Context, id string) (*store.BackupRun, error) {
+	n := m.node(id)
+	if n == nil || n.Backups() == nil {
+		return nil, fmt.Errorf("Roostack can't reach %s", m.nameOf(id))
+	}
+	b := n.Backups()
+	started := time.Now()
+	if err := b.RunNow(ctx); err != nil && !errors.Is(err, backup.ErrAlreadyQueued) {
+		return nil, err
+	}
+	return waitBackup(ctx, b, started)
 }

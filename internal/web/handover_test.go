@@ -82,7 +82,7 @@ func TestHandoverPages(t *testing.T) {
 	u, _ := h.store.ListUsers(context.Background())
 	totp := func() string {
 		full, _ := h.store.UserByUsername(context.Background(), u[0].Username)
-		c, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(time.Duration(len(fh.started)+1)*31*time.Second))
+		c, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(time.Duration(len(fh.started)+1)*30*time.Second))
 		return c
 	}
 	// Without the router's tick, or with a wrong password: not started.
@@ -162,7 +162,7 @@ func TestHandoverCrossing(t *testing.T) {
 	}
 	u, _ := h.store.ListUsers(context.Background())
 	full, _ := h.store.UserByUsername(context.Background(), u[0].Username)
-	code, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(31*time.Second))
+	code, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(30*time.Second))
 	h.post("/servers/n-0000000002/controller", url.Values{"network": {"home"}, "wayin": {"edge:n-0000000001"}, "dial": {"203.0.113.5:51820"},
 		"endpoint": {"192.168.1.31:51820"}, "password": {"a long password"}, "code": {code}}, h.srv.URL)
 	if len(fh.started) != 1 {

@@ -356,7 +356,7 @@ func replaceSteps(p replace.Plan) []replaceStep {
 		}
 		out = append(out, st)
 	}
-	add(replace.StepBackups, "Setting up "+p.NewName+"'s backups", p.NewName+"'s backups are set up")
+	add(replace.StepBackups, "Backing "+p.OldName+" up first", p.OldName+"'s backup before the move (the log below says how it went)")
 	for _, it := range p.Services {
 		if it.Way == replace.Remove {
 			add(replace.ServiceStep(it.Name), "Removing "+it.Title, it.Title+" removed, with its backups kept")
@@ -369,6 +369,7 @@ func replaceSteps(p replace.Plan) []replaceStep {
 	}
 	add(replace.StepDNS, "Moving the lab's DNS server, if "+p.OldName+" runs it", "The lab's DNS server is ready")
 	add(replace.StepVPN, "Moving the lab's VPN, if "+p.OldName+" runs it", "The lab's VPN is ready")
+	add(replace.StepTakeOver, "Handing "+p.OldName+"'s backups to "+p.NewName, p.NewName+" has taken over "+p.OldName+"'s backups")
 	return out
 }
 
