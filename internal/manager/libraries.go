@@ -273,6 +273,9 @@ func LibraryName(title string) string {
 // AddLibrary adds a media library to a server, checking with the server
 // that it's there and can be one, for the services chosen, then applies.
 func (m *Manager) AddLibrary(ctx context.Context, req LibraryRequest) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.Libraries == nil {
 		return usererr.New("Media libraries aren't available here.")
 	}
@@ -371,6 +374,9 @@ func userText(err error) string {
 // reading it, then applies (the server unmounts it; nothing on the drive
 // changes).
 func (m *Manager) RemoveLibrary(ctx context.Context, serverID, name string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.Libraries == nil {
 		return ErrNotFound
 	}
@@ -390,6 +396,9 @@ func (m *Manager) RemoveLibrary(ctx context.Context, serverID, name string) erro
 
 // SetLibraryReaders sets which services on its server may read a library.
 func (m *Manager) SetLibraryReaders(ctx context.Context, serverID, name string, services []string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.setReadersLocked(serverID, name, services); err != nil {
@@ -451,6 +460,9 @@ func (m *Manager) addReaderLibraryLocked(services []state.Service, host, library
 // libraries folder (SPEC.md §8.4: library → a container path; nil keeps
 // the paths it has, for the libraries it still reads).
 func (m *Manager) SetServiceLibraries(ctx context.Context, service string, libraries []string, paths map[string]string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	p, in, err := m.installedService(service)
 	if err != nil {
 		return err

@@ -85,6 +85,9 @@ func (m *Manager) chosen(ctx context.Context, choices []UpdateChoice) ([]*Update
 // previous version, as any update does, and the rest carry on. by names
 // who chose them.
 func (m *Manager) UpdateServices(ctx context.Context, choices []UpdateChoice, by string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	us, err := m.chosen(ctx, choices)
 	if err != nil {
 		return err
@@ -165,6 +168,9 @@ func (m *Manager) saveTonightLocked(ctx context.Context, t map[string]TonightUpd
 // each service's update policy says. A server with no backups set up has
 // no nightly backup to wait for, so its services can only update now.
 func (m *Manager) UpdateTonight(ctx context.Context, choices []UpdateChoice, by string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	us, err := m.chosen(ctx, choices)
 	if err != nil {
 		return err

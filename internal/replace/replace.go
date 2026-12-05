@@ -158,6 +158,43 @@ func (p Plan) Status() string {
 	return ""
 }
 
+// Pausing reports whether the plan holds the lab's other changes: from
+// the first step until the last, a failure included (Try again or Stop
+// replacing ends it).
+func (p Plan) Pausing() bool { return p.Phase == Moving }
+
+// PausedWhy is the sentence a refused change shows while the plan holds
+// the lab's changes.
+func (p Plan) PausedWhy() string {
+	if p.Err != "" {
+		return fmt.Sprintf("Roostack's replacement of %s with %s stopped partway, so it won't make changes like this until you "+
+			"choose Try again or Stop replacing on the replacement's page.", p.OldName, p.NewName)
+	}
+	return fmt.Sprintf("Roostack is replacing %s with %s, so it won't make changes like this until the replacement has finished.",
+		p.OldName, p.NewName)
+}
+
+type withinKey struct{}
+
+// Within marks ctx as the replacement's own, which the pause lets through.
+func Within(ctx context.Context) context.Context { return context.WithValue(ctx, withinKey{}, true) }
+
+// IsWithin reports whether ctx is the replacement's own.
+func IsWithin(ctx context.Context) bool { v, _ := ctx.Value(withinKey{}).(bool); return v }
+
+// Paused is the plan, when it holds the lab's changes and ctx isn't the
+// replacement's own.
+func Paused(ctx context.Context, s Settings) (Plan, bool) {
+	if s == nil || IsWithin(ctx) {
+		return Plan{}, false
+	}
+	p, ok, err := Load(ctx, s)
+	if err != nil || !ok || !p.Pausing() {
+		return Plan{}, false
+	}
+	return p, true
+}
+
 // Moved are the services moved or removed so far, and Left those to go.
 func (p Plan) Moved() (moved, left []Item) {
 	for _, it := range p.Services {
@@ -318,6 +355,7 @@ func (r *Runner) now() time.Time {
 // Run works through the plan's steps until it's done, a step fails, or
 // the hand-over moves it to the new controller.
 func (r *Runner) Run(ctx context.Context) {
+	ctx = Within(ctx)
 	p, ok, err := Load(ctx, r.Settings)
 	if err != nil || !ok || !p.Running() {
 		return

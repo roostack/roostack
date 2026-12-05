@@ -181,6 +181,9 @@ func (m *Manager) repoTitle(ctx context.Context, kr keyRepo) (string, bool) {
 // and secrets go to the chosen server, which starts it and loads its
 // databases; data already there and the old server's copy are kept aside.
 func (m *Manager) RestoreService(ctx context.Context, name, id, to string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	p, in, err := m.installedService(name)
 	if err != nil {
 		return err

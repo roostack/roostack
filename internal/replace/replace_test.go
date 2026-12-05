@@ -169,3 +169,25 @@ func TestOrder(t *testing.T) {
 		t.Errorf("order %q, want %q", got, want)
 	}
 }
+
+// The plan holds the lab's changes from its first step to its last,
+// failures included, except for its own steps.
+func TestPaused(t *testing.T) {
+	ctx := context.Background()
+	s := &memSettings{}
+	if _, ok := Paused(ctx, s); ok {
+		t.Fatal("paused without a plan")
+	}
+	for _, c := range []struct {
+		phase, err string
+		paused     bool
+	}{{Joining, "", false}, {Moving, "", true}, {Moving, "it failed", true}, {Done, "", false}} {
+		Save(ctx, s, Plan{Phase: c.phase, Err: c.err, OldName: "nuc", NewName: "nuc-2025"})
+		if _, ok := Paused(ctx, s); ok != c.paused {
+			t.Errorf("%s %q: paused %v", c.phase, c.err, ok)
+		}
+		if _, ok := Paused(Within(ctx), s); ok {
+			t.Errorf("%s: the replacement's own step is paused", c.phase)
+		}
+	}
+}

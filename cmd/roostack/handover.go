@@ -31,6 +31,7 @@ import (
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/podman"
+	"roostack.cloud/roostack/internal/replace"
 	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
@@ -699,7 +700,8 @@ func (c *controller) relayAfterHandover() {
 		return
 	}
 	for attempt := 1; attempt <= 30; attempt++ {
-		err := c.mgr.SetRelay(c.ctx, v == "on")
+		// Part of a replacement's hand-over too, which its pause lets through.
+		err := c.mgr.SetRelay(replace.Within(c.ctx), v == "on")
 		if err == nil {
 			c.log.Info("Roostack Cloud's relay is " + v + ", as the hand-over chose")
 			c.st.SetSetting(context.WithoutCancel(c.ctx), handover.RelayKey, "")

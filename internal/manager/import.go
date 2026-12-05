@@ -66,6 +66,9 @@ func (m *Manager) Switching(service string) bool {
 // SwitchImport starts switching a service to the data brought, in the
 // background (activity.ImportFor).
 func (m *Manager) SwitchImport(ctx context.Context, service string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	p, in, err := m.installedService(service)
 	if err != nil {
 		return err

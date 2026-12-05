@@ -511,6 +511,10 @@ func (s *Server) joinCodeSubmit(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if why, ok := s.replacePaused(r.Context()); ok {
+		s.renderServers(w, r, map[string]any{"Error": why, "Adding": true})
+		return
+	}
 	if r.FormValue("address") == "dial" {
 		s.joinCodeDial(w, r)
 		return

@@ -186,6 +186,7 @@ func (s *Server) pageData(r *http.Request) map[string]any {
 		"Internet":      s.onInternet(),
 		"Apply":         s.applyStatus(),
 		"Server":        s.serverRefOf(r),
+		"Replacing":     s.replacingBanner(r),
 	}
 }
 

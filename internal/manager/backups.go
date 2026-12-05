@@ -198,6 +198,9 @@ func (m *Manager) AddS3Provider(ctx context.Context, name string, p S3Provider) 
 // repository is created in the background (activity.BackupSetupFor); the
 // server then restarts Roostack to start backing up there.
 func (m *Manager) SetBackupDestination(ctx context.Context, serverID, ref string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.BackupStore == nil || m.OpenRepo == nil {
 		return ErrNotFound
 	}

@@ -235,6 +235,9 @@ func (m *Manager) labDirect() config.Lab {
 // SetServe sets how visitors reach server id's public services, saves it
 // and applies it: its own Caddy, or the controller's (SPEC.md §10.5).
 func (m *Manager) SetServe(ctx context.Context, id, mode string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.UpdateLab == nil {
 		return errors.New("manager: UpdateLab is not set")
 	}

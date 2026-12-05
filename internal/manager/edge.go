@@ -105,6 +105,9 @@ func (m *Manager) Edge(ctx context.Context) (EdgeServer, bool) {
 // names on, the controller's Caddy believes the edge alone about
 // visitors, and public records point at the edge (SPEC.md §10.5).
 func (m *Manager) SetEdge(ctx context.Context, id string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.UpdateLab == nil {
 		return errors.New("manager: UpdateLab is not set")
 	}
@@ -402,6 +405,9 @@ func (m *Manager) RelayOn() bool {
 // changes nothing; then it's saved, and the lab applies it (the
 // controller's Caddy believes the relay's edges about visitors).
 func (m *Manager) SetRelay(ctx context.Context, on bool) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.UpdateLab == nil {
 		return errors.New("manager: UpdateLab is not set")
 	}

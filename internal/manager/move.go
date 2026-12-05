@@ -90,6 +90,9 @@ const (
 // MoveService moves a service to another server in the background
 // (activity.Move), one of the ways above.
 func (m *Manager) MoveService(ctx context.Context, name, to, way string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	run, err := m.prepareMove(ctx, name, to, way)
 	if err != nil {
 		return err
@@ -101,6 +104,9 @@ func (m *Manager) MoveService(ctx context.Context, name, to, way string) error {
 // MoveServiceWait moves a service as MoveService does, and waits for the
 // move to end (replacing a server moves its services one at a time).
 func (m *Manager) MoveServiceWait(ctx context.Context, name, to, way string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	run, err := m.prepareMove(ctx, name, to, way)
 	if err != nil {
 		return err

@@ -123,6 +123,9 @@
   {{if .Owner}}<a href="/setup/timezone">Change the server's time zone</a> if it's wrong.{{else}}If that's wrong, ask the Owner to change it.{{end}}
 </div>
 {{end}}
+{{with .Replacing}}
+<div class="notice notice-warn" role="status">{{.}}{{if $.IsOwner}} <a href="/replace">Open the replacement</a>{{end}}</div>
+{{end}}
 {{with .AreaNav}}{{if .Tabs}}
 <div class="page-head"><div><h1>{{.Label}}</h1></div></div>
 {{template "area-nav" .}}{{end}}{{end}}
