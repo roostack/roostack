@@ -49,6 +49,9 @@ func (m *Manager) BackupCopiesOf(ctx context.Context, serverID string) []BackupC
 // than its main destination. The repository is created in the background
 // (activity.BackupSetupFor); the server then restarts Roostack.
 func (m *Manager) AddBackupCopy(ctx context.Context, serverID, ref string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.BackupStore == nil || m.OpenRepo == nil {
 		return ErrNotFound
 	}
@@ -175,6 +178,9 @@ func (m *Manager) copyTarget(ctx context.Context, serverID, ref string) (store.B
 // PromoteBackupCopy makes a copy a server's backup 1 (its main backup,
 // which restores read first), and backup 1 a copy. Both repositories stay.
 func (m *Manager) PromoteBackupCopy(ctx context.Context, serverID, ref string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.BackupStore == nil {
 		return ErrNotFound
 	}
@@ -210,6 +216,9 @@ func (m *Manager) PromoteBackupCopy(ctx context.Context, serverID, ref string) e
 // RemoveBackupCopy stops copying a server's backups somewhere. The copies
 // made so far stay (the recovery key reads them).
 func (m *Manager) RemoveBackupCopy(ctx context.Context, serverID, ref string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.BackupStore == nil {
 		return ErrNotFound
 	}

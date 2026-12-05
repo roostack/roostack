@@ -447,6 +447,9 @@ func clashError(err error) error {
 // private (the home network, or on a lab on the internet only through an
 // SSH tunnel) unless req.Public makes it public from the start.
 func (m *Manager) Install(ctx context.Context, name string, req InstallRequest) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	p, err := m.Package(name)
 	if err != nil {
 		return err
@@ -825,6 +828,9 @@ func (m *Manager) Ports(name string) ([]PortStatus, error) {
 // port, and applies the change. Ports stay private (home network only);
 // public ports come with the firewall and CrowdSec (SPEC.md §6.10).
 func (m *Manager) SetPort(ctx context.Context, name, port string, enabled bool, hostPort int) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	services, err := state.LoadServices(m.Lab)
@@ -875,6 +881,9 @@ func (m *Manager) SetPort(ctx context.Context, name, port string, enabled bool, 
 // like a web address's: SPEC.md §8.1, "Public ports"), and applies the
 // change.
 func (m *Manager) SetPortExposure(ctx context.Context, name, port string, public bool) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	p, in, err := m.installedService(name)
@@ -971,6 +980,9 @@ func (m *Manager) SetTitle(ctx context.Context, name, title string) error {
 // after a restore, waiting to be restored, or updating is refused: each
 // has its own way back.
 func (m *Manager) SetOff(ctx context.Context, name string, off bool, by string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if !instance.ValidName(name) {
 		return ErrNotFound
 	}
@@ -1111,6 +1123,9 @@ func (m *Manager) CurrentSettings(name string) (map[string]any, string, error) {
 // UpdateSettings changes an installed service's settings and web address,
 // then applies the change (which restarts it).
 func (m *Manager) UpdateSettings(ctx context.Context, name string, req SettingsRequest) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	services, err := state.LoadServices(m.Lab)
@@ -1167,6 +1182,9 @@ func (m *Manager) UpdateSettings(ctx context.Context, name string, req SettingsR
 // Remove takes a service out of desired state and applies the change. Its
 // data stays on disk (SPEC.md: the reconciler never deletes data).
 func (m *Manager) Remove(ctx context.Context, name string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if !instance.ValidName(name) {
 		return ErrNotFound
 	}

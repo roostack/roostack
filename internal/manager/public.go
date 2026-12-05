@@ -82,6 +82,9 @@ type PublicRequest struct {
 // making something public starts CrowdSec, and its record is set once
 // CrowdSec is up (internal/dnsrecords).
 func (m *Manager) SetPublic(ctx context.Context, name string, req PublicRequest) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	services, err := state.LoadServices(m.Lab)
@@ -128,6 +131,9 @@ func (m *Manager) SetPublic(ctx context.Context, name string, req PublicRequest)
 // addresses (SPEC.md §6.10 item 4), then applies the change (Caddy
 // reloads).
 func (m *Manager) SetWAF(ctx context.Context, name string, on bool) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	services, err := state.LoadServices(m.Lab)
@@ -155,6 +161,9 @@ func (m *Manager) SetWAF(ctx context.Context, name string, on bool) error {
 // instance.MemoryNoLimit, or "" for Roostack to choose), then applies it:
 // only its slice changes, so nothing restarts (SPEC.md §6.1, "Memory").
 func (m *Manager) SetMemoryLimit(ctx context.Context, name, limit string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if limit != "" && limit != instance.MemoryNoLimit {
 		b, err := pkgspec.ParseMemory(limit)
 		if err != nil || b < MinMemoryLimit {

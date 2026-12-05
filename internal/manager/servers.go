@@ -649,6 +649,9 @@ func (m *Manager) PendingFor(id string) (node.WireAssignment, error) {
 // moved or removed first. It is asked to leave (it may be switched off);
 // either way, it loses its access to the lab's network.
 func (m *Manager) RemoveServer(ctx context.Context, id string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.Registry == nil || id == m.Lab.NodeID {
 		return ErrNotFound
 	}

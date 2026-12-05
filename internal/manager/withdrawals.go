@@ -351,6 +351,9 @@ func (m *Manager) RegistryChanged() {
 // and ports private first (SPEC.md §8.3.4, the Owner 2026-10-14), which
 // is offered, and ticked, when any is public.
 func (m *Manager) StartAnyway(ctx context.Context, name string, private bool) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	services, err := state.LoadServices(m.Lab)

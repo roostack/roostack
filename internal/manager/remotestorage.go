@@ -62,6 +62,9 @@ type RemoteStorage struct {
 // AddRemoteStorage links this lab to another lab's storage with its
 // invite; its servers can then choose it on their Backups page.
 func (m *Manager) AddRemoteStorage(ctx context.Context, code string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.BackupStore == nil || m.LinkAgent == nil {
 		return ErrNotFound
 	}

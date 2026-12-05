@@ -119,6 +119,16 @@ func TestReplacePages(t *testing.T) {
 		t.Errorf("Servers has no notice:\n%s", body)
 	}
 
+	// Meanwhile the lab's other changes wait, and every page says so.
+	if _, body := h.get("/services"); !strings.Contains(body, "so installs, updates, and other changes to the lab will wait") ||
+		!strings.Contains(body, `href="/replace"`) {
+		t.Errorf("no banner while replacing:\n%s", body)
+	}
+	if _, body := h.post("/settings/servers/join", url.Values{"address": {"192.168.1.20:51820"}}, h.srv.URL); strings.Contains(body, "roostack-join-") ||
+		!strings.Contains(body, "won&#39;t make changes like this") {
+		t.Errorf("a join code was made while replacing:\n%s", body)
+	}
+
 	// A failure: Try again or stop.
 	fr.plan.Err, fr.plan.Now = "The replacement stopped while moving Mealie: nuc-2025 stopped answering", ""
 	if _, body := h.get("/replace"); !strings.Contains(body, "nuc-2025 stopped answering") || !strings.Contains(body, "Try again") ||

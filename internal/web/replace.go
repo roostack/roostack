@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"roostack.cloud/roostack/internal/agent"
+	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/replace"
@@ -418,4 +420,38 @@ func (s *Server) replacement(ctx context.Context) *replace.Plan {
 		return &p
 	}
 	return nil
+}
+
+// replacePaused is why the lab's changes wait, while a replacement holds
+// them (replace.Plan.Pausing); the manager refuses its own the same way.
+func (s *Server) replacePaused(ctx context.Context) (string, bool) {
+	if s.Replace == nil {
+		return "", false
+	}
+	p, ok := s.Replace.Replacement(ctx)
+	if !ok || !p.Pausing() {
+		return "", false
+	}
+	return p.PausedWhy(), true
+}
+
+// replacingBanner is the sentence every page shows those who manage
+// services while a replacement holds the lab's changes, except the
+// replacement's own pages; nil otherwise.
+func (s *Server) replacingBanner(r *http.Request) *string {
+	if s.Replace == nil || !auth.Can(currentUser(r).Role, auth.ManageServices) || strings.HasPrefix(r.URL.Path, "/replace") ||
+		strings.Contains(r.URL.Path, "/replace/") {
+		return nil
+	}
+	p, ok := s.Replace.Replacement(r.Context())
+	if !ok || !p.Pausing() {
+		return nil
+	}
+	text := fmt.Sprintf("Roostack is replacing %s with %s, so installs, updates, and other changes to the lab will wait until it has finished.",
+		p.OldName, p.NewName)
+	if p.Err != "" {
+		text = fmt.Sprintf("Roostack's replacement of %s with %s stopped partway, so changes to the lab will wait until the Owner chooses "+
+			"Try again or Stop replacing.", p.OldName, p.NewName)
+	}
+	return &text
 }

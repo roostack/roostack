@@ -622,6 +622,9 @@ func (s *Server) settingsVPNSubmit(w http.ResponseWriter, r *http.Request) {
 	if v.On && s.Domain == "" {
 		problem = "The lab's VPN needs your lab to have an address first: devices connect to it."
 	}
+	if why, ok := s.replacePaused(r.Context()); ok && problem == "" {
+		problem = why
+	}
 	if problem == "" {
 		if err := s.VPN.SetVPN(v); err != nil {
 			msg, ok := usererr.Message(err)

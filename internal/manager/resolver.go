@@ -139,6 +139,9 @@ func (m *Manager) resolverOf(choice config.Resolver, services []state.Service, i
 // servers that chose it change their own lookups, and the lab's VPN
 // devices get it in their files when they next download them.
 func (m *Manager) SetResolver(ctx context.Context, choice config.Resolver) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if m.UpdateLab == nil {
 		return errors.New("manager: UpdateLab is not set")
 	}

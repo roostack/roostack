@@ -182,6 +182,10 @@ func (s *Server) handoverSubmit(w http.ResponseWriter, r *http.Request) {
 		again(http.StatusBadRequest, "Tick that you'll change your router's port forward first.")
 		return
 	}
+	if why, ok := s.replacePaused(r.Context()); ok {
+		again(http.StatusConflict, why)
+		return
+	}
 	if !s.stepUp(w, r, "making "+c.ToName+" the lab controller", again) {
 		return
 	}

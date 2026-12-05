@@ -142,6 +142,9 @@ func (m *Manager) freeForServices(ctx context.Context, id string) int64 {
 // background, activity.Restore). When none of its services are left
 // waiting, the server leaves the lab.
 func (m *Manager) RestoreLostServer(ctx context.Context, id string, names []string, to string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	srv, err := m.lostServer(id)
 	if err != nil {
 		return err

@@ -124,6 +124,9 @@ func (m *Manager) heldService(name string) (string, *instance.Hold, error) {
 // StartHeld starts a held service anyway, on whatever is in its
 // databases now (the Owner's choice).
 func (m *Manager) StartHeld(ctx context.Context, name string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	title, _, err := m.heldService(name)
 	if err != nil {
 		return err
@@ -136,6 +139,9 @@ func (m *Manager) StartHeld(ctx context.Context, name string) error {
 // then ends the hold, so it starts as it was. The files from the backup
 // are kept in turn.
 func (m *Manager) PutBackHeld(ctx context.Context, name string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	title, h, err := m.heldService(name)
 	if err != nil {
 		return err

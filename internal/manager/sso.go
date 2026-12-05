@@ -61,6 +61,9 @@ func (m *Manager) SSOAtInstall(p *pkgspec.Package, host string) bool {
 // change: the app's settings and secret, or its wall, and the sign-in
 // page (SPEC.md §5.2).
 func (m *Manager) SetSSO(ctx context.Context, name string, on bool) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if !on {
 		if p, _, err := m.installedService(name); err == nil && p.RequiresSSO() {
 			return usererr.New("%s has no sign-in of its own, so single sign-on stays on: nobody could sign in without it.", p.Title)

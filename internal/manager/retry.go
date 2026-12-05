@@ -27,6 +27,9 @@ func InstallSettings(p *pkgspec.Package) []pkgspec.Setting {
 // install hooks again (after they failed, e.g. on an invalid username).
 // An empty secret keeps the one typed before.
 func (m *Manager) RetryInstallWith(ctx context.Context, name string, settings, secrets map[string]string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	services, err := state.LoadServices(m.Lab)

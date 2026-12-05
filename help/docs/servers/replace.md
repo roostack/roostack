@@ -39,7 +39,12 @@ of only one server.
    **Start moving**.
 
 You can leave the page: the move will carry on, after a restart too, and
-**Servers** shows how far it's got. While the lab controller's job moves,
+**Servers** shows how far it's got. Until it has finished, installs,
+updates, and other changes to the lab will wait, and every page will say
+so, so that nothing lands on the old server as it empties. That includes
+tonight's automatic updates, which will run the next night instead. If a
+step fails, changes will keep waiting until you choose **Try again** or
+**Stop replacing**. While the lab controller's job moves,
 Roostack's pages will pause for a minute, then open again served by the
 new computer.
 

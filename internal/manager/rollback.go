@@ -225,6 +225,9 @@ func (m *Manager) RollbackChecked(serverID, ref string) *RollbackPlan {
 // (CheckRollback, for the same time, within the hour), as a maintenance
 // job with its log under activity.BackupRollbackFor.
 func (m *Manager) RollBack(ctx context.Context, serverID, ref string, before time.Time) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	if _, _, err := m.rollbackTarget(ctx, serverID, ref, before); err != nil {
 		return err
 	}

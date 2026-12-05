@@ -455,6 +455,9 @@ func (m *Manager) SetUpdatePolicy(ctx context.Context, name, policy string) erro
 // says the Owner accepted what a newer version of their own package asks
 // for (Update.NewRisks).
 func (m *Manager) UpdateService(ctx context.Context, name, to, by string, acceptRisks bool) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	u := m.AvailableUpdates(ctx)[name]
 	switch {
 	case u == nil:
@@ -881,8 +884,13 @@ var nightlyWait = 12 * time.Hour
 // backup, started after since, has finished well, each service whose
 // policy takes its update, and each someone chose for tonight on the
 // Updates page. A server whose backup failed updates nothing, and those
-// chosen for tonight wait for the next night.
+// chosen for tonight wait for the next night, as they all do while a
+// replacement holds the lab's changes.
 func (m *Manager) AutoUpdate(ctx context.Context, since time.Time) {
+	if m.Replacing(ctx) {
+		m.Log.Info("tonight's automatic updates are waiting for the next night: a replacement of one of the lab's servers is running")
+		return
+	}
 	byHost := map[string][]*Update{}
 	services, _ := state.LoadServices(m.Lab)
 	tonight := m.UpdatesTonight(ctx)

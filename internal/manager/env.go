@@ -74,6 +74,9 @@ func EnvKey(container, name string) string { return container + "/" + name }
 // secret without a value, new or changed from a plain variable, is
 // refused.
 func (m *Manager) SetEnv(ctx context.Context, name string, vars []instance.EnvVar, values map[string]string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	services, err := state.LoadServices(m.Lab)
