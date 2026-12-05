@@ -90,27 +90,47 @@ const (
 // MoveService moves a service to another server in the background
 // (activity.Move), one of the ways above.
 func (m *Manager) MoveService(ctx context.Context, name, to, way string) error {
-	p, in, err := m.installedService(name)
+	run, err := m.prepareMove(ctx, name, to, way)
 	if err != nil {
 		return err
 	}
+	go run(context.Background())
+	return nil
+}
+
+// MoveServiceWait moves a service as MoveService does, and waits for the
+// move to end (replacing a server moves its services one at a time).
+func (m *Manager) MoveServiceWait(ctx context.Context, name, to, way string) error {
+	run, err := m.prepareMove(ctx, name, to, way)
+	if err != nil {
+		return err
+	}
+	return run(ctx)
+}
+
+// prepareMove checks a move, and returns what runs it.
+func (m *Manager) prepareMove(ctx context.Context, name, to, way string) (func(context.Context) error, error) {
+	p, in, err := m.installedService(name)
+	if err != nil {
+		return nil, err
+	}
 	from := in.HostOr(m.Lab.NodeID)
 	if to == from {
-		return usererr.New("%s is already running there.", p.Title)
+		return nil, usererr.New("%s is already running there.", p.Title)
 	}
 	if why := m.ssoRequiredProblem(p, to); why != "" {
-		return usererr.New("%s", why)
+		return nil, usererr.New("%s", why)
 	}
 	if err := m.checkArch(ctx, p, cmp.Or(in.Title, p.Title), to); err != nil {
-		return err
+		return nil, err
 	}
 	src, dst := node.Capability(m.node(from), node.Node.Mover), node.Capability(m.node(to), node.Node.Mover)
 	if src == nil || dst == nil {
-		return usererr.New("Choose a server in this lab.")
+		return nil, usererr.New("Choose a server in this lab.")
 	}
 	for _, id := range []string{from, to} {
 		if r, ok := m.node(id).(RemoteServer); ok && r.Settings() == nil {
-			return usererr.New("Roostack can't reach %s right now.", r.Identity().Name)
+			return nil, usererr.New("Roostack can't reach %s right now.", r.Identity().Name)
 		}
 	}
 	var target store.BackupTarget
@@ -119,18 +139,17 @@ func (m *Manager) MoveService(ctx context.Context, name, to, way string) error {
 	case MoveBackup:
 		t, _, ok := m.BackupTargetOf(ctx, from)
 		if !ok || t.Provider == destination.Setup || m.node(from).Backups() == nil {
-			return usererr.New("%s's backups aren't set up through Roostack yet, so this way isn't available. Copy it directly instead.",
+			return nil, usererr.New("%s's backups aren't set up through Roostack yet, so this way isn't available. Copy it directly instead.",
 				m.nameOf(from))
 		}
 		target = t
 	default:
-		return usererr.New("Choose how to move it.")
+		return nil, usererr.New("Choose how to move it.")
 	}
 	m.forgetFailedMove(ctx, name)
 	act := m.Activity.Start(activity.Move, fmt.Sprintf("Moving %s to %s", p.Title, m.nameOf(to)))
 	j := &transferJob{m: m, act: act, name: name, title: p.Title, from: from, to: to, src: src, dst: dst}
-	go func() {
-		ctx := context.Background()
+	return func(ctx context.Context) error {
 		var err error
 		if way == MoveBackup {
 			err = j.moveViaBackup(ctx, target)
@@ -141,8 +160,8 @@ func (m *Manager) MoveService(ctx context.Context, name, to, way string) error {
 			m.Log.Error("moving a service", "service", name, "err", err)
 		}
 		act.Finish(err)
-	}()
-	return nil
+		return err
+	}, nil
 }
 
 // moveDirectly copies the service's data while it runs, stops it, copies

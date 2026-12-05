@@ -36,6 +36,12 @@ type handoverPages struct {
 
 // HandoverCheck works out the getting-ready page.
 func (h *handoverPages) HandoverCheck(ctx context.Context, server string, a web.HandoverAnswers) (web.HandoverCheck, error) {
+	return h.check(ctx, server, a, false)
+}
+
+// check works out a hand-over's facts; leaving is set when this server is
+// being replaced, so its own backups needn't carry on (handoverRequest).
+func (h *handoverPages) check(ctx context.Context, server string, a web.HandoverAnswers, leaving bool) (web.HandoverCheck, error) {
 	c := h.c
 	lab, err := config.Load(c.labPath)
 	if err != nil {
@@ -111,7 +117,7 @@ func (h *handoverPages) HandoverCheck(ctx context.Context, server string, a web.
 		}
 	}
 	// This server's backups carry on as one of the lab's servers.
-	if _, err := handover.PlanStoreMove(ctx, lab.Paths, c.st, c.id.ID, "100.96.0.254"); err != nil {
+	if _, err := handover.PlanStoreMove(ctx, lab.Paths, c.st, c.id.ID, "100.96.0.254"); err != nil && !leaving {
 		add(false, words.Capitalise(err.Error()))
 	}
 
@@ -226,6 +232,11 @@ func isPublic(hostPort string) bool {
 // jobs and its pages wait (web's handoverFrozen), and if the switch
 // happens, Roostack restarts in its new role.
 func (h *handoverPages) StartHandover(server string, start web.HandoverStart) error {
+	return h.start(server, start, false)
+}
+
+// start runs a hand-over; leaving as for check.
+func (h *handoverPages) start(server string, start web.HandoverStart, leaving bool) error {
 	h.mu.Lock()
 	if h.prog.Running {
 		h.mu.Unlock()
@@ -253,7 +264,7 @@ func (h *handoverPages) StartHandover(server string, start web.HandoverStart) er
 		lab, err := config.Load(c.labPath)
 		switched := false
 		if err == nil {
-			req := handoverRequest{Next: server, Endpoint: start.Endpoint, RouterOK: start.RouterOK}
+			req := handoverRequest{Next: server, Endpoint: start.Endpoint, RouterOK: start.RouterOK, Leaving: leaving}
 			if start.Network != cmp.Or(lab.Network, config.NetworkHome) {
 				req.Cross = &handover.Crossing{Network: start.Network, UITunnelOnly: start.UI == "tunnel", Relay: start.WayIn == "relay",
 					Edge: strings.TrimPrefix(start.WayIn, "edge:")}

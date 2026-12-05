@@ -1,0 +1,171 @@
+package replace
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+type memSettings struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+func (s *memSettings) Setting(_ context.Context, k string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.m[k], nil
+}
+
+func (s *memSettings) SetSetting(_ context.Context, k, v string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m == nil {
+		s.m = map[string]string{}
+	}
+	s.m[k] = v
+	return nil
+}
+
+// fakeOps records what the steps did; fail makes one fail once.
+type fakeOps struct {
+	this    string
+	did     []string
+	fail    map[string]error
+	dns     bool
+	handErr error
+	why     string
+}
+
+func (f *fakeOps) step(s string) error {
+	f.did = append(f.did, s)
+	if err := f.fail[s]; err != nil {
+		delete(f.fail, s)
+		return err
+	}
+	return nil
+}
+
+func (f *fakeOps) This() string { return f.this }
+func (f *fakeOps) SetUpBackups(context.Context, Plan, func(string)) error {
+	return f.step("backups")
+}
+func (f *fakeOps) MoveService(_ context.Context, name, to, way string) error {
+	return f.step("move " + name + " " + way)
+}
+func (f *fakeOps) RemoveService(_ context.Context, name string) error {
+	return f.step("remove " + name)
+}
+func (f *fakeOps) HandOver(context.Context, Plan) error {
+	f.step("handover")
+	return f.handErr
+}
+func (f *fakeOps) HandoverWhy(context.Context) string { return f.why }
+func (f *fakeOps) ForgetOldDrive(context.Context, Plan) error {
+	return f.step("old-drive")
+}
+func (f *fakeOps) MoveDNS(context.Context, Plan) (bool, error) {
+	return f.dns, f.step("dns")
+}
+func (f *fakeOps) MoveVPN(context.Context, Plan) (bool, error) {
+	return false, f.step("vpn")
+}
+
+func plan() Plan {
+	items := []Item{{Name: "photos", Title: "Photos", Size: 280 << 30, Way: Backup}, {Name: "mealie", Title: "Mealie", Size: 1 << 30, Way: Copy},
+		{Name: "plex", Title: "Plex", Size: -1, Way: Remove}, {Name: "vault", Title: "Vaultwarden", Size: 40 << 20, Way: Copy}}
+	Order(items)
+	return Plan{Phase: Moving, Old: "n-1", OldName: "nuc", New: "n-2", NewName: "nuc-2025", Services: items}
+}
+
+// A node is replaced: backups, the services smallest first (unknown sizes
+// last), then the DNS server and VPN; no hand-over.
+func TestRunNode(t *testing.T) {
+	ctx := context.Background()
+	s := &memSettings{}
+	ops := &fakeOps{this: "n-0", dns: true}
+	Save(ctx, s, plan())
+	r := &Runner{Settings: s, Ops: ops}
+	r.Run(ctx)
+	want := []string{"backups", "move vault copy", "move mealie copy", "move photos backup", "remove plex", "dns", "vpn"}
+	if !slices.Equal(ops.did, want) {
+		t.Fatalf("steps\n got %q\nwant %q", ops.did, want)
+	}
+	p, _, _ := Load(ctx, s)
+	if p.Phase != Done || p.Finished.IsZero() || !strings.Contains(p.Log[len(p.Log)-1].Text, "Everything has moved") {
+		t.Errorf("not done: %+v", p)
+	}
+	if !slices.ContainsFunc(p.Log, func(l Line) bool { return l.Text == "The lab's DNS server is on nuc-2025 now" }) {
+		t.Errorf("the DNS server's move isn't in the log: %+v", p.Log)
+	}
+}
+
+// A step that fails stops the plan there; trying again carries on from it,
+// without repeating what was done.
+func TestRunFailsAndTriesAgain(t *testing.T) {
+	ctx := context.Background()
+	s := &memSettings{}
+	ops := &fakeOps{this: "n-0", fail: map[string]error{"move mealie copy": errors.New("nuc-2025 stopped answering")}}
+	Save(ctx, s, plan())
+	r := &Runner{Settings: s, Ops: ops}
+	r.Run(ctx)
+	p, _, _ := Load(ctx, s)
+	if p.Err != "The replacement stopped while moving Mealie: nuc-2025 stopped answering" || p.Running() || !p.Did(ServiceStep("vault")) || p.Did(ServiceStep("mealie")) {
+		t.Fatalf("after the failure: %+v", p)
+	}
+	ops.did = nil
+	p.Err = ""
+	Save(ctx, s, p)
+	r.Run(ctx)
+	if want := []string{"move mealie copy", "move photos backup", "remove plex", "dns", "vpn"}; !slices.Equal(ops.did, want) {
+		t.Fatalf("trying again\n got %q\nwant %q", ops.did, want)
+	}
+}
+
+// Replacing the controller: the hand-over comes after the services, and
+// the new controller carries on from it; if the old one took the job back,
+// it stops there and says why.
+func TestRunController(t *testing.T) {
+	ctx := context.Background()
+	s := &memSettings{}
+	p := plan()
+	p.Controller = true
+	Save(ctx, s, p)
+	old := &fakeOps{this: "n-1"}
+	(&Runner{Settings: s, Ops: old}).Run(ctx)
+	if want := []string{"backups", "move vault copy", "move mealie copy", "move photos backup", "remove plex", "handover"}; !slices.Equal(old.did, want) {
+		t.Fatalf("on the old controller\n got %q\nwant %q", old.did, want)
+	}
+	saved := s.m[Key]
+	// The new controller, which received the plan in the bundle.
+	nw := &fakeOps{this: "n-2"}
+	(&Runner{Settings: s, Ops: nw}).Run(ctx)
+	if want := []string{"old-drive", "dns", "vpn"}; !slices.Equal(nw.did, want) {
+		t.Fatalf("on the new controller\n got %q\nwant %q", nw.did, want)
+	}
+	if p, _, _ := Load(ctx, s); p.Phase != Done || !p.Did(StepHandover) {
+		t.Errorf("not done: %+v", p)
+	}
+	// The old controller took the job back instead.
+	s.m[Key] = saved
+	back := &fakeOps{this: "n-1", why: "nuc-2025 didn't answer as the lab controller within 4 minutes"}
+	(&Runner{Settings: s, Ops: back}).Run(ctx)
+	if p, _, _ := Load(ctx, s); p.Err != "The replacement stopped while making nuc-2025 the lab controller: nuc-2025 didn't answer as the lab controller within 4 minutes" || len(back.did) != 0 {
+		t.Errorf("after taking the job back: %+v, %q", p, back.did)
+	}
+}
+
+func TestOrder(t *testing.T) {
+	items := []Item{{Name: "a", Size: -1}, {Name: "b", Size: 5}, {Name: "c", Size: 1}, {Name: "d", Size: -1}}
+	Order(items)
+	var got []string
+	for _, it := range items {
+		got = append(got, it.Name)
+	}
+	if want := []string{"c", "b", "a", "d"}; !slices.Equal(got, want) {
+		t.Errorf("order %q, want %q", got, want)
+	}
+}

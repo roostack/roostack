@@ -20,6 +20,18 @@
   lab's servers, with its services.{{with .Router}} <strong>Change your router's port forward to {{.}}</strong> if you haven't yet: your public
   services are unreachable from outside until you do.{{end}} <a href="/settings/history">See what happened</a></p></div>
 {{end}}{{end}}
+{{/* Replacing a server (replace.go): how far it's got. */}}
+{{with .Replacement}}
+{{if eq .Phase "done"}}
+<div class="notice notice-ok" role="status"><p><strong>Everything on {{.OldName}} has moved to {{.NewName}}.</strong> Check a few things, then take
+  {{.OldName}} out of the lab. <a href="/replace">See what's left</a></p></div>
+{{else if .Err}}
+<div class="notice notice-warn" role="status"><p><strong>Replacing {{.OldName}} with {{.NewName}} has stopped.</strong> {{.Err}}
+  <a href="/replace">Try again or stop</a></p></div>
+{{else}}
+<div class="notice notice-info" role="status"><p><span class="spinner"></span> Roostack is replacing {{.OldName}} with {{.NewName}}{{with .Status}}: {{.}}{{end}}. <a href="/replace">See how it's going</a></p></div>
+{{end}}
+{{end}}
 {{/* After removing a server: the shared credentials it still holds. */}}
 {{range .RemovedShared}}
 {{if .Anywhere}}{{notice "warn" (printf "%s is out of the lab, but still holds %s, which reaches every server's backups there and can delete them. If it might be in the wrong hands, make a new key with the provider and give it to Roostack: on the Backups page, open Manage on a backup there, then Change the key. Then delete the old key with the provider." $.Removed .What) "link=/backups#plan" "linkText=Go to Backups"}}
@@ -145,6 +157,12 @@
   <p class="hint">Data Roostack set aside on {{$m.Name}} rather than deleting it. Each copy will stay until you delete it.</p>
   {{template "kept-copies" $kept}}
   {{end}}
+  {{if $.CanReplace}}{{if not $.Replacement}}
+  <p><a class="button secondary" href="/servers/{{.ID}}/replace">Replace {{.Name}} with a new computer…</a></p>
+  <p class="hint">Roostack will move everything on {{.Name}} to the new computer, step by step, and then you'll take {{.Name}} out of the lab.</p>
+  {{else if eq $.Replacement.Old .ID}}
+  <p><a class="button secondary" href="/replace">See how it's going</a></p>
+  {{end}}{{end}}
   {{if and $.CanHandOver (not .Controller)}}
   <p><a class="button secondary" href="/servers/{{.ID}}/controller">Make {{.Name}} the lab controller…</a></p>
   <p class="hint">{{.Name}} will keep the lab's settings and people and serve Roostack's pages, and the server running the lab now will

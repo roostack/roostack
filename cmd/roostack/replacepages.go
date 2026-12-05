@@ -1,0 +1,529 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"roostack.cloud/roostack/internal/activity"
+	"roostack.cloud/roostack/internal/agent"
+	"roostack.cloud/roostack/internal/destination"
+	"roostack.cloud/roostack/internal/handover"
+	"roostack.cloud/roostack/internal/manager"
+	"roostack.cloud/roostack/internal/replace"
+	"roostack.cloud/roostack/internal/sleep"
+	"roostack.cloud/roostack/internal/usererr"
+	"roostack.cloud/roostack/internal/web"
+	"roostack.cloud/roostack/units"
+)
+
+// replacer replaces one of the lab's servers with another
+// (web.ReplaceRunner, and replace.Ops for the plan's steps), on the
+// controller.
+type replacer struct {
+	c   *controller
+	ho  *handoverPages
+	run *replace.Runner
+}
+
+func newReplacer(c *controller, ho *handoverPages) *replacer {
+	r := &replacer{c: c, ho: ho}
+	r.run = &replace.Runner{Settings: c.st, Ops: r}
+	return r
+}
+
+// Replacement is the plan, if there's one.
+func (r *replacer) Replacement(ctx context.Context) (replace.Plan, bool) {
+	p, ok, err := replace.Load(ctx, r.c.st)
+	if err != nil {
+		r.c.log.Error("reading the replacement's plan", "err", err)
+	}
+	return p, ok
+}
+
+// server is one of the lab's servers by ID.
+func (r *replacer) server(id string) (manager.Server, bool) {
+	servers, _ := r.c.mgr.Servers()
+	i := slices.IndexFunc(servers, func(s manager.Server) bool { return s.ID == id })
+	if i < 0 {
+		return manager.Server{}, false
+	}
+	return servers[i], true
+}
+
+// StartJoin records the servers in the lab now: the first to join after
+// is the new one.
+func (r *replacer) StartJoin(ctx context.Context, old string) error {
+	if p, ok := r.Replacement(ctx); ok && p.Phase != replace.Joining {
+		return usererr.New("Roostack is already replacing %s.", p.OldName)
+	}
+	o, ok := r.server(old)
+	if !ok {
+		return usererr.New("That isn't one of the lab's servers.")
+	}
+	servers, err := r.c.mgr.Servers()
+	if err != nil {
+		return err
+	}
+	p := replace.Plan{Phase: replace.Joining, Old: o.ID, OldName: o.Name}
+	for _, s := range servers {
+		p.Known = append(p.Known, s.ID)
+	}
+	return replace.Save(ctx, r.c.st, p)
+}
+
+// Joined is the server that joined after the join code was made.
+func (r *replacer) Joined(ctx context.Context) (string, bool) {
+	p, ok := r.Replacement(ctx)
+	if !ok || p.Phase != replace.Joining {
+		return "", false
+	}
+	servers, _ := r.c.mgr.Servers()
+	for _, s := range servers {
+		if !slices.Contains(p.Known, s.ID) {
+			return s.ID, true
+		}
+	}
+	return "", false
+}
+
+// Candidates are the servers running no services, which could take over.
+func (r *replacer) Candidates(ctx context.Context, old string) []web.HandoverServer {
+	servers, _ := r.c.mgr.Servers()
+	var out []web.HandoverServer
+	for _, s := range servers {
+		if s.ID != old && s.Reachable && len(s.Services) == 0 && len(s.Waiting) == 0 {
+			out = append(out, web.HandoverServer{ID: s.ID, Name: s.Name})
+		}
+	}
+	return out
+}
+
+// ReplaceCheck works out the plan's page.
+func (r *replacer) ReplaceCheck(ctx context.Context, old, new string, a web.HandoverAnswers) (web.ReplaceCheck, error) {
+	c := r.c
+	o, ok := r.server(old)
+	n, ok2 := r.server(new)
+	if !ok || !ok2 || old == new {
+		return web.ReplaceCheck{}, usererr.New("Choose two of the lab's servers.")
+	}
+	check := web.ReplaceCheck{Old: o.ID, OldName: o.Name, New: n.ID, NewName: n.Name}
+	add := func(ok bool, text string) {
+		check.Checks = append(check.Checks, web.HandoverCheckItem{OK: ok, Text: text})
+	}
+	facts, err := c.mgr.ReplaceFacts(ctx, old, new)
+	if err != nil {
+		return check, err
+	}
+	check.Services, check.Places = facts.Services, facts.Places
+	for i := range facts.Places {
+		pl := &facts.Places[i]
+		if pl.Usable {
+			check.NewPlaces = append(check.NewPlaces, pl.Title)
+		} else if pl.DriveID != "" && check.Drive == nil {
+			check.Drive = pl
+		}
+	}
+	if o.Controller {
+		hc, err := r.ho.check(ctx, new, a, true)
+		if err != nil {
+			return check, err
+		}
+		check.Handover = &hc
+	} else {
+		// The hand-over checks these for a controller.
+		switch {
+		case !o.Reachable || !n.Reachable:
+			add(false, fmt.Sprintf("Roostack can't reach %s right now: both have to be reached", firstHosts(unreachedOf(o, n))))
+		default:
+			add(true, fmt.Sprintf("%s and %s can be reached", o.Name, n.Name))
+		}
+		if v := r.release(n); v != version {
+			add(false, fmt.Sprintf("%s runs Roostack %s, and needs %s, as this server has: update it first", n.Name, v, version))
+		} else if v := r.release(o); v != version {
+			add(false, fmt.Sprintf("%s runs Roostack %s, and needs %s, as this server has: update it first", o.Name, v, version))
+		} else {
+			add(true, "Both run Roostack "+version)
+		}
+	}
+	if len(n.Services) > 0 {
+		add(false, fmt.Sprintf("%s already runs services: choose a server that runs none, or a new computer", n.Name))
+	}
+	switch {
+	case facts.Free < 0:
+		add(true, fmt.Sprintf("Roostack couldn't find out how much room %s has: %s of %s's data will move", n.Name, sizeOr(facts.Needed), o.Name))
+	case facts.Needed > facts.Free:
+		add(false, fmt.Sprintf("%s has %s free, and %s's services need %s", n.Name, sizeOr(facts.Free), o.Name, sizeOr(facts.Needed)))
+	default:
+		add(true, fmt.Sprintf("%s has room: %s of %s's data, and %s free", n.Name, sizeOr(facts.Needed), o.Name, sizeOr(facts.Free)))
+	}
+	for _, b := range facts.Blockers {
+		add(false, b)
+	}
+
+	// What the Owner will need to do.
+	newHome := ""
+	if addrs := c.mgr.ServerHomeAddresses(ctx, new); len(addrs) > 0 {
+		newHome = addrs[0]
+	}
+	at := func() string {
+		if newHome == "" {
+			return n.Name + "'s address on your home network"
+		}
+		return n.Name + "'s address, " + newHome
+	}
+	lab := c.mgr.Lab
+	if res := c.mgr.Resolver(ctx); res.Own && res.OwnServer == old && !lab.OnInternet() {
+		check.Todo = append(check.Todo, web.HandoverStay{What: "Your router's DNS server",
+			Text: fmt.Sprintf("Roostack's own DNS server will move to %s, so set your router's DNS server to %s, once it has.", n.Name, at())})
+		check.Reminders = append(check.Reminders, fmt.Sprintf("Set your router's DNS server to %s, if you haven't yet.", at()))
+	}
+	if v := c.mgr.VPN(); v.On && v.Server == old || v.On && v.Server == "" && o.Controller {
+		check.Todo = append(check.Todo, web.HandoverStay{What: "The lab's VPN",
+			Text: fmt.Sprintf("Devices will connect to %s instead, so if your router forwards UDP port %d to %s, forward it to %s.", n.Name,
+				agent.PeoplePort, o.Name, at())})
+		check.Reminders = append(check.Reminders, fmt.Sprintf("If your router forwards UDP port %d to %s for the lab's VPN, forward it to %s.",
+			agent.PeoplePort, o.Name, at()))
+	}
+	if check.Drive != nil {
+		check.Todo = append(check.Todo, web.HandoverStay{What: "The backup drive",
+			Text: fmt.Sprintf("If you'll move %s to %s, do it once everything has moved.", check.Drive.Title, n.Name)})
+	}
+	return check, nil
+}
+
+// release is the Roostack release a server runs ("" if unknown).
+func (r *replacer) release(s manager.Server) string {
+	if s.This {
+		return version
+	}
+	return r.c.mgr.ServerRelease(s.ID)
+}
+
+func unreachedOf(servers ...manager.Server) []string {
+	var out []string
+	for _, s := range servers {
+		if !s.Reachable {
+			out = append(out, s.Name)
+		}
+	}
+	return out
+}
+
+// sizeOr is a size for people, or "an unknown amount".
+func sizeOr(n int64) string {
+	if n < 0 {
+		return "an unknown amount"
+	}
+	return units.Bytes(n)
+}
+
+// StartReplace confirms the plan and starts it.
+func (r *replacer) StartReplace(ctx context.Context, old, new string, s web.ReplaceStart) error {
+	if p, ok := r.Replacement(ctx); ok && p.Phase != replace.Joining {
+		return usererr.New("Roostack is already replacing %s.", p.OldName)
+	}
+	check, err := r.ReplaceCheck(ctx, old, new, s.HandoverAnswers)
+	if err != nil {
+		return err
+	}
+	p := replace.Plan{Phase: replace.Moving, Old: check.Old, OldName: check.OldName, New: check.New, NewName: check.NewName,
+		Controller: check.Handover != nil, By: s.By, Started: time.Now()}
+	for _, sv := range check.Services {
+		way := sv.Way
+		if slices.Contains(s.Remove, sv.Name) {
+			way = replace.Remove
+		}
+		p.Services = append(p.Services, replace.Item{Name: sv.Name, Title: sv.Title, Size: sv.Size, Way: way})
+	}
+	replace.Order(p.Services)
+	if check.Handover != nil {
+		a := check.Handover.Answers
+		p.Handover = replace.Handover{Network: a.Network, UI: a.UI, WayIn: a.WayIn, Endpoint: a.Endpoint, Dial: a.Dial, RouterOK: s.RouterOK}
+		if rt := check.Handover.Router; rt != nil {
+			p.Reminders = append(p.Reminders, fmt.Sprintf("Check that your router forwards ports 443 and 80 to %s%s.", check.NewName, withAddr(rt.To)))
+		}
+	}
+	p.Reminders = append(p.Reminders, check.Reminders...)
+	if s.DriveMove && check.Drive != nil {
+		p.DriveMove, p.DriveID, p.DriveName = true, check.Drive.DriveID, check.Drive.Title
+	}
+	p.Log = []replace.Line{{At: time.Now(), Text: fmt.Sprintf("Replacing %s with %s, as %s chose", check.OldName, check.NewName, s.By)}}
+	if err := replace.Save(ctx, r.c.st, p); err != nil {
+		return err
+	}
+	r.run.Start(ctx)
+	return nil
+}
+
+func withAddr(a string) string {
+	if a == "" {
+		return ""
+	}
+	return " (" + a + ")"
+}
+
+// ReplaceAgain carries on after a failure.
+func (r *replacer) ReplaceAgain(ctx context.Context) error { return r.run.TryAgain(ctx) }
+
+// StopReplace gives up: what has moved stays where it is.
+func (r *replacer) StopReplace(ctx context.Context) error {
+	if r.run.Busy() {
+		return usererr.New("Roostack is still working on a step: wait for it to finish or stop, then stop replacing.")
+	}
+	return replace.Forget(ctx, r.c.st)
+}
+
+// ReplaceDone is what the last page says.
+func (r *replacer) ReplaceDone(ctx context.Context) web.ReplaceDone {
+	p, _ := r.Replacement(ctx)
+	var d web.ReplaceDone
+	main, _, hasMain := r.c.mgr.BackupTargetOf(ctx, p.New)
+	d.HasMain = hasMain
+	if n := r.c.mgr.NodeByID(p.New); n != nil && n.Backups() != nil {
+		if st, err := n.Backups().Status(ctx); err == nil && st.Last != nil && st.Last.OK && st.Last.Finished.After(p.Started) {
+			d.Backup = st.Last.Finished
+		}
+	}
+	d.DriveUsed = p.DriveMove && main.Provider == destination.New(destination.Drive, p.DriveID)
+	if p.DriveMove && p.New == r.c.id.ID && !d.DriveUsed {
+		if drives, err := r.c.agent.Drives(ctx); err == nil {
+			d.DriveSeen = slices.ContainsFunc(drives, func(dr agent.Drive) bool { return dr.ID == p.DriveID && dr.Usable })
+		}
+	}
+	d.Reminders = p.Reminders
+	return d
+}
+
+// UseDrive makes the old server's backup drive, plugged into the new one,
+// its main backup: added as a copy, then swapped with the main backup, so
+// the place it backed up to so far stays as its second.
+func (r *replacer) UseDrive(ctx context.Context) error {
+	p, ok := r.Replacement(ctx)
+	if !ok || !p.DriveMove {
+		return usererr.New("There's no backup drive to use.")
+	}
+	ref := destination.New(destination.Drive, p.DriveID)
+	if _, _, ok := r.c.mgr.BackupTargetOf(ctx, p.New); !ok {
+		return r.c.mgr.SetBackupDestination(ctx, p.New, ref)
+	}
+	since := time.Now()
+	if err := r.c.mgr.AddBackupCopy(ctx, p.New, ref); err != nil {
+		return err
+	}
+	go func() {
+		ctx := context.Background()
+		if err := r.waitSetup(ctx, p.New, since); err != nil {
+			r.c.log.Error("adding the backup drive", "err", err)
+			return
+		}
+		if err := r.c.mgr.PromoteBackupCopy(ctx, p.New, ref); err != nil {
+			r.c.log.Error("making the backup drive the main backup", "err", err)
+		}
+	}()
+	return nil
+}
+
+// TakeOut takes the old server out of the lab, as Remove does, and ends
+// the plan.
+func (r *replacer) TakeOut(ctx context.Context) error {
+	p, ok := r.Replacement(ctx)
+	if !ok || p.Phase != replace.Done {
+		return usererr.New("Everything has to move first.")
+	}
+	if err := r.c.mgr.RemoveServer(ctx, p.Old); err != nil && !errors.Is(err, manager.ErrNotFound) {
+		return err
+	}
+	return replace.Forget(ctx, r.c.st)
+}
+
+// The plan's steps (replace.Ops).
+
+func (r *replacer) This() string { return r.c.id.ID }
+
+// SetUpBackups points the new server's backups at the old one's places it
+// can use too: the first as its main backup, the rest as copies.
+func (r *replacer) SetUpBackups(ctx context.Context, p replace.Plan, say func(string)) error {
+	m := r.c.mgr
+	if _, title, ok := m.BackupTargetOf(ctx, p.New); ok {
+		say(fmt.Sprintf("%s backs up to %s already, which will stay as it is", p.NewName, title))
+		return nil
+	}
+	facts, err := m.ReplaceFacts(ctx, p.Old, p.New)
+	if err != nil {
+		return err
+	}
+	first := true
+	for _, pl := range facts.Places {
+		if !pl.Usable {
+			continue
+		}
+		since := time.Now()
+		if first {
+			err = m.SetBackupDestination(ctx, p.New, pl.Ref)
+		} else {
+			err = m.AddBackupCopy(ctx, p.New, pl.Ref)
+		}
+		if err == nil {
+			err = r.waitSetup(ctx, p.New, since)
+		}
+		if err != nil {
+			return fmt.Errorf("backing up to %s: %w", pl.Title, err)
+		}
+		say(fmt.Sprintf("%s will back up to %s", p.NewName, pl.Title))
+		first = false
+	}
+	if first {
+		say(fmt.Sprintf("%s has no backups yet: %s backs up nowhere it can use too", p.NewName, p.OldName))
+		return nil
+	}
+	// It restarts Roostack to use them: the moves wait for it.
+	return r.waitReachable(ctx, p.New)
+}
+
+// waitSetup waits for setting up a server's backups to end.
+func (r *replacer) waitSetup(ctx context.Context, server string, since time.Time) error {
+	kind := activity.BackupSetupFor(server)
+	for deadline := time.Now().Add(30 * time.Minute); time.Now().Before(deadline); {
+		if s, ok := r.c.mgr.Activity.Latest(kind); ok && !s.Started.Before(since.Add(-time.Second)) && !s.Finished.IsZero() {
+			if s.Err != "" {
+				return errors.New(s.Err)
+			}
+			return nil
+		}
+		if !sleep.For(ctx, 2*time.Second) {
+			return ctx.Err()
+		}
+	}
+	return errors.New("setting up its backups didn't finish within 30 minutes")
+}
+
+// waitReachable waits for a server to answer again after restarting.
+func (r *replacer) waitReachable(ctx context.Context, id string) error {
+	if !sleep.For(ctx, 5*time.Second) {
+		return ctx.Err()
+	}
+	for deadline := time.Now().Add(3 * time.Minute); time.Now().Before(deadline); {
+		if s, ok := r.server(id); ok && s.Reachable {
+			if n := r.c.mgr.NodeByID(id); n != nil && n.Settings() != nil {
+				return nil
+			}
+		}
+		if !sleep.For(ctx, 3*time.Second) {
+			return ctx.Err()
+		}
+	}
+	s, _ := r.server(id)
+	return fmt.Errorf("%s didn't answer within 3 minutes of restarting", s.Name)
+}
+
+func (r *replacer) MoveService(ctx context.Context, name, to, way string) error {
+	return r.c.mgr.MoveServiceWait(ctx, name, to, way)
+}
+
+func (r *replacer) RemoveService(ctx context.Context, name string) error {
+	err := r.c.mgr.Remove(ctx, name)
+	if errors.Is(err, manager.ErrNotFound) {
+		return nil // removed already
+	}
+	return err
+}
+
+// HandOver runs the hand-over as Make … the lab controller does, with
+// its pages, and waits for it.
+func (r *replacer) HandOver(ctx context.Context, p replace.Plan) error {
+	h := p.Handover
+	start := web.HandoverStart{HandoverAnswers: web.HandoverAnswers{Network: h.Network, UI: h.UI, WayIn: h.WayIn, Endpoint: h.Endpoint, Dial: h.Dial},
+		RouterOK: h.RouterOK, By: p.By}
+	if err := r.ho.start(p.New, start, true); err != nil {
+		return err
+	}
+	for {
+		if !sleep.For(ctx, 2*time.Second) {
+			return ctx.Err()
+		}
+		prog := r.ho.HandoverProgress()
+		if prog.Running {
+			continue
+		}
+		if prog.Switched {
+			// Roostack restarts in its new role; if this server took the
+			// job back, it carries on from there (HandoverWhy).
+			return nil
+		}
+		return errors.New(prog.Err)
+	}
+}
+
+// HandoverWhy says why this server took the job back.
+func (r *replacer) HandoverWhy(ctx context.Context) string {
+	if n, ok := handover.LoadNote(ctx, r.c.st); ok && n.TookBack {
+		return n.Why
+	}
+	return ""
+}
+
+// ForgetOldDrive forgets the old server's backups on a drive or folder on
+// it, which only the server running the lab could use: they stay there,
+// readable with the recovery key once the drive is in a server of the lab.
+func (r *replacer) ForgetOldDrive(ctx context.Context, p replace.Plan) error {
+	targets, err := r.c.st.BackupTargets(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range targets {
+		if t.ServerID == p.Old && strings.HasPrefix(t.Repository, "/") {
+			if err := r.c.st.RemoveBackupTarget(ctx, p.Old); err != nil {
+				return err
+			}
+		}
+	}
+	copies, err := r.c.st.BackupCopies(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range copies {
+		if t.ServerID == p.Old && strings.HasPrefix(t.Repository, "/") {
+			if err := r.c.st.RemoveBackupCopy(ctx, p.Old, t.Provider); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// MoveDNS moves Roostack's own DNS server to the new server if the old one
+// runs it, and drops the old server from those whose lookups use it.
+func (r *replacer) MoveDNS(ctx context.Context, p replace.Plan) (bool, error) {
+	res := r.c.mgr.Resolver(ctx)
+	choice := res.Choice
+	moved := res.Own && res.OwnServer == p.Old
+	changed := moved
+	if moved {
+		choice.Server = p.New
+		if r.c.mgr.ServerLocation(ctx, p.New) == manager.LocationAway {
+			choice.Server = "" // the first server at home
+		}
+	}
+	if i := slices.Index(choice.Servers, p.Old); i >= 0 {
+		choice.Servers = slices.Delete(slices.Clone(choice.Servers), i, i+1)
+		changed = true
+	}
+	if !changed {
+		return false, nil
+	}
+	return moved, r.c.mgr.SetResolver(ctx, choice)
+}
+
+// MoveVPN moves the lab's VPN to the new server if the old one runs it.
+func (r *replacer) MoveVPN(ctx context.Context, p replace.Plan) (bool, error) {
+	v := r.c.mgr.VPN()
+	if !v.On || v.Server != p.Old {
+		return false, nil
+	}
+	v.Server = p.New
+	return true, r.c.mgr.SetVPN(v)
+}

@@ -470,6 +470,8 @@ func (s *Server) renderServers(w http.ResponseWriter, r *http.Request, extra map
 	// hand-over did (handover.go).
 	data["CanHandOver"] = s.Handover != nil
 	data["HandoverNote"] = s.handoverNote(r.Context())
+	data["CanReplace"] = s.Replace != nil && s.Network != nil
+	data["Replacement"] = s.replacement(r.Context())
 	if s.Network != nil {
 		endpoint, _ := s.Store.Setting(r.Context(), endpointKey)
 		if v, ok := extra["Endpoint"].(string); ok {

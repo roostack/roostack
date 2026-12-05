@@ -115,7 +115,7 @@ func navTab(page string) string {
 		// Servers is a main area (docs/DESIGN.md "Layout"), though its pages
 		// are still under /settings.
 		"settings-servers": "servers", "settings-server-gone": "servers", "settings-server-unreachable": "servers", "settings-cleanup": "servers",
-		"handover": "servers", "handover-moving": "servers",
+		"handover": "servers", "handover-moving": "servers", "replace-add": "servers", "replace-plan": "servers", "replace-progress": "servers",
 		"setup-restore": "", "setup-joined": "", // first run, before anyone is logged in
 		"error": "", // any page's error (errors.go)
 	}[page]; ok {

@@ -1,0 +1,439 @@
+// Package replace swaps one of the lab's servers for another (SPEC.md
+// §10.1, "Replace this server"; mock-ups in docs/mockups/replace): the new
+// server's backups are set up, the old server's services move to it one at
+// a time, smallest first, the lab controller's job follows if the old
+// server had it, then the lab's DNS server and VPN. The Owner takes the
+// old server out afterwards.
+//
+// The plan is a lab setting, so it carries on after a restart, and after
+// the hand-over on the new controller, which receives it in the hand-over's
+// bundle. Each step is recorded once it's done, and a step that fails stops
+// the plan there, for the Owner to try again or stop: nothing that has
+// moved moves back.
+package replace
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"roostack.cloud/roostack/internal/words"
+)
+
+// Key is the lab setting holding the plan.
+const Key = "replace"
+
+// Phases of a plan.
+const (
+	// Joining: a join code was made for the new server, which hasn't
+	// joined yet.
+	Joining = "joining"
+	// Moving: the Owner confirmed the plan, and it runs.
+	Moving = "moving"
+	// Done: everything has moved; the old server waits to be taken out.
+	Done = "done"
+)
+
+// Ways a service goes.
+const (
+	Copy   = "copy"   // copied directly
+	Backup = "backup" // through a backup
+	Remove = "remove" // removed, its backups kept
+)
+
+// Settings keeps the plan (the controller's store).
+type Settings interface {
+	Setting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string) error
+}
+
+// Plan is a replacement, as it's kept.
+type Plan struct {
+	Phase string `json:"phase"`
+	// Old is the server being replaced; New the one replacing it (empty
+	// while Joining).
+	Old     string `json:"old"`
+	OldName string `json:"old_name"`
+	New     string `json:"new,omitempty"`
+	NewName string `json:"new_name,omitempty"`
+	// Known are the servers in the lab when the join code was made: the
+	// first one that isn't is the new server (Joining).
+	Known []string `json:"known,omitempty"`
+	// Services are the old server's services, smallest first.
+	Services []Item `json:"services,omitempty"`
+	// Controller: the old server runs the lab, so the job moves too, with
+	// the hand-over's answers.
+	Controller bool     `json:"controller,omitempty"`
+	Handover   Handover `json:"handover,omitzero"`
+	// DriveMove: the Owner will move the old server's backup drive to the
+	// new one (DriveID, DriveName), which the done page then offers.
+	DriveMove bool   `json:"drive_move,omitempty"`
+	DriveID   string `json:"drive_id,omitempty"`
+	DriveName string `json:"drive_name,omitempty"`
+	// Reminders are what the Owner will need to have done before the old
+	// server goes (the router), for the last page.
+	Reminders []string `json:"reminders,omitempty"`
+	// Done are the steps finished (StepBackups, ServiceStep(name), ...).
+	Done []string `json:"done,omitempty"`
+	// Now is the step running ("" when none), Err why the plan stopped.
+	Now string `json:"now,omitempty"`
+	Err string `json:"err,omitempty"`
+	// Log is what happened, a line per step, for the moving page.
+	Log []Line `json:"log,omitempty"`
+	By  string `json:"by,omitempty"`
+	// Started, Finished: when it was confirmed, and when everything had
+	// moved.
+	Started  time.Time `json:"started,omitzero"`
+	Finished time.Time `json:"finished,omitzero"`
+}
+
+// Item is one of the old server's services, and how it goes.
+type Item struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	// Size is its data in bytes (-1 if unknown).
+	Size int64  `json:"size"`
+	Way  string `json:"way"`
+}
+
+// Handover is what the hand-over needs from the Owner (web.HandoverAnswers
+// with RouterOK).
+type Handover struct {
+	Network  string `json:"network,omitempty"`
+	UI       string `json:"ui,omitempty"`
+	WayIn    string `json:"way_in,omitempty"`
+	Endpoint string `json:"endpoint,omitempty"`
+	Dial     string `json:"dial,omitempty"`
+	RouterOK bool   `json:"router_ok,omitempty"`
+}
+
+// Line is one line of the plan's log.
+type Line struct {
+	At   time.Time `json:"at"`
+	Text string    `json:"text"`
+}
+
+// Steps other than services'.
+const (
+	StepBackups  = "backups"
+	StepHandover = "handover"
+	StepOldDrive = "old-drive"
+	StepDNS      = "dns"
+	StepVPN      = "vpn"
+)
+
+// ServiceStep is the step moving (or removing) a service.
+func ServiceStep(name string) string { return "service:" + name }
+
+// Did reports whether a step is done.
+func (p Plan) Did(step string) bool { return slices.Contains(p.Done, step) }
+
+// Running reports whether the plan is moving things now (rather than
+// stopped by a failure, or not started).
+func (p Plan) Running() bool { return p.Phase == Moving && p.Err == "" }
+
+// Status says what the plan is doing, for the middle of a sentence
+// ("moving Photos"), "" between steps.
+func (p Plan) Status() string {
+	switch {
+	case p.Now == StepBackups:
+		return "setting up " + p.NewName + "'s backups"
+	case p.Now == StepHandover:
+		return "making " + p.NewName + " the lab controller"
+	}
+	for _, it := range p.Services {
+		if p.Now == ServiceStep(it.Name) {
+			if it.Way == Remove {
+				return "removing " + it.Title
+			}
+			return "moving " + it.Title
+		}
+	}
+	return ""
+}
+
+// Moved are the services moved or removed so far, and Left those to go.
+func (p Plan) Moved() (moved, left []Item) {
+	for _, it := range p.Services {
+		if p.Did(ServiceStep(it.Name)) {
+			moved = append(moved, it)
+		} else {
+			left = append(left, it)
+		}
+	}
+	return moved, left
+}
+
+// Load reads the plan; ok is false when there's none.
+func Load(ctx context.Context, s Settings) (Plan, bool, error) {
+	v, err := s.Setting(ctx, Key)
+	if err != nil || v == "" {
+		return Plan{}, false, err
+	}
+	var p Plan
+	if err := json.Unmarshal([]byte(v), &p); err != nil {
+		return Plan{}, false, fmt.Errorf("reading the replacement's plan: %w", err)
+	}
+	return p, true, nil
+}
+
+// Save keeps the plan.
+func Save(ctx context.Context, s Settings, p Plan) error {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return s.SetSetting(ctx, Key, string(data))
+}
+
+// Forget drops the plan (the old server is out, or the Owner stopped).
+func Forget(ctx context.Context, s Settings) error { return s.SetSetting(ctx, Key, "") }
+
+// Order sorts services smallest first, unknown sizes last, so most of the
+// lab has moved early.
+func Order(items []Item) {
+	slices.SortStableFunc(items, func(a, b Item) int {
+		switch {
+		case a.Size < 0 && b.Size < 0:
+			return 0
+		case a.Size < 0:
+			return 1
+		case b.Size < 0:
+			return -1
+		}
+		return cmp.Compare(a.Size, b.Size)
+	})
+}
+
+// Ops are what the plan's steps do (cmd/roostack, on the controller).
+type Ops interface {
+	// This is the server running the plan (the lab's controller).
+	This() string
+	// SetUpBackups points the new server's backups at the old one's
+	// places it can use too, each in a folder of its own, and waits.
+	SetUpBackups(ctx context.Context, p Plan, say func(string)) error
+	// MoveService moves a service to the new server, and waits.
+	MoveService(ctx context.Context, name, to, way string) error
+	// RemoveService takes a service out of the lab, its backups kept.
+	RemoveService(ctx context.Context, name string) error
+	// HandOver makes the new server the lab controller, as Make … the
+	// lab controller does, and returns only if it didn't happen: when it
+	// did, Roostack restarts here as one of the lab's servers.
+	HandOver(ctx context.Context, p Plan) error
+	// HandoverWhy says why the last hand-over didn't happen, if it ended
+	// with this server taking the job back.
+	HandoverWhy(ctx context.Context) string
+	// ForgetOldDrive forgets the old server's backups on a drive or
+	// folder on it, which only the server running the lab can use.
+	ForgetOldDrive(ctx context.Context, p Plan) error
+	// MoveDNS and MoveVPN move the lab's DNS server and VPN to the new
+	// server if the old one runs them, and say whether they did.
+	MoveDNS(ctx context.Context, p Plan) (bool, error)
+	MoveVPN(ctx context.Context, p Plan) (bool, error)
+}
+
+// Runner runs the plan on the lab's controller.
+type Runner struct {
+	Settings Settings
+	Ops      Ops
+	Now      func() time.Time
+
+	mu      sync.Mutex
+	running bool
+}
+
+// ErrRunning: the plan is running already.
+var ErrRunning = errors.New("the replacement is running already")
+
+// Start runs the plan in the background, unless it's running already,
+// finished, or stopped by a failure. Roostack calls it when it starts, so
+// a plan carries on after a restart and after the hand-over.
+func (r *Runner) Start(ctx context.Context) {
+	p, ok, err := Load(ctx, r.Settings)
+	if err != nil || !ok || !p.Running() {
+		return
+	}
+	r.mu.Lock()
+	if r.running {
+		r.mu.Unlock()
+		return
+	}
+	r.running = true
+	r.mu.Unlock()
+	go func() {
+		defer func() {
+			r.mu.Lock()
+			r.running = false
+			r.mu.Unlock()
+		}()
+		r.Run(context.WithoutCancel(ctx))
+	}()
+}
+
+// TryAgain clears the failure and runs the plan again from where it
+// stopped.
+func (r *Runner) TryAgain(ctx context.Context) error {
+	r.mu.Lock()
+	busy := r.running
+	r.mu.Unlock()
+	if busy {
+		return ErrRunning
+	}
+	p, ok, err := Load(ctx, r.Settings)
+	if err != nil {
+		return err
+	}
+	if !ok || p.Phase != Moving {
+		return errors.New("there's no replacement to carry on with")
+	}
+	p.Err = ""
+	p.Log = append(p.Log, Line{At: r.now(), Text: "Trying again"})
+	if err := Save(ctx, r.Settings, p); err != nil {
+		return err
+	}
+	r.Start(ctx)
+	return nil
+}
+
+// Busy reports whether the plan is running in this process.
+func (r *Runner) Busy() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.running
+}
+
+func (r *Runner) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
+}
+
+// Run works through the plan's steps until it's done, a step fails, or
+// the hand-over moves it to the new controller.
+func (r *Runner) Run(ctx context.Context) {
+	p, ok, err := Load(ctx, r.Settings)
+	if err != nil || !ok || !p.Running() {
+		return
+	}
+	save := func() { Save(ctx, r.Settings, p) }
+	say := func(text string) {
+		p.Log = append(p.Log, Line{At: r.now(), Text: text})
+		save()
+	}
+	fail := func(step string, err error) {
+		p.Now, p.Err = "", fmt.Sprintf("The replacement stopped while %s: %s", step, words.FirstLine(strings.TrimSpace(err.Error())))
+		say(p.Err)
+	}
+	done := func(step, text string) {
+		p.Done, p.Now = append(p.Done, step), ""
+		say(text)
+	}
+	start := func(step, text string) {
+		p.Now = step
+		say(text)
+	}
+
+	// After the hand-over: the new controller carries on, and the old one,
+	// if it took the job back, says why.
+	if p.Now == StepHandover {
+		if r.Ops.This() == p.New {
+			done(StepHandover, p.NewName+" is the lab controller now")
+		} else {
+			fail("making "+p.NewName+" the lab controller", errors.New(cmp.Or(r.Ops.HandoverWhy(ctx),
+				p.NewName+" didn't take over the lab, so "+p.OldName+" runs it again")))
+			return
+		}
+	}
+	if !p.Did(StepBackups) {
+		start(StepBackups, "Setting up "+p.NewName+"'s backups")
+		if err := r.Ops.SetUpBackups(ctx, p, say); err != nil {
+			fail("setting up "+p.NewName+"'s backups", err)
+			return
+		}
+		// SetUpBackups said what it did.
+		p.Done, p.Now = append(p.Done, StepBackups), ""
+		save()
+	}
+	for _, it := range p.Services {
+		step := ServiceStep(it.Name)
+		if p.Did(step) {
+			continue
+		}
+		if it.Way == Remove {
+			start(step, "Removing "+it.Title)
+			if err := r.Ops.RemoveService(ctx, it.Name); err != nil {
+				fail("removing "+it.Title, err)
+				return
+			}
+			done(step, it.Title+" removed, with its backups kept")
+			continue
+		}
+		start(step, fmt.Sprintf("Moving %s to %s", it.Title, p.NewName))
+		if err := r.Ops.MoveService(ctx, it.Name, p.New, it.Way); err != nil {
+			fail("moving "+it.Title, err)
+			return
+		}
+		done(step, it.Title+" moved")
+	}
+	if p.Controller && !p.Did(StepHandover) {
+		start(StepHandover, "Making "+p.NewName+" the lab controller")
+		if err := r.Ops.HandOver(ctx, p); err != nil {
+			// It didn't start, or this server took the job back.
+			if q, ok, _ := Load(ctx, r.Settings); ok {
+				p = q
+			}
+			fail("making "+p.NewName+" the lab controller", err)
+			return
+		}
+		// Switched: Roostack restarts here, and the new controller
+		// carries on.
+		return
+	}
+	if p.Controller && !p.Did(StepOldDrive) {
+		if err := r.Ops.ForgetOldDrive(ctx, p); err != nil {
+			fail("forgetting "+p.OldName+"'s backups on its own drive", err)
+			return
+		}
+		p.Done = append(p.Done, StepOldDrive)
+		save()
+	}
+	if !p.Did(StepDNS) {
+		moved, err := r.Ops.MoveDNS(ctx, p)
+		if err != nil {
+			fail("moving the lab's DNS server", err)
+			return
+		}
+		text := ""
+		if moved {
+			text = "The lab's DNS server is on " + p.NewName + " now"
+		}
+		p.Done = append(p.Done, StepDNS)
+		if text != "" {
+			say(text)
+		} else {
+			save()
+		}
+	}
+	if !p.Did(StepVPN) {
+		moved, err := r.Ops.MoveVPN(ctx, p)
+		if err != nil {
+			fail("moving the lab's VPN", err)
+			return
+		}
+		p.Done = append(p.Done, StepVPN)
+		if moved {
+			say("The lab's VPN is on " + p.NewName + " now")
+		} else {
+			save()
+		}
+	}
+	p.Phase, p.Finished = Done, r.now()
+	say("Everything has moved to " + p.NewName)
+}
