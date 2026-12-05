@@ -180,8 +180,25 @@ func (f *Finder) Find(ctx context.Context, src Source) ([]Found, []Unopened, err
 	return out, unopened, nil
 }
 
+// sealed reports whether fd's backup carries the controller's seal for
+// the folder it's in, made with the recovery key that opened repo.
+func sealed(ctx context.Context, repo *backup.Repo, fd Found) bool {
+	if fd.Folder == "" || repo.PasswordFile == "" {
+		return false
+	}
+	key, err := os.ReadFile(repo.PasswordFile)
+	if err != nil {
+		return false
+	}
+	data, err := repo.DumpFile(ctx, fd.Snapshot.ID, backup.SealFile(config.Paths{StateDir: fd.StateDir}))
+	if err != nil {
+		return false
+	}
+	return backup.Sealed(data, string(key), fd.ServerID, fd.Folder)
+}
+
 // forgedError is a backup that says it's the controller's, in another
-// server's folder.
+// server's folder without the controller's seal for it.
 type forgedError struct{ name, id, folder string }
 
 func (e *forgedError) Error() string {
@@ -189,8 +206,9 @@ func (e *forgedError) Error() string {
 	if e.folder != "" {
 		where = "server " + e.folder + "'s folder"
 	}
-	return fmt.Sprintf("It says it's the backup of %s (%s), the lab's controller, but it's in %s. Roostack keeps each server's backups "+
-		"in a folder named after it, so this isn't offered: another server of the lab could have made it to take the lab over when "+
+	return fmt.Sprintf("It says it's the backup of %s (%s), the lab's controller, but it's in %s without the controller's seal for "+
+		"it. Roostack keeps each server's backups in a folder named after it, or in the folder of the server it replaced with a seal "+
+		"only the controller can make, so this isn't offered: another server of the lab could have made it to take the lab over when "+
 		"it's restored. If you moved the backups yourself, put them back in a folder named %s.", e.name, e.id, where, e.id)
 }
 
@@ -284,8 +302,11 @@ func (f *Finder) open(ctx context.Context, p place) (*Found, error) {
 	// has the keys to its own folder: a node could make a backup that
 	// says it's the controller, which a restore would then trust
 	// (security review of 2026-10-16, M26). Only the controller's own
-	// folder can hold the controller's backups.
-	if fd.Controller && fd.Folder != fd.ServerID {
+	// folder can hold the controller's backups, or the folder its seal
+	// names: a server that replaced another carries on in its folder, and
+	// the controller seals that with the recovery key, which no node has
+	// (backup.Seal).
+	if fd.Controller && fd.Folder != fd.ServerID && !sealed(ctx, repo, *fd) {
 		return nil, &forgedError{name: cmp.Or(fd.ServerName, fd.ServerID), id: fd.ServerID, folder: fd.Folder}
 	}
 	if data, err := repo.DumpFile(ctx, snap.ID, filepath.Join(fd.StateDir, "lab.yaml")); err == nil {

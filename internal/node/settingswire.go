@@ -100,6 +100,10 @@ func (x remoteSettings) SetBackupCopies(ctx context.Context, copies []BackupCopy
 	return x.r.call(ctx, http.MethodPut, "/v1/settings/backup-copies", copies, nil)
 }
 
+func (x remoteSettings) StopBackups(ctx context.Context) error {
+	return x.r.call(ctx, http.MethodPost, "/v1/settings/backups/stop", nil, nil)
+}
+
 func (x remoteSettings) SetBackupDestination(ctx context.Context, d BackupDestination) error {
 	return x.r.call(ctx, http.MethodPut, "/v1/settings/backup-destination", d, nil)
 }
@@ -170,6 +174,9 @@ func (s *Server) settingsRoutes(handle handleFunc) {
 			return nil, err
 		}
 		return nil, x.SetBackupCopies(r.Context(), copies)
+	})
+	settings("POST /v1/settings/backups/stop", func(x Settings, r *http.Request) (any, error) {
+		return nil, x.StopBackups(r.Context())
 	})
 	settings("PUT /v1/settings/backup-destination", func(x Settings, r *http.Request) (any, error) {
 		d, err := body[BackupDestination](r)

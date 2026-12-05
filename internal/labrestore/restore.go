@@ -67,7 +67,7 @@ func Restore(ctx context.Context, paths config.Paths, repo *backup.Repo, fd Foun
 	if !fd.Controller {
 		return errors.New("that's a backup of a server that the controller manages: restore the controller's backup first")
 	}
-	if fd.Folder != fd.ServerID {
+	if fd.Folder != fd.ServerID && !sealed(ctx, repo, fd) {
 		// Find refuses these; a caller holding one built elsewhere too.
 		return &forgedError{name: cmp.Or(fd.ServerName, fd.ServerID), id: fd.ServerID, folder: fd.Folder}
 	}

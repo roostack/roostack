@@ -312,6 +312,9 @@ func (m *Manager) createRepository(ctx context.Context, act *activity.Log, serve
 		return store.BackupTarget{}, node.BackupDestination{}, err
 	}
 	target := store.BackupTarget{ServerID: serverID, Provider: choice.Ref, Created: time.Now()}
+	// The folder it backs up in at each place: its own, or the one of the
+	// server it replaced (folder.go).
+	folder := m.BackupFolder(ctx, serverID)
 	fail := func(err error) (store.BackupTarget, node.BackupDestination, error) {
 		return store.BackupTarget{}, node.BackupDestination{}, err
 	}
@@ -332,7 +335,7 @@ func (m *Manager) createRepository(ctx context.Context, act *activity.Log, serve
 		} else {
 			act.Step("Asking Roostack Cloud for %s's folder (one of %s's servers)", m.nameOf(serverID), m.Lab.DisplayName())
 		}
-		keys, err := m.CloudBackup.StorageKeys(ctx, cloudapi.StorageRequest{Purpose: cloudapi.StorageBackup, Server: serverID})
+		keys, err := m.CloudBackup.StorageKeys(ctx, cloudapi.StorageRequest{Purpose: cloudapi.StorageBackup, Server: folder})
 		if err != nil {
 			return fail(err)
 		}
@@ -354,11 +357,12 @@ func (m *Manager) createRepository(ctx context.Context, act *activity.Log, serve
 		if err != nil {
 			return fail(err)
 		}
-		path := "/" + serverID + "/" + labID
+		// rest-server lets a user reach only the folder named after it.
+		path := "/" + folder + "/" + labID
 		target.Repository = fmt.Sprintf("rest:http://%s:%d%s", addr, generate.StoragePort, path)
 		target.StoreHost, target.StoreHash = host, hash
 		dest = node.BackupDestination{Repository: target.Repository,
-			Env: []string{"RESTIC_REST_USERNAME=" + serverID, "RESTIC_REST_PASSWORD=" + password}}
+			Env: []string{"RESTIC_REST_USERNAME=" + folder, "RESTIC_REST_PASSWORD=" + password}}
 		admin = m.OpenRepo(fmt.Sprintf("rest:http://%s:%d%s", addr, generate.StorageAdminPort, path),
 			[]string{"RESTIC_REST_USERNAME=controller", "RESTIC_REST_PASSWORD=" + adminPW})
 		// The storing server starts its store (or learns the new user).
@@ -385,7 +389,7 @@ func (m *Manager) createRepository(ctx context.Context, act *activity.Log, serve
 		} else if _, err := m.Drives.PrepareBackupFolder(ctx, id); err != nil {
 			return fail(err)
 		}
-		target.Repository = filepath.Join(dir, backup.ServerFolder("", labID, serverID))
+		target.Repository = filepath.Join(dir, backup.ServerFolder("", labID, folder))
 		dest = node.BackupDestination{Repository: target.Repository, Drive: drive}
 		admin = m.OpenRepo(target.Repository, nil)
 	case destination.Provider:
@@ -398,14 +402,14 @@ func (m *Manager) createRepository(ctx context.Context, act *activity.Log, serve
 			if err != nil {
 				return fail(err)
 			}
-			url, env, adminURL, adminEnv := m.remoteRepos(r, labID, serverID)
+			url, env, adminURL, adminEnv := m.remoteRepos(r, labID, serverID, folder)
 			target.Repository = url
 			dest = node.BackupDestination{Repository: url, Env: env}
 			admin = m.OpenRepo(adminURL, adminEnv)
 			break
 		}
 		s3 := d.s3
-		target.Repository = s3.Repository(labID, serverID)
+		target.Repository = s3.Repository(labID, folder)
 		env := s3.Env()
 		dest = node.BackupDestination{Repository: target.Repository, Env: env}
 		// The controller keeps using the account's key; the server gets
@@ -413,7 +417,7 @@ func (m *Manager) createRepository(ctx context.Context, act *activity.Log, serve
 		// provider can make one (SPEC.md §10.10).
 		admin = m.OpenRepo(target.Repository, env)
 		if d.isB2() {
-			m.scopedB2Key(ctx, act, serverID, labID, s3, &target, &dest)
+			m.scopedB2Key(ctx, act, serverID, folder, labID, s3, &target, &dest)
 		} else {
 			// Whether what it deletes is kept (SPEC.md §10.10).
 			act.Step("Checking whether the bucket keeps what's deleted")
@@ -423,9 +427,22 @@ func (m *Manager) createRepository(ctx context.Context, act *activity.Log, serve
 		return fail(fmt.Errorf("unknown backup destination %q", choice.Ref))
 	}
 
-	act.Step("Creating the backup repository")
+	// Carrying on in the folder of the server it replaced: the repository
+	// is there already, with the moved services' history.
+	carryOn := false
+	if folder != serverID {
+		ictx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		_, err := admin.Keys(ictx)
+		cancel()
+		carryOn = err == nil
+	}
+	if carryOn {
+		act.Step("Carrying on in %s's backups there", m.nameOf(folder))
+	} else {
+		act.Step("Creating the backup repository")
+	}
 	deadline := time.Now().Add(storeReady)
-	for attempt := 1; ; attempt++ {
+	for attempt := 1; !carryOn; attempt++ {
 		ictx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		err := admin.Init(ictx)
 		cancel()
@@ -462,11 +479,11 @@ func (m *Manager) createRepository(ctx context.Context, act *activity.Log, serve
 // can add backups but not erase them, and says how long the bucket keeps
 // what it hides. Without one (the account's key can't make keys), the
 // server keeps the account's key.
-func (m *Manager) scopedB2Key(ctx context.Context, act *activity.Log, serverID, labID string, s3 S3Provider,
+func (m *Manager) scopedB2Key(ctx context.Context, act *activity.Log, serverID, backupFolder, labID string, s3 S3Provider,
 	target *store.BackupTarget, dest *node.BackupDestination) {
 	name := m.serverName(serverID)
 	act.Step("Making a Backblaze key for %s, limited to its folder", name)
-	folder := backup.ServerFolder(s3.Prefix, labID, serverID) + "/"
+	folder := backup.ServerFolder(s3.Prefix, labID, backupFolder) + "/"
 	key, err := m.b2(s3).CreateKey(ctx, "roostack-"+labID+"-"+serverID, s3.Bucket, folder)
 	if err != nil {
 		act.Printf("%v. %s will use the account's key instead, which can delete its backups there.", err, capital(name))
@@ -597,9 +614,21 @@ func (m *Manager) storageFor(ctx context.Context, id string) *node.Storage {
 		return nil
 	}
 	st := &node.Storage{Users: map[string]string{}}
+	newest, owner := map[string]time.Time{}, map[string]string{}
 	for _, t := range append(targets, copies...) {
 		if t.StoreHost == id {
-			st.Users[t.ServerID] = t.StoreHash
+			// rest-server's user is the server's folder (folder.go). While
+			// a server that replaced another takes over, the old one's
+			// record may still be there: a server carrying on in another's
+			// folder wins over that server, then the newer record.
+			f := m.BackupFolder(ctx, t.ServerID)
+			if o, taken := owner[f]; taken {
+				mineOwn, theirsOwn := t.ServerID == f, o == f
+				if mineOwn && !theirsOwn || mineOwn == theirsOwn && !t.Created.After(newest[f]) {
+					continue
+				}
+			}
+			st.Users[f], newest[f], owner[f] = t.StoreHash, t.Created, t.ServerID
 		}
 	}
 	// A store nobody backs up to any more stops (its backups stay on disk).
@@ -712,6 +741,12 @@ func (m *Manager) pruneJob(only map[string]bool, try int) maintenance.Job {
 	return maintenance.Job{
 		Name: "removing old backups of every server",
 		Run: func(ctx context.Context, h *maintenance.Handle) (err error) {
+			// Two servers may share a repository while a replacement runs,
+			// and a prune would hold up the moves' restores: next week.
+			if m.Replacing(ctx) {
+				m.Log.Info("this week's removal of old backups is waiting for next week: a replacement of one of the lab's servers is running")
+				return nil
+			}
 			act := m.Activity.Start(activity.Backup, title)
 			defer func() { act.Finish(err) }()
 			targets, err := m.BackupStore.BackupTargets(ctx)

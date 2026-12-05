@@ -65,16 +65,20 @@
 
   <section class="card section">
     <h2>{{.NewName}}'s backups</h2>
-    {{if .NewPlaces}}<p>{{.NewName}} will back up to {{joinAnd .NewPlaces}}, each in a folder of its own.</p>
+    {{if .NewPlaces}}<p>Roostack will back {{.OldName}} up before anything moves. Once everything has moved, {{.NewName}} will carry on in
+      {{.OldName}}'s backups at {{joinAnd .NewPlaces}}, so each service keeps its history there and nothing is stored twice, and {{.OldName}}
+      will stop backing up.</p>
+    <p class="hint">Services that have moved won't be backed up again until then, so it's best to let the replacement run straight through.</p>
     {{else}}<p>{{.OldName}} has no backups that {{.NewName}} can use too, so {{.NewName}} won't have any until you choose a place on its
       Backups page, and Roostack will say so under Needs attention.</p>{{end}}
     {{with .Drive}}
     <p>{{.Title}} is plugged into {{$.Check.OldName}}, so {{$.Check.NewName}} can't use it from there.</p>
     <label class="check"><input type="checkbox" name="drive" value="1" checked> I'll move it to {{$.Check.NewName}}
-      <small>Once everything has moved, plug it into {{$.Check.NewName}} and Roostack will offer it as {{$.Check.NewName}}'s main backup.</small></label>
+      <small>Once everything has moved, plug it into {{$.Check.NewName}} and Roostack will offer it as {{$.Check.NewName}}'s main backup,
+        carrying on in {{$.Check.OldName}}'s backups on it.</small></label>
     {{end}}
-    <p class="hint">{{.OldName}}'s own backups will stay where they are{{if .Drive}} (on the drive too){{end}}, so you can still restore a service from
-      them once {{.OldName}} is out of the lab, except those on {{.OldName}}'s own disk, which go with it.</p>
+    <p class="hint">The backups {{.OldName}} made will stay part of each service's history, so you can still restore one from them once
+      {{.OldName}} is out of the lab, except those on {{.OldName}}'s own disk, which go with it.</p>
   </section>
 
   {{with .Todo}}

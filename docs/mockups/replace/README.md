@@ -68,6 +68,14 @@ bar at the bottom to go through the pages.
    checks that the server in a backup matches its folder (a guard against
    forged backups), uses each folder's latest backup, and the "removed"
    mark in a folder would stop the new server's backups.
+   **Changed later the same day (the maintainer):** a folder of its own
+   stored everything twice, which could be a deal breaker, so the new
+   computer now carries on in the old server's folder: the old server is
+   backed up first, and once everything has moved the new one takes its
+   backups over and the old one stops. The controller seals its backups
+   for the full-lab restore, the "removed" mark skips a folder another
+   server carries on in (SPEC.md §6.9, "Carrying on in another server's
+   folder").
 5. **The first backup is a check, not a requirement:** a ✓ or ✗ on the
    last page, and the confirmation says so when there's none.
 6. **Taking the old server out is the Owner's click,** after the checks.

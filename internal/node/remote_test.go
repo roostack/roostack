@@ -127,6 +127,7 @@ func (f *fakeSettings) RestartPolicy(context.Context) (string, int, error) {
 }
 func (f *fakeSettings) PromoteBackupCopy(context.Context, string, BackupCopy) error { return nil }
 func (f *fakeSettings) SetBackupCopies(context.Context, []BackupCopy) error         { return nil }
+func (f *fakeSettings) StopBackups(context.Context) error                           { return nil }
 func (f *fakeSettings) SetBackupDestination(context.Context, BackupDestination) error {
 	return nil
 }

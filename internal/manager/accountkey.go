@@ -146,7 +146,7 @@ func (m *Manager) handOutS3Key(ctx context.Context, act *activity.Log, name stri
 		t := u.BackupTarget
 		dest := node.BackupDestination{Repository: t.Repository, Env: s3.Env(), PrunedByController: true}
 		if scoped {
-			m.scopedB2Key(ctx, act, u.ServerID, labID, s3, &t, &dest)
+			m.scopedB2Key(ctx, act, u.ServerID, m.BackupFolder(ctx, u.ServerID), labID, s3, &t, &dest)
 		}
 		act.Step("Giving %s its new key (it will restart Roostack)", server)
 		if u.Main {

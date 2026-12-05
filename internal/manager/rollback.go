@@ -173,7 +173,7 @@ func (m *Manager) rollbackTarget(ctx context.Context, serverID, ref string, befo
 	if err != nil {
 		return S3Provider{}, "", err
 	}
-	return d.s3, backup.ServerFolder(d.s3.Prefix, labID, serverID) + "/", nil
+	return d.s3, backup.ServerFolder(d.s3.Prefix, labID, m.BackupFolder(ctx, serverID)) + "/", nil
 }
 
 // CheckRollback works out, in the background, what rolling a server's

@@ -1990,6 +1990,7 @@ func (f *fakeSetup) SetNetwork(network string, uiTunnelOnly bool) error {
 func (f *fakeSetup) PromoteBackupCopy(context.Context, string, node.BackupCopy) error { return nil }
 
 func (f *fakeSetup) SetBackupCopies(context.Context, []node.BackupCopy) error { return nil }
+func (f *fakeSetup) StopBackups(context.Context) error                        { return nil }
 
 func (f *fakeSetup) SetBackupDestination(_ context.Context, d node.BackupDestination) error {
 	f.destination = d.Repository

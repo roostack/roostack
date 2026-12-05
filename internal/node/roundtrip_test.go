@@ -465,6 +465,11 @@ func (f rtSettings) SetBackupDestination(_ context.Context, d BackupDestination)
 	f.rec("Settings.SetBackupDestination", d)
 	return nil
 }
+func (f rtSettings) StopBackups(context.Context) error {
+	f.rec("Settings.StopBackups")
+	return nil
+}
+
 func (f rtSettings) SetBackupCopies(_ context.Context, copies []BackupCopy) error {
 	f.rec("Settings.SetBackupCopies", copies)
 	return nil
@@ -720,6 +725,8 @@ func TestRoundTrip(t *testing.T) {
 			[]rtCall{call("Settings.SetSSHCommunity", rtCommunity)}, nil},
 		{"Settings.PromoteBackupCopy", func() (any, error) { return nil, settings.PromoteBackupCopy(ctx, "backup-3", rtCopy) },
 			[]rtCall{call("Settings.PromoteBackupCopy", "backup-3", rtCopy)}, nil},
+		{"Settings.StopBackups", func() (any, error) { return nil, settings.StopBackups(ctx) },
+			[]rtCall{call("Settings.StopBackups")}, nil},
 		{"Settings.SetBackupCopies", func() (any, error) { return nil, settings.SetBackupCopies(ctx, []BackupCopy{rtCopy}) },
 			[]rtCall{call("Settings.SetBackupCopies", []BackupCopy{rtCopy})}, nil},
 		{"Settings.SetBackupDestination", func() (any, error) { return nil, settings.SetBackupDestination(ctx, rtDest) },
@@ -980,6 +987,7 @@ func TestRoundTripWithout(t *testing.T) {
 		"Settings.UnblockSSH":            func() error { return settings.UnblockSSH(ctx, "203.0.113.9") },
 		"Settings.PromoteBackupCopy":     func() error { return settings.PromoteBackupCopy(ctx, "b", BackupCopy{}) },
 		"Settings.SetBackupCopies":       func() error { return settings.SetBackupCopies(ctx, nil) },
+		"Settings.StopBackups":           func() error { return settings.StopBackups(ctx) },
 		"Settings.SetBackupDestination":  func() error { return settings.SetBackupDestination(ctx, BackupDestination{}) },
 		"Settings.SetRestartPolicy":      func() error { return settings.SetRestartPolicy(ctx, "window", 4) },
 

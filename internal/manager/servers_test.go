@@ -121,6 +121,7 @@ type fakeServerSettings struct {
 	dest     *node.BackupDestination
 	copies   []node.BackupCopy
 	promoted string
+	stopped  bool   // StopBackups was called
 	destErr  error  // SetBackupDestination fails with it
 	zone     string // SetTimezone records it
 }
@@ -153,6 +154,13 @@ func (f *fakeServerSettings) PromoteBackupCopy(_ context.Context, name string, o
 	f.promoted = name + " <-> " + old.Name
 	return nil
 }
+func (f *fakeServerSettings) StopBackups(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stopped = true
+	return nil
+}
+
 func (f *fakeServerSettings) SetBackupCopies(_ context.Context, copies []node.BackupCopy) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

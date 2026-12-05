@@ -111,6 +111,9 @@ type Manager struct {
 	// recovery key.
 	BackupStore BackupStore
 	OpenRepo    func(url string, env []string) *backup.Repo
+	// SealFolder keeps the controller's seal for the folder it backs up
+	// in (backup.WriteSeal; folder.go). Nil: none kept.
+	SealFolder func(folder string) error
 	// CloudBackup is Roostack Cloud backup, when the lab is linked (nil:
 	// none): its short-lived keys and the lab's usage (SPEC.md §6.9).
 	CloudBackup CloudBackup

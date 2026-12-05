@@ -336,6 +336,27 @@ func (r *Repo) CurrentKey(ctx context.Context) (string, error) {
 	return "", errors.New("restic key list: no current key")
 }
 
+// RemoveKeysOf removes the keys added for user (AddKey), other than the one
+// in use: a server that left the repository. It returns how many it
+// removed.
+func (r *Repo) RemoveKeysOf(ctx context.Context, user string) (int, error) {
+	keys, err := r.Keys(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, k := range keys {
+		if k.UserName != user || k.Current {
+			continue
+		}
+		if err := r.RemoveKey(ctx, k.ID); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
 // RemoveKey removes another key from the repository (restic refuses to
 // remove the one in use).
 func (r *Repo) RemoveKey(ctx context.Context, id string) error {
@@ -496,9 +517,12 @@ func (r *Repo) Snapshots(ctx context.Context, tags ...string) ([]Snapshot, error
 // service's snapshots and the server's own are kept by the policy on their
 // own (grouped by tags), so a service that's no longer backed up (its
 // server lost, waiting to be restored) keeps its last backups rather than
-// losing them to other services' newer ones (SPEC.md §10.10).
+// losing them to other services' newer ones (SPEC.md §10.10). Not by
+// host too: a server that replaced another carries on in its repository,
+// and the old server's backups of a service age out as the new one's
+// come, rather than staying for good in a group of their own.
 func (r *Repo) Forget(ctx context.Context, keep Retention) error {
-	_, err := r.run(ctx, "forget", "--prune", "--group-by", "host,tags",
+	_, err := r.run(ctx, "forget", "--prune", "--group-by", "tags",
 		"--keep-daily", strconv.Itoa(keep.Daily),
 		"--keep-weekly", strconv.Itoa(keep.Weekly),
 		"--keep-monthly", strconv.Itoa(keep.Monthly))

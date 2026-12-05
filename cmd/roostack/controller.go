@@ -82,7 +82,14 @@ func controllerAPI(paths config.Paths, hub *labnet.Hub, guestHub *labnet.GuestHu
 			labnet.WriteError(w, http.StatusNotFound, errors.New("this lab isn't linked to Roostack Cloud"))
 			return
 		}
-		k, err := storageKeys(r.Context(), labnet.Caller(r))
+		// Only its own folder's (a replacement's may be the old server's),
+		// and only while it backs up there.
+		folder, ok := mgr.CloudFolder(r.Context(), labnet.Caller(r))
+		if !ok {
+			labnet.WriteError(w, http.StatusForbidden, errors.New("this server doesn't back up to Roostack Cloud"))
+			return
+		}
+		k, err := storageKeys(r.Context(), folder)
 		if err != nil {
 			labnet.WriteError(w, http.StatusBadGateway, err)
 			return
