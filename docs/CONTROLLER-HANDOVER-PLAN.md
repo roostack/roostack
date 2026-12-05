@@ -72,7 +72,7 @@ Roostack's pages are away for as long as the copy takes (seconds for most labs, 
 A lab is either at home or on the internet (`network` in `lab.yaml`): it decides whether Roostack's pages are public, what "the home network" means, and how public services come in. Moving the controller from home to a cloud server changes that.
 
 - **A. The same kind of place only, at first.** Home to home, or cloud to cloud, and the page says why another server can't take over yet. Most of case 1 is home to home.
-- **B. Either way (chosen).** The hand-over also changes the lab's kind of place, with the questions the setup wizard asks (public pages or tunnels only, the way in).
+- **B. Either way (chosen).** The hand-over also changes the lab's kind of place, with the questions the setup wizard asks (public pages or tunnels only, the way in). **Built (2026-12-05), the maintainer's choices:** onto the internet, the lab's edge and Roostack Cloud's relay are turned off; home, the way in defaults to the router's port forward, with the lab's own edge or the relay offered (SPEC.md §10.1).
 
 ### 6. Who can do it
 

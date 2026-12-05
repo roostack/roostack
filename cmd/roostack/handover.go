@@ -34,6 +34,7 @@ import (
 	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
+	"roostack.cloud/roostack/internal/usererr"
 	"roostack.cloud/roostack/internal/words"
 )
 
@@ -67,6 +68,9 @@ func controllerCmd(args []string) error {
 	endpoint := fs.String("endpoint", "", "where the other servers will reach the new controller (host:port)")
 	dial := fs.String("dial", "", "where the new controller will connect to this server (host:port)")
 	routerOK := fs.Bool("router-ok", false, "go ahead although public services come in through the router's port forward to this server")
+	network := fs.String("network", "", "where the new controller is, when not where this one is: home or internet")
+	ui := fs.String("ui", "public", "on the internet: Roostack's own pages public, or only through an SSH tunnel (tunnel)")
+	wayIn := fs.String("way-in", "router", "at home: how visitors reach public services: router, edge:<server>, or relay")
 	next := args[1]
 	fs.Parse(args[2:])
 	say := func(format string, args ...any) { fmt.Printf("==> "+format+"\n", args...) }
@@ -90,7 +94,12 @@ func controllerCmd(args []string) error {
 		}
 		return err
 	}
-	return handOver(context.Background(), *labPath, next, *endpoint, *dial, *routerOK, say)
+	cross, err := crossingOf(*network, *ui, *wayIn)
+	if err != nil {
+		return err
+	}
+	return handOver(context.Background(), *labPath, handoverRequest{Next: next, Endpoint: *endpoint, Dial: *dial, RouterOK: *routerOK,
+		Cross: cross}, say)
 }
 
 // prepareWait is how long a server gets to answer when it's told about
@@ -108,7 +117,7 @@ const handoverWait = labnet.TakeBackAfter - 30*time.Second
 // lab's state, so that a server that can't be reached or a bundle that
 // doesn't install stops it with nothing changed; then the switch, and
 // once the new controller answers, this server drops the lab's state.
-func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, routerOK bool, say func(string, ...any)) error {
+func handOver(ctx context.Context, labPath string, req handoverRequest, say func(string, ...any)) error {
 	lab, err := config.Load(labPath)
 	if err != nil {
 		return err
@@ -118,8 +127,10 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 		return err
 	}
 	defer st.Close()
-	_, err = handOverWith(ctx, lab, labPath, st, agent.NewClient(agent.DefaultSocket),
-		handoverRequest{Next: nextArg, Endpoint: endpoint, Dial: dial, RouterOK: routerOK}, say)
+	if req.Cross != nil && req.Cross.Network == lab.Network || req.Cross != nil && req.Cross.Network == config.NetworkHome && lab.Network == "" {
+		req.Cross = nil // the same kind of place
+	}
+	_, err = handOverWith(ctx, lab, labPath, st, agent.NewClient(agent.DefaultSocket), req, say)
 	return err
 }
 
@@ -130,6 +141,11 @@ func handOver(ctx context.Context, labPath, nextArg, endpoint, dial string, rout
 type handoverRequest struct {
 	Next, Endpoint, Dial string
 	RouterOK             bool
+	// Dials are other servers the next controller will dial (labnet.PlanOptions).
+	Dials map[string]string
+	// Cross moves the lab between home and the internet with the job
+	// (handover.Crossing), nil when both are in the same kind of place.
+	Cross *handover.Crossing
 }
 
 // handOverWith runs a hand-over with this server's database and agent,
@@ -189,8 +205,14 @@ func handOverWith(ctx context.Context, lab config.Lab, labPath string, st *store
 	// Public services through the router's port forward come to this
 	// server's Caddy, which the job takes with it: the Owner changes the
 	// router, and says so first.
+	// Public services come in through the router afterwards when the lab
+	// is at home with neither an edge nor the relay.
+	throughRouter := !lab.OnInternet() && lab.Public.Edge == "" && !lab.Public.Relay
+	if c := req.Cross; c != nil {
+		throughRouter = c.Network == config.NetworkHome && c.Edge == "" && !c.Relay
+	}
 	routerTo := ""
-	if !lab.OnInternet() && lab.Public.Edge == "" && !lab.Public.Relay {
+	if throughRouter {
 		services, err := state.LoadServices(lab)
 		if err != nil {
 			return switched, err
@@ -204,9 +226,9 @@ func handOverWith(ctx context.Context, lab config.Lab, labPath string, st *store
 				routerTo = next.Name
 			}
 			if !routerOK {
-				return switched, fmt.Errorf("your public services (%s) come in through your router, which forwards port 443 (and 80) to this server. "+
-					"Once %s takes over, they'll be unreachable until you change the forward to %s. Run this again with -router-ok to go ahead",
-					firstHosts(hosts), next.Name, where)
+				return switched, fmt.Errorf("your public services (%s) will come in through your router, which has to forward port 443 (and 80) "+
+					"to %s once it takes over: until then they'll be unreachable. Run this again with -router-ok to go ahead",
+					firstHosts(hosts), where)
 			}
 		}
 	}
@@ -220,7 +242,20 @@ func handOverWith(ctx context.Context, lab config.Lab, labPath string, st *store
 	if err != nil {
 		return switched, fmt.Errorf("this server's WireGuard key: %w", err)
 	}
-	plan, err := hub.PlanHandover(ctx, next.ID, endpoint, dial, wgst.PublicKey)
+	if c := req.Cross; c != nil && c.Network == config.NetworkHome && req.Dials == nil {
+		// A server at home taking over can't be reached: it dials every
+		// server that isn't at home, where it connects from.
+		if req.Dials, err = awayDials(ctx, hub, next.ID); err != nil {
+			return switched, err
+		}
+		if dial == "" {
+			return switched, errors.New("say where the new controller will connect to this server (-dial, its public address and WireGuard's port, 51820)")
+		}
+	}
+	if c := req.Cross; c != nil && c.Edge != "" && c.Edge == next.ID {
+		return switched, errors.New("the lab's edge has to be another server than the new controller")
+	}
+	plan, err := hub.PlanHandover(ctx, next.ID, labnet.PlanOptions{Endpoint: endpoint, OldDial: dial, OldKey: wgst.PublicKey, Dials: req.Dials})
 	if err != nil {
 		return switched, err
 	}
@@ -323,7 +358,7 @@ func handOverWith(ctx context.Context, lab config.Lab, labPath string, st *store
 	go func() {
 		pw.CloseWithError(handover.Make(ctx, pw, handover.Source{Paths: lab.Paths, LabFile: labPath, Store: st, Secrets: podman.NewSecrets(),
 			Self: self.ID, Next: next.ID, Old: old, Moved: plan[self.ID].Moved, StoreMove: move,
-			Note: handover.Note{From: self.Name, To: next.Name, At: time.Now(), Router: routerTo}}))
+			Note: handover.Note{From: self.Name, To: next.Name, At: time.Now(), Router: routerTo}, Dials: req.Dials, Cross: req.Cross}))
 	}()
 	if err := remotes[next.ID].SendHandoverBundle(ctx, pr); err != nil {
 		pr.CloseWithError(err)
@@ -586,4 +621,88 @@ func takeBack(ctx context.Context, lab config.Lab, labPath string, st *store.Sto
 		}
 	}
 	return os.RemoveAll(before)
+}
+
+// crossingOf reads the command line's crossing: nil without -network.
+func crossingOf(network, ui, wayIn string) (*handover.Crossing, error) {
+	if network == "" {
+		return nil, nil
+	}
+	c := &handover.Crossing{}
+	switch network {
+	case "home":
+		c.Network = config.NetworkHome
+	case "internet":
+		c.Network = config.NetworkInternet
+	default:
+		return nil, errors.New("-network is home or internet")
+	}
+	switch ui {
+	case "public":
+	case "tunnel":
+		c.UITunnelOnly = true
+	default:
+		return nil, errors.New("-ui is public or tunnel")
+	}
+	switch {
+	case wayIn == "router":
+	case wayIn == "relay":
+		c.Relay = true
+	case strings.HasPrefix(wayIn, "edge:") && len(wayIn) > len("edge:"):
+		c.Edge = strings.TrimPrefix(wayIn, "edge:")
+	default:
+		return nil, errors.New("-way-in is router, edge:<server ID>, or relay")
+	}
+	return c, nil
+}
+
+// awayDials are where a server at home taking over will dial each server
+// that isn't at home and dials this controller now: where it connects
+// from, with WireGuard's port.
+func awayDials(ctx context.Context, hub *labnet.Hub, next string) (map[string]string, error) {
+	peers, err := hub.Peers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for id, p := range peers {
+		if id == next || p.Dial != "" || p.Seen == "" {
+			continue
+		}
+		host, _, err := net.SplitHostPort(p.Seen)
+		if err != nil {
+			continue
+		}
+		if a, err := netip.ParseAddr(host); err == nil && !a.IsPrivate() && !a.IsLoopback() {
+			out[id] = net.JoinHostPort(host, strconv.Itoa(agent.WireGuardPort))
+		}
+	}
+	return out, nil
+}
+
+// relayAfterHandover turns Roostack Cloud's relay on or off as a hand-over
+// between home and the internet left it to (handover.RelayKey), now that
+// this server runs the lab and its link to Cloud: trying again for a
+// while if Cloud doesn't answer.
+func (c *controller) relayAfterHandover() {
+	v, err := c.st.Setting(c.ctx, handover.RelayKey)
+	if err != nil || (v != "on" && v != "off") {
+		return
+	}
+	for attempt := 1; attempt <= 30; attempt++ {
+		err := c.mgr.SetRelay(c.ctx, v == "on")
+		if err == nil {
+			c.log.Info("Roostack Cloud's relay is " + v + ", as the hand-over chose")
+			c.st.SetSetting(context.WithoutCancel(c.ctx), handover.RelayKey, "")
+			return
+		}
+		if _, ok := usererr.Message(err); ok {
+			c.log.Error("turning Roostack Cloud's relay "+v+" after the hand-over", "err", err)
+			c.st.SetSetting(context.WithoutCancel(c.ctx), handover.RelayKey, "")
+			return
+		}
+		if !sleep.For(c.ctx, time.Minute) {
+			return
+		}
+	}
 }

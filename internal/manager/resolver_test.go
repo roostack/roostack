@@ -80,6 +80,19 @@ func TestOwnResolver(t *testing.T) {
 	if r := m.Resolver(ctx); r.OwnServer != "" || r.Why == "" {
 		t.Errorf("no server at home: %+v", r)
 	}
+	// One chosen whose home address isn't known yet (just after a
+	// hand-over onto the internet): it stays there.
+	if err := m.SetResolver(ctx, config.Resolver{Use: config.ResolverRoostack, Servers: []string{m.Lab.NodeID, "n-0000000002"}, Server: home.id.ID}); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	if r := m.Resolver(ctx); r.OwnServer != home.id.ID || r.Addr != "" {
+		t.Errorf("chosen, address not heard yet: %+v", r)
+	}
+	if err := m.SetResolver(ctx, config.Resolver{Use: config.ResolverRoostack, Servers: []string{m.Lab.NodeID, "n-0000000002"}}); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
 	home.home, vps.home = []string{"192.168.1.10"}, []string{"192.168.1.20"}
 	r = m.Resolver(ctx)
 	if len(r.Homes) != 2 || r.OwnServer != r.Homes[0].ID || r.Addr != r.Homes[0].Addr {

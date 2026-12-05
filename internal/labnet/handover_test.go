@@ -234,13 +234,13 @@ func TestPlanHandover(t *testing.T) {
 	join("n-0000000002", "", "203.0.113.5:51820")             // a cloud server the controller dials: 100.96.0.2
 	nextKey := join("n-0000000003", "192.168.1.10:51820", "") // at home: 100.96.0.3
 
-	if _, err := h.PlanHandover(ctx, "n-0000000003", "", "", ""); err == nil {
+	if _, err := h.PlanHandover(ctx, "n-0000000003", PlanOptions{Endpoint: ""}); err == nil {
 		t.Error("a hand-over to a server the controller doesn't dial needs its address")
 	}
-	if _, err := h.PlanHandover(ctx, "n-0000000009", "192.168.1.30:51820", "", ""); err == nil {
+	if _, err := h.PlanHandover(ctx, "n-0000000009", PlanOptions{Endpoint: "192.168.1.30:51820"}); err == nil {
 		t.Error("a hand-over to a server not in the lab")
 	}
-	plan, err := h.PlanHandover(ctx, "n-0000000003", "192.168.1.30:51820", "", "")
+	plan, err := h.PlanHandover(ctx, "n-0000000003", PlanOptions{Endpoint: "192.168.1.30:51820"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ func TestPlanHandover(t *testing.T) {
 	}
 
 	// To the cloud server: the others dial it where the controller does.
-	plan, err = h.PlanHandover(ctx, "n-0000000002", "", "", "")
+	plan, err = h.PlanHandover(ctx, "n-0000000002", PlanOptions{Endpoint: ""})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func TestHubOwnAddress(t *testing.T) {
 	if _, err := st.Join(ctx, "t", store.Server{ID: "n-0000000001", Name: "nuc", PublicKey: pub}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := h.PlanHandover(ctx, "n-0000000001", "192.168.1.20:51820", "", "")
+	plan, err := h.PlanHandover(ctx, "n-0000000001", PlanOptions{Endpoint: "192.168.1.20:51820"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -475,4 +475,77 @@ func TestBecomeStandDown(t *testing.T) {
 	if _, _, ok := LoadFallback(dir); ok {
 		t.Error("confirmed, but still standing down")
 	}
+}
+
+// From a cloud controller to a server at home: the new one dials every
+// server, so none needs an address for it, and each is told to listen and
+// remembers it (Membership.Dialled), its port opened at once.
+func TestPlanDialsAll(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "roostack.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	h := &Hub{StateDir: dir, LabName: func() string { return "home" }, Self: nodeid.Identity{ID: "n-0000000001", Name: "vps"}, Store: st,
+		Agent: &fakeAgent{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now, SwitchDelay: time.Millisecond}
+	ctx := context.Background()
+	for _, id := range []string{"n-0000000002", "n-0000000003"} {
+		code, err := h.NewJoinCode(ctx, "203.0.113.5:51820", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, _ := agent.NewWireGuardKey()
+		pub, _ := agent.WireGuardPublicKey(key)
+		csr, _ := Identity{Dir: t.TempDir()}.CSR(id)
+		if _, err := h.Join(ctx, JoinRequest{Token: code.Token, NodeID: id, Name: id, PublicKey: pub, CSR: csr}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// n-0000000003 is at home and takes over; n-0000000002 is another cloud
+	// server, which it will dial.
+	opts := PlanOptions{OldDial: "203.0.113.5:51820", Dials: map[string]string{"n-0000000002": "203.0.113.6:51820"}, OldKey: oldHubKey}
+	plan, err := h.PlanHandover(ctx, "n-0000000003", opts)
+	if err != nil {
+		t.Fatalf("no address needed when it dials every server: %v", err)
+	}
+	if x := plan["n-0000000002"]; x.HubEndpoint != "" || x.WireGuard().ListenPort != agent.WireGuardPort {
+		t.Errorf("the other cloud server: %+v", x)
+	}
+	if x := plan["n-0000000001"]; x.HubEndpoint != "" {
+		t.Errorf("the old controller: %+v", x)
+	}
+	// Without the old controller's address, an endpoint is needed again.
+	opts.OldDial = ""
+	if _, err := h.PlanHandover(ctx, "n-0000000003", opts); err == nil {
+		t.Error("nowhere to reach the new controller, and it doesn't dial the old one")
+	}
+
+	// A server told to listen opens its port at once, and remembers.
+	node := t.TempDir()
+	if err := (Membership{Role: config.RoleNode, Addr: netip.MustParseAddr("100.96.0.2"), PrefixBits: 24, ControllerID: "n-0000000001",
+		ControllerAddr: ControllerAddr}).Save(node); err != nil {
+		t.Fatal(err)
+	}
+	if err := plan["n-0000000002"].SavePending(node); err != nil {
+		t.Fatal(err)
+	}
+	ag := &openingAgent{}
+	if ok, err := Follow(ctx, node, ag); !ok || err != nil {
+		t.Fatalf("follow: %v, %v", ok, err)
+	}
+	if m, _, _ := LoadMembership(node); !m.Dialled || !ag.opened {
+		t.Errorf("dialled %v, port opened %v", m.Dialled, ag.opened)
+	}
+}
+
+// openingAgent is a fakeAgent that can open WireGuard's port.
+type openingAgent struct {
+	fakeAgent
+	opened bool
+}
+
+func (a *openingAgent) AllowWireGuardJoin(context.Context) error {
+	a.opened = true
+	return nil
 }

@@ -19,17 +19,50 @@ import (
 // HandoverRunner runs hand-overs on the controller (cmd/roostack).
 type HandoverRunner interface {
 	// HandoverCheck is the getting-ready page's facts for making server
-	// the lab controller; endpoint is where the other servers will reach
-	// it, as typed ("" to work it out).
-	HandoverCheck(ctx context.Context, server, endpoint string) (HandoverCheck, error)
+	// the lab controller, with the Owner's answers so far (zero values to
+	// work them out).
+	HandoverCheck(ctx context.Context, server string, a HandoverAnswers) (HandoverCheck, error)
 	// StartHandover starts it in the background, with the checks passed.
 	StartHandover(server string, start HandoverStart) error
 	// HandoverProgress is how it's going (Running false when none is).
 	HandoverProgress() HandoverProgress
 }
 
+// HandoverAnswers are what the Owner chose on the getting-ready page:
+// where the new controller is (config.NetworkHome or NetworkInternet),
+// and when that isn't where the lab is now, the questions it brings (on
+// the internet, UI "tunnel" keeps Roostack's own pages to SSH tunnels; at
+// home, WayIn is "router", "edge:<server ID>", or "relay"); where the
+// others reach it (Endpoint), and where it reaches this server (Dial).
+type HandoverAnswers struct {
+	Network, UI, WayIn, Endpoint, Dial string
+}
+
+// answersOf reads them from a request.
+func answersOf(r *http.Request) HandoverAnswers {
+	return HandoverAnswers{Network: r.FormValue("network"), UI: r.FormValue("ui"), WayIn: r.FormValue("wayin"),
+		Endpoint: strings.TrimSpace(r.FormValue("endpoint")), Dial: strings.TrimSpace(r.FormValue("dial"))}
+}
+
+// HandoverServer is a server the page offers (the lab's edge).
+type HandoverServer struct {
+	ID, Name string
+}
+
 // HandoverCheck is what the getting-ready page shows.
 type HandoverCheck struct {
+	// Answers are the Owner's, with the gaps worked out.
+	Answers HandoverAnswers
+	// Here is where the lab is now; Crossing is set when the new
+	// controller is in the other kind of place.
+	Here     string
+	Crossing bool
+	// Public: the lab has public services, so at home they need a way in.
+	Public bool
+	// Edges are the servers that can be the lab's edge (on the internet),
+	// and CanRelay whether Roostack Cloud's relay can be.
+	Edges    []HandoverServer
+	CanRelay bool
 	// To and ToName are the server taking over, From this one's name.
 	To, ToName, From string
 	Checks           []HandoverCheckItem
@@ -68,12 +101,19 @@ type HandoverStay struct {
 // Ready reports whether every check passed and Roostack knows where the
 // others will reach the new controller.
 func (c HandoverCheck) Ready() bool {
-	return c.Endpoint != "" && !slices.ContainsFunc(c.Checks, func(i HandoverCheckItem) bool { return !i.OK })
+	return c.Endpoint != "" && (!c.Crossing || c.Answers.Network != "home" || c.Answers.Dial != "") &&
+		!slices.ContainsFunc(c.Checks, func(i HandoverCheckItem) bool { return !i.OK })
 }
 
-// HandoverStart is the Owner's go-ahead.
+// ChecksPass reports whether every check passed (the addresses the page
+// asks for are the form's to require).
+func (c HandoverCheck) ChecksPass() bool {
+	return !slices.ContainsFunc(c.Checks, func(i HandoverCheckItem) bool { return !i.OK })
+}
+
+// HandoverStart is the Owner's go-ahead, with their answers.
 type HandoverStart struct {
-	Endpoint string
+	HandoverAnswers
 	RouterOK bool
 	By       string
 }
@@ -104,7 +144,7 @@ func (s *Server) renderHandover(w http.ResponseWriter, r *http.Request, status i
 		http.NotFound(w, r)
 		return
 	}
-	c, err := s.Handover.HandoverCheck(r.Context(), r.PathValue("server"), strings.TrimSpace(r.FormValue("endpoint")))
+	c, err := s.Handover.HandoverCheck(r.Context(), r.PathValue("server"), answersOf(r))
 	if msg, ok := usererr.Message(err); ok {
 		http.Error(w, msg, http.StatusBadRequest)
 		return
@@ -129,7 +169,7 @@ func (s *Server) handoverSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	again := func(status int, msg string) { s.renderHandover(w, r, status, msg) }
-	c, err := s.Handover.HandoverCheck(r.Context(), r.PathValue("server"), strings.TrimSpace(r.FormValue("endpoint")))
+	c, err := s.Handover.HandoverCheck(r.Context(), r.PathValue("server"), answersOf(r))
 	if err != nil {
 		again(http.StatusBadRequest, err.Error())
 		return
@@ -147,7 +187,7 @@ func (s *Server) handoverSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	u := currentUser(r)
 	s.Store.Audit(r.Context(), u, "lab controller", "handed to "+c.ToName)
-	if err := s.Handover.StartHandover(c.To, HandoverStart{Endpoint: c.Endpoint, RouterOK: c.Router != nil, By: u.Username}); err != nil {
+	if err := s.Handover.StartHandover(c.To, HandoverStart{HandoverAnswers: c.Answers, RouterOK: c.Router != nil, By: u.Username}); err != nil {
 		again(http.StatusConflict, err.Error())
 		return
 	}

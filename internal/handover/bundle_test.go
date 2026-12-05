@@ -336,3 +336,87 @@ func TestStoreMove(t *testing.T) {
 		t.Errorf("a copy on a drive: %v", err)
 	}
 }
+
+// A hand-over between home and the internet moves the lab's kind of
+// place with the job: on the internet the edge and the relay go; at home
+// the chosen way in comes; where each server is, the relay's note, and
+// the old controller's own LAN address don't come along.
+func TestBundleCrossing(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		before  func(*config.Lab)
+		cross   Crossing
+		check   func(t *testing.T, l config.Lab)
+		relay   string
+		nextLoc string
+		oldLoc  string
+	}{
+		{"to the internet", func(l *config.Lab) { l.Public.Edge, l.Public.Relay = "n-0000000005", true },
+			Crossing{Network: config.NetworkInternet, UITunnelOnly: true},
+			func(t *testing.T, l config.Lab) {
+				if !l.OnInternet() || !l.Public.UITunnelOnly || l.Public.Edge != "" {
+					t.Errorf("lab.yaml: network %q, tunnel %v, edge %q", l.Network, l.Public.UITunnelOnly, l.Public.Edge)
+				}
+			}, "off", "away", "home"},
+		{"home through the old server", func(l *config.Lab) { l.Network, l.Public.UITunnelOnly = config.NetworkInternet, true },
+			Crossing{Network: config.NetworkHome, Edge: "n-0000000001"},
+			func(t *testing.T, l config.Lab) {
+				if l.OnInternet() || l.Public.UITunnelOnly || l.Public.Edge != "n-0000000001" {
+					t.Errorf("lab.yaml: network %q, tunnel %v, edge %q", l.Network, l.Public.UITunnelOnly, l.Public.Edge)
+				}
+			}, "", "home", "away"},
+		{"home through the relay", func(l *config.Lab) { l.Network = config.NetworkInternet },
+			Crossing{Network: config.NetworkHome, Relay: true},
+			func(t *testing.T, l config.Lab) {
+				if l.OnInternet() || l.Public.Edge != "" {
+					t.Errorf("lab.yaml: network %q, edge %q", l.Network, l.Public.Edge)
+				}
+			}, "on", "home", "away"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			oldLab := config.Default()
+			oldLab.Domain = "example.com"
+			oldLab.DNS.LANIP = "192.168.1.20"
+			tc.before(&oldLab)
+			old := newServer(t, oldLab)
+			old.st.AddJoinCode(ctx, store.JoinCode{TokenHash: "t", Addr: "100.96.0.2", PublicKey: "knext", Expires: time.Now().Add(time.Hour)})
+			old.st.Join(ctx, "t", store.Server{ID: "n-0000000002", Name: "next", PublicKey: "knext"}, time.Now())
+			var buf bytes.Buffer
+			cross := tc.cross
+			if err := Make(ctx, &buf, Source{Paths: old.paths, LabFile: old.lab, Store: old.st, Secrets: old.sec, Self: "n-0000000001",
+				Next: "n-0000000002", Old: store.Server{ID: "n-0000000001", Addr: "100.96.0.3", PublicKey: "kold"}, Cross: &cross,
+				Dials: map[string]string{"n-0000000001": "203.0.113.5:51820"}}); err != nil {
+				t.Fatal(err)
+			}
+			next := newServer(t, config.Default())
+			staged := filepath.Join(next.paths.StateDir, "staged")
+			if err := Stage(&buf, staged); err != nil {
+				t.Fatal(err)
+			}
+			if err := Install(ctx, staged, next.paths, next.lab, next.st, next.sec); err != nil {
+				t.Fatal(err)
+			}
+			got, err := config.Load(next.lab)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.check(t, got)
+			if got.DNS.LANIP != "" {
+				t.Errorf("the old controller's LAN address came along: %q", got.DNS.LANIP)
+			}
+			if v, _ := next.st.Setting(ctx, RelayKey); v != tc.relay {
+				t.Errorf("relay note %q, want %q", v, tc.relay)
+			}
+			if v, _ := next.st.Setting(ctx, "server-location.n-0000000002"); v != tc.nextLoc {
+				t.Errorf("next's location %q, want %q", v, tc.nextLoc)
+			}
+			if v, _ := next.st.Setting(ctx, "server-location.n-0000000001"); v != tc.oldLoc {
+				t.Errorf("the old controller's location %q, want %q", v, tc.oldLoc)
+			}
+			if srv, _ := next.st.Servers(ctx); len(srv) != 1 || srv[0].Dial != "203.0.113.5:51820" {
+				t.Errorf("servers: %+v", srv)
+			}
+		})
+	}
+}
