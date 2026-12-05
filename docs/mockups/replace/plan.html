@@ -1,0 +1,163 @@
+<!doctype html><html lang="en" data-palette="teal">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <title>Replace nuc · Roostack (mock-up)</title>
+  <link rel="icon" href="../../../internal/web/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../internal/web/static/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="apple-touch-icon" href="../../../internal/web/static/apple-touch-icon.png">
+  <link rel="preload" href="../../../internal/web/static/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../../internal/web/static/css/tokens.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/teal.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/ocean.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/catppuccin.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/gruvbox.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/nord.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/solarized.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/everforest.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/rose-pine.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/tokyo-night.css">
+  
+  <link rel="stylesheet" href="../../../internal/web/static/css/app.css">
+  <script src="../../../internal/web/static/alpine-3.17.4.min.js" defer></script>
+  
+  <link rel="stylesheet" href="mock.css">
+</head>
+
+<body x-data="{ menu: false }" x-on:keydown.escape.window="menu = false" x-bind:class="menu && 'menu-open'">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+  
+  <div class="shell">
+    <aside class="sidebar" id="sidebar" aria-label="Roostack">
+      <a class="sidebar-lab" href="/"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="bm-f-soft" width="64" height="64" rx="14"/><g transform="translate(-3.6 .6) scale(1.2)"><path class="bm-f-hi" d="M34.5 14C33 11 34 8.2 36.3 8.6C36.6 6.2 39.6 5.6 40.4 7.8C42.2 6.9 44.2 8.6 43.2 11.2C42.8 12.4 42 13.4 41 14Z"/><path class="bm-f-hi" d="M43.4 18C45.8 18.4 46.6 21.8 45.2 24.2C43.4 23.6 42.4 20.4 43.4 18Z"/><path class="bm-f-fg" d="M44.2 14.6 49.2 16.6 44.4 18.6Z"/><path class="bm-f-fg bm-s-soft" d="M24 35C30 37.5 38 36 41 30C43 26 43.5 23 42.6 20.6L44.6 18.6C44.9 12.6 42.2 10.4 39 10.4C35.8 10.4 33.4 12.8 33.4 16C33.4 18.5 32.4 20 30 21C26 22.6 22 22.6 19.6 21.4C17 18 14.5 14.5 11.6 12.6C11.2 15.6 12 18 13.4 19.8C11.6 19 9.6 18.8 8 19.4C9.6 21.4 11.6 22.6 13.6 23.4C12.2 23.8 10.8 24.6 10 25.6C12 26.6 14 26.8 15.4 26.6C17 31 20 34 24 35Z" stroke-width="1.1" stroke-linejoin="round"/><circle class="bm-f-soft" cx="40.2" cy="14.6" r="1.3"/><path class="bm-s-fg" d="M27 34V37.4M25.4 37.4H29" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path class="bm-s-fg" d="M31.4 34V37.4M29.8 37.4H33.4" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g><rect class="bm-f-fg" x="8" y="46.5" width="48" height="11.5" rx="3.2"/><circle class="bm-f-led" cx="15" cy="52.25" r="2.8"/></svg><span class="sidebar-lab-name"><span>Roostack</span><strong title="Smiths&#39; lab">Smiths&#39; lab</strong></span></a>
+      <div class="sidebar-nav">
+      <nav class="nav-group" aria-label="Your lab">
+        <a class="nav-item" href="/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9"/><path d="M10 20v-5h4v5"/></svg>Home</a>
+        <a class="nav-item" href="/services"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Services</a>
+        
+        <a class="nav-item" href="/backups"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg>Backups</a>
+        <a class="nav-item" href="/servers" aria-current="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>Servers</a>
+        <a class="nav-item" href="/monitoring"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Monitoring</a>
+        
+        <a class="nav-item" href="/settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>Settings</a>
+        
+      </nav>
+      </div>
+      <div class="sidebar-foot">
+        <div class="sidebar-tools">
+          <a href="/help/" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.3"/><path d="M12 16.8h.01"/></svg>Help<span class="new-window"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="sr-only"> (opens in a new window)</span></span></a>
+          <form method="post" action="/account/theme" id="theme-toggle">
+  <input type="hidden" name="theme" value="light">
+  <button type="submit" class="theme-toggle" title="Switch to light theme"
+    aria-label="Theme: auto. Switch to light."><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>Auto</button>
+</form>
+        </div>
+        <div class="who">
+          <a href="/account" class="who-link"><span class="avatar" aria-hidden="true">S</span>
+            <span class="who-name"><strong title="sam">sam</strong><span>Owner</span></span></a>
+          <form method="post" action="/logout"><button type="submit" class="icon-button" title="Log out"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/></svg><span class="sr-only">Log out</span></button></form>
+        </div>
+      </div>
+    </aside>
+    <div class="scrim" x-show="menu" x-cloak x-on:click="menu = false"></div>
+    <div class="main">
+      <header class="page-header">
+        <button type="button" class="menu-button" x-on:click="menu = true; $nextTick(() => document.querySelector('#sidebar .nav-item').focus())" aria-controls="sidebar" x-bind:aria-expanded="menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="sr-only">Menu</span></button>
+        <nav class="crumbs" aria-label="Where you are"><a href="servers.html">Servers</a><strong aria-current="page">Replace nuc</strong></nav>
+        <a class="page-help" href="/help/servers/" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.3"/><path d="M12 16.8h.01"/></svg><span class="sr-only">Help: </span>Servers<span class="new-window"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="sr-only"> (opens in a new window)</span></span></a>
+      </header>
+      <main class="page">
+
+<div class="page-head"><div>
+  <h1>Replace nuc with nuc-2025</h1>
+  <p class="lede">nuc-2025 has joined the lab. This is what Roostack will do, in this order.</p>
+</div></div>
+<section class="card section mock-new">
+  <ol class="install-steps">
+<li class="step-done"><span class="mark" aria-hidden="true">✓</span><span>Add the new computer to the lab<small>nuc-2025 has joined.</small></span><small></small></li>
+<li class="step-now"><span class="mark" aria-hidden="true"><span class="spinner"></span></span><span>Choose what happens</span><small></small></li>
+<li class="step-todo"><span class="mark" aria-hidden="true">○</span><span>Move everything</span><small></small></li>
+<li class="step-todo"><span class="mark" aria-hidden="true">○</span><span>Take nuc out of the lab</span><small></small></li>
+</ol>
+</section>
+
+<section class="card section mock-new">
+  <h2>Checks</h2>
+  <ol class="install-steps">
+<li class="step-done"><span class="mark" aria-hidden="true">✓</span><span>nuc-2025 has room: 312 GB of nuc's data, and 993 GB free</span><small></small></li>
+<li class="step-done"><span class="mark" aria-hidden="true">✓</span><span>Every service has a version for nuc-2025's processor (x86-64)</span><small></small></li>
+<li class="step-done"><span class="mark" aria-hidden="true">✓</span><span>Both run Roostack 0.1.16</span><small></small></li>
+<li class="step-done"><span class="mark" aria-hidden="true">✓</span><span>nuc-2025 is at home, like nuc</span><small></small></li>
+</ol>
+</section>
+
+<section class="card section mock-new">
+  <h2>What will move</h2>
+  <div class="table-wrap"><table class="list">
+    <thead><tr><th>What</th><th>Size</th><th>How</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>Photos</td><td>280 GB</td><td class="wrap">Through a backup: quicker for this much, and it can carry on after a break</td><td><select style="width:auto"><option>Move</option><option>Remove it</option></select></td></tr>
+      <tr><td>Mealie</td><td>1.2 GB</td><td class="wrap">Copied directly</td><td><select style="width:auto"><option>Move</option><option>Remove it</option></select></td></tr>
+      <tr><td>Vaultwarden</td><td>40 MB</td><td class="wrap">Copied directly</td><td><select style="width:auto"><option>Move</option><option>Remove it</option></select></td></tr>
+      <tr><td>Plex</td><td>2.1 GB</td><td class="wrap">Copied directly, once its media drive is in nuc-2025 (below)</td><td><select style="width:auto"><option>Move</option><option>Remove it</option></select></td></tr>
+      <tr><td>Running the lab</td><td>12 MB</td><td class="wrap">Its settings, people, and backups' records, as <a href="#">Make … the lab controller</a> does</td><td></td></tr>
+      <tr><td>Your lab's DNS server</td><td></td><td class="wrap">Moves with it: your router will need nuc-2025's address (below)</td><td></td></tr>
+      <tr><td>The lab's VPN</td><td></td><td class="wrap">Moves with it: your devices keep their files, and the router's forward moves (below)</td><td></td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint">One at a time, smallest first, so most of the lab has moved early. Each service is away only for its last copy.
+    A service you remove will keep its backups, so you can restore it later.</p>
+</section>
+<section class="card mock-note section">
+  <h2>What can't move, and what nuc does for others</h2>
+  <p>Where Roostack can tell a service won't work on the new computer, such as a media library on a network share that a cloud server
+  can't reach, its row says so and <strong>Remove it</strong> is chosen, with how big its backups are and where. There's no
+  "leave it on nuc": nuc couldn't be taken out then, and moving some services is what <strong>Move to another server</strong> is for.</p>
+  <p>Jobs nuc does for other servers become rows here too: a backup store they back up to (copied to nuc-2025, with its size, like
+  Photos), or the lab's edge. Another lab's backups that nuc keeps move with the backup store.</p>
+</section>
+
+<section class="card section mock-new">
+  <h2>nuc-2025's backups</h2>
+  <ul class="mock-list">
+    <li><strong>Roostack Cloud</strong> (nuc's second backup): nuc-2025 will back up there too, in a folder of its own.</li>
+    <li><strong>The USB drive BACKUP</strong> (nuc's main backup), which is plugged into nuc:
+      <label class="check"><input type="checkbox" checked> I'll move the BACKUP drive to nuc-2025</label>
+      <small class="hint">nuc-2025 will use it as its main backup once it's plugged in. Without it, nuc-2025 won't have a main backup until you
+      choose one on its Backups page, and Roostack will say so under Needs attention.</small></li>
+  </ul>
+  <p class="hint">nuc's own backups in both places will stay, listed as <strong>nuc's backups (before the move)</strong>, so you can still restore
+    any service from them. Roostack will prune them as usual until you choose to forget them.</p>
+</section>
+
+<section class="card section mock-new">
+  <h2>What you'll need to do</h2>
+  <ul class="mock-list">
+    <li><strong>Your router's port forward</strong> for public services: 443 and 80 to nuc-2025's address, <code>192.168.1.31</code>, once it runs
+      the lab. <label class="check"><input type="checkbox"> I'll change it</label></li>
+    <li><strong>Your router's DNS server</strong>: <code>192.168.1.31</code> in place of nuc's, once the DNS server has moved.</li>
+    <li><strong>The VPN's forward</strong>: UDP port 51822 to <code>192.168.1.31</code>.</li>
+    <li><strong>The media drive</strong> (MEDIA, which Plex reads): move it to nuc-2025. Roostack will wait for it before moving Plex.</li>
+    <li><strong>The backup drive</strong> (BACKUP): move it to nuc-2025 once everything has moved.</li>
+  </ul>
+  <p class="hint">Roostack will remind you of each at the right moment, and on Servers until it's done.</p>
+</section>
+
+<section class="card section mock-new">
+  <h2>Confirm it's you</h2>
+  <p class="hint">This changes the whole lab, so Roostack will check it's you first.</p>
+  <div class="field-row"><label>Your password <input type="password"></label><label>Code from your authenticator app <input inputmode="numeric"></label></div>
+  <div class="actions-row"><a class="button" href="progress.html">Start moving to nuc-2025</a> <a class="button secondary" href="servers.html">Cancel</a></div>
+</section>
+</main>
+      <footer class="site">Roostack <span class="version" title="Roostack's version">v0.1.3-2-ge32d9b27-dirty</span> · <a href="/about">About</a> · <a href="/design" target="_blank" rel="noopener">Design system<span class="new-window"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span class="sr-only"> (opens in a new window)</span></span></a></footer>
+    </div>
+  </div>
+  
+<script src="mock.js"></script>
+</body>
+</html>
+
+
+

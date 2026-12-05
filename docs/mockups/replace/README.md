@@ -1,0 +1,86 @@
+# Replace this server (mock-ups)
+
+Step 5 of [the controller hand-over plan](../../CONTROLLER-HANDOVER-PLAN.md):
+an Owner swaps one computer for a new one, and Roostack moves everything
+across, step by step, then takes the old one out of the lab.
+
+They use Roostack's real stylesheets from `internal/web/static`. Opened
+straight from the file in a browser, they work. In a preview that can't
+read the files next to them (such as an editor's), they lose their styles,
+so serve the repository instead:
+
+```sh
+python3 -m http.server 8797 --bind 127.0.0.1
+```
+
+Open <http://127.0.0.1:8797/docs/mockups/replace/servers.html> and use the
+bar at the bottom to go through the pages.
+
+| Page | What it shows |
+|---|---|
+| `servers.html` | **Replace nuc with a new computer…** on each server's card |
+| `add.html` | Step 1: install Roostack on the new computer and join it with a code |
+| `plan.html` | Step 2: the checks, what will move and how, the new computer's backups, what the person will need to do, and the password and code |
+| `progress.html` | Step 3: moving one thing at a time |
+| `done.html` | Step 4: what to check, then **Take nuc out of the lab** |
+
+## Design
+
+- **It's built from what exists.** Each service moves as **Move to another
+  server** does (`manager.MoveService`: copied directly, or through a backup
+  for a large one); the lab's job moves as **Make … the lab controller**
+  does; the old server goes as **Remove** does. The new part is the plan
+  that runs them in order, carries on after a restart, and says where it's
+  got to.
+- **The controller can be replaced too.** Removing a server can't remove
+  the one running the lab, so for the controller the hand-over comes after
+  its services have moved and before it's taken out; the new controller
+  finishes the plan. The plan is a lab setting, so it travels in the
+  hand-over's bundle.
+- **You can leave and come back.** While it runs, Servers shows a notice
+  with how far it's got, and the old server's card says **See how it's
+  going**.
+- **The rest of Roostack keeps working** while it runs, except installing,
+  moving or removing services. Pages freeze only for the minute of the
+  hand-over.
+- **No rollback.** If a service's move fails, it starts again on the old
+  server, as moving a service does, and the move stops there with **Try
+  again** or **Stop replacing** (a lab of two servers, with some services
+  on each). Until the old server is taken out it keeps a copy of each moved
+  service's data (its Kept copies).
+
+## Decided (2026-12-05)
+
+1. **Name and place:** "Replace nuc with a new computer…" on every server's
+   card, for an Owner, including the controller and a lab of one server.
+2. **Order:** services one at a time, smallest first; then the lab's job;
+   then the DNS server and the VPN.
+3. **The DNS server and the VPN move with it,** with the router's steps.
+4. **The new computer's backups** go to the same places as the old one's,
+   each in a folder of its own, as every server's do. A drive plugged into
+   the old server isn't replaced by the new one's own disk: the plan offers
+   "I'll move the drive", and without it the new computer has no main
+   backup until the Owner chooses one, which Needs attention says. The old
+   server's backups stay, listed as "nuc's backups (before the move)", so
+   any service can be restored from them; they're pruned as usual until
+   the Owner forgets them.
+   *Not* taking over the old server's backup folder: a full-lab restore
+   checks that the server in a backup matches its folder (a guard against
+   forged backups), uses each folder's latest backup, and the "removed"
+   mark in a folder would stop the new server's backups.
+5. **The first backup is a check, not a requirement:** a ✓ or ✗ on the
+   last page, and the confirmation says so when there's none.
+6. **Taking the old server out is the Owner's click,** after the checks.
+   By then it runs no services; jobs it did for others (a backup store,
+   the lab's edge, another lab's backups) have moved as steps of the plan.
+7. **Each service is Move or Remove it** (keeping its backups). Remove is
+   chosen where Roostack can tell it won't work on the new computer, such
+   as a library on a share it can't reach. No "leave it on the old server".
+8. **A server already in the lab** that runs no services can be chosen.
+   Its own backups are kept (unless they're on its own disk), and the room
+   check counts any Kept copies on it.
+
+Known limit, not built: a full-lab restore of the old controller's backup
+from before a hand-over brings back a lower epoch, which the other servers
+won't follow; they can be joined again. It needs the new controller lost
+before its first backup.
