@@ -75,6 +75,10 @@ func (f *fakeOps) MoveVPN(context.Context, Plan) (bool, error) {
 	return false, f.step("vpn")
 }
 
+func (f *fakeOps) CopyLibrary(_ context.Context, _ Plan, name string) error {
+	return f.step("library " + name)
+}
+
 func (f *fakeOps) MoveEdge(context.Context, Plan) (bool, error) {
 	return true, f.step("edge")
 }
@@ -105,6 +109,30 @@ func TestRunNode(t *testing.T) {
 	}
 	if !slices.ContainsFunc(p.Log, func(l Line) bool { return l.Text == "The lab's DNS server is on nuc-2025 now" }) {
 		t.Errorf("the DNS server's move isn't in the log: %+v", p.Log)
+	}
+}
+
+// Libraries are copied first, after the backup and before any service.
+func TestRunCopiesLibraries(t *testing.T) {
+	ctx := context.Background()
+	s := &memSettings{}
+	ops := &fakeOps{this: "n-0", fail: map[string]error{"library films": errors.New("nuc-2025: /srv doesn't exist")}}
+	p := plan()
+	p.Libraries = []Library{{Name: "music", Title: "Music", Size: 48 << 30}, {Name: "films", Title: "Films", Size: -1}}
+	Save(ctx, s, p)
+	r := &Runner{Settings: s, Ops: ops}
+	r.Run(ctx)
+	if p, _, _ = Load(ctx, s); p.Err != "The replacement stopped while copying the media library Films: nuc-2025: /srv doesn't exist" {
+		t.Fatalf("after the failure: %+v", p)
+	}
+	p.Err, ops.did = "", nil
+	Save(ctx, s, p)
+	r.Run(ctx)
+	if want := []string{"library films", "move vault copy", "move mealie copy", "move photos backup", "remove plex", "dns", "vpn", "take-over"}; !slices.Equal(ops.did, want) {
+		t.Fatalf("trying again\n got %q\nwant %q", ops.did, want)
+	}
+	if p.Now = LibraryStep("music"); p.Status() != "copying the media library Music" {
+		t.Errorf("status: %q", p.Status())
 	}
 }
 

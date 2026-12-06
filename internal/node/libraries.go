@@ -28,6 +28,7 @@ type LibraryAgent interface {
 	RemoveLibraryViews(ctx context.Context, service string) error
 	CheckShare(ctx context.Context, s agent.Share) (agent.FolderList, error)
 	SaveShareLogin(ctx context.Context, name string, s agent.Share) error
+	PrepareLibraryFolder(ctx context.Context, path string) (string, error)
 }
 
 // Runtime settings (State) recording what was applied, so an apply only

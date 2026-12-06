@@ -59,6 +59,14 @@ type Mover interface {
 	// ExportSecrets and ImportSecrets copy its Podman secrets.
 	ExportSecrets(ctx context.Context, service string) (map[string][]byte, error)
 	ImportSecrets(ctx context.Context, secrets map[string][]byte) error
+	// ExportLibrary writes a media library's files as a tar stream, as
+	// the services reading it see them (librarycopy.go); ImportLibrary
+	// unpacks one into a new folder at folder (SPEC.md §10.1).
+	// LibrarySize is roughly how much of a library's files the services
+	// reading it can see, in bytes.
+	LibrarySize(ctx context.Context, name string) (int64, error)
+	ExportLibrary(ctx context.Context, name string, w io.Writer) error
+	ImportLibrary(ctx context.Context, folder string, r io.Reader) error
 	// DataSize is roughly how much data it has, in bytes.
 	DataSize(ctx context.Context, service string) (int64, error)
 	// LoadDumps stops the service, loads its databases from the dumps in

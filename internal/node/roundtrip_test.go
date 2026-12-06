@@ -214,6 +214,20 @@ func (f rtNode) ExportData(_ context.Context, s string, dir int, since time.Time
 	_, err := io.WriteString(w, rtTar)
 	return err
 }
+func (f rtNode) ExportLibrary(_ context.Context, name string, w io.Writer) error {
+	f.rec("ExportLibrary", name)
+	_, err := io.WriteString(w, rtTar)
+	return err
+}
+func (f rtNode) LibrarySize(_ context.Context, name string) (int64, error) {
+	f.rec("LibrarySize", name)
+	return 4096, nil
+}
+func (f rtNode) ImportLibrary(_ context.Context, folder string, r io.Reader) error {
+	data, err := io.ReadAll(r)
+	f.rec("ImportLibrary", folder, string(data))
+	return err
+}
 func (f rtNode) ListData(_ context.Context, s string, dir int) ([]string, error) {
 	f.rec("ListData", s, dir)
 	return []string{"a", "b/c"}, nil
@@ -746,6 +760,15 @@ func TestRoundTrip(t *testing.T) {
 		}, []rtCall{call("ExportData", "immich", 0, time.Time{})}, rtTar},
 		{"ImportData", func() (any, error) { return nil, r.ImportData(ctx, "immich", 2, strings.NewReader(rtTar), 3) },
 			[]rtCall{call("ImportData", "immich", 2, rtTar, 3)}, nil},
+		{"ExportLibrary", func() (any, error) {
+			var buf bytes.Buffer
+			err := r.ExportLibrary(ctx, "films", &buf)
+			return buf.String(), err
+		}, []rtCall{call("ExportLibrary", "films")}, rtTar},
+		{"LibrarySize", func() (any, error) { return r.LibrarySize(ctx, "films") },
+			[]rtCall{call("LibrarySize", "films")}, int64(4096)},
+		{"ImportLibrary", func() (any, error) { return nil, r.ImportLibrary(ctx, "/srv/my films", strings.NewReader(rtTar)) },
+			[]rtCall{call("ImportLibrary", "/srv/my films", rtTar)}, nil},
 		{"ListData", func() (any, error) { return r.ListData(ctx, "immich", 1) },
 			[]rtCall{call("ListData", "immich", 1)}, []string{"a", "b/c"}},
 		{"PruneData", func() (any, error) { return nil, r.PruneData(ctx, "immich", 1, []string{"a"}) },
@@ -993,6 +1016,9 @@ func TestRoundTripWithout(t *testing.T) {
 
 		"ExportData":     func() error { return r.ExportData(ctx, "immich", 0, time.Time{}, io.Discard) },
 		"ImportData":     func() error { return r.ImportData(ctx, "immich", 0, strings.NewReader(""), 0) },
+		"ExportLibrary":  func() error { return r.ExportLibrary(ctx, "films", io.Discard) },
+		"LibrarySize":    func() error { _, err := r.LibrarySize(ctx, "films"); return err },
+		"ImportLibrary":  func() error { return r.ImportLibrary(ctx, "/srv/films", strings.NewReader("")) },
 		"ListData":       func() error { _, err := r.ListData(ctx, "immich", 0); return err },
 		"PruneData":      func() error { return r.PruneData(ctx, "immich", 0, nil) },
 		"CommitData":     func() error { _, err := r.CommitData(ctx, "immich", kept.BeforeMove); return err },

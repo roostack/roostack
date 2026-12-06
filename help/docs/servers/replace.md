@@ -25,8 +25,9 @@ of only one server.
     - what will move, smallest first, and how: copied directly, or through
       a backup for a large service. You can choose **Remove it** for a
       service instead, which keeps its backups so you can restore it
-      later. A service that can't move, such as one reading media
-      libraries on the old server, can only be removed for now;
+      later. A service that can't move, such as one reading a media
+      library that isn't on the new computer yet, can only be removed;
+    - the old server's media libraries (below);
     - when the old server runs the lab, the same questions as
       [Make another server the lab controller](controller.md);
     - where the new computer will carry on with the old server's backups
@@ -63,6 +64,31 @@ backup straight away.
 
 Services that have moved won't be backed up again until then, so it's
 best to let the replacement run straight through.
+
+## Media libraries
+
+A service that reads a media library will find it on the new computer once
+there's a library with the same name there. The plan lists each of the old
+server's libraries, where it is, and which services read it. Do what each
+one needs before you start, since libraries can't be added while the
+replacement runs:
+
+- **A folder on the old server's own disk:** Roostack will copy it to the
+  same folder on the new computer first, before any service moves. The copy
+  will belong to Roostack there, and files Roostack can't read won't come
+  along. For a lot of data, or to keep who owns each file, choose **I'll
+  put it on … myself**: copy it yourself (the plan shows an `rsync`
+  command), then add the library on the new computer with the same name.
+- **A drive:** unplug it from the old server and plug it into the new
+  computer. Once Roostack finds it there, choose **Add … on …** and it
+  will add the library with the same name and settings.
+- **A network share:** choose **Add … on …**, which opens the form with the
+  share's details filled in, and enter its password, which only the old
+  server has.
+
+A library that no service reads won't hold the move up. Roostack will
+forget it when you take the old server out, and its files will stay where
+they are.
 
 ## Public services
 
@@ -119,6 +145,12 @@ from those on its own disk), so you can still restore a service from them.
     Public access** does (the lab setting `public.edge`), after the DNS
     server and VPN.
 
-    Not yet: moving media libraries, a backup store other servers use, or
-    other labs' backups to the new computer. The plan's
+    A library's copy is read as Roostack's own user on the old server, at
+    the library's mount point, so it holds just what the services reading
+    it see, and written as that user on the new one. The new computer's
+    agent only makes the empty folder for it, under `/mnt`, `/media` or
+    `/srv`, and never takes over a folder that's there already.
+
+    Not yet: moving a backup store other servers use, or other labs'
+    backups to the new computer. The plan's
     checks say when one of those stops it.

@@ -122,6 +122,10 @@ func (r *replacer) ReplaceCheck(ctx context.Context, old, new string, a web.Hand
 		return check, err
 	}
 	check.Services, check.Places = facts.Services, facts.Places
+	check.Libraries, check.LibraryBytes = facts.Libraries, facts.LibraryBytes
+	if addrs := c.mgr.ServerHomeAddresses(ctx, old); len(addrs) > 0 {
+		check.OldAddress = addrs[0]
+	}
 	for i := range facts.Places {
 		pl := &facts.Places[i]
 		if pl.Usable {
@@ -155,13 +159,17 @@ func (r *replacer) ReplaceCheck(ctx context.Context, old, new string, a web.Hand
 	if len(n.Services) > 0 {
 		add(false, fmt.Sprintf("%s already runs services: choose a server that runs none, or a new computer", n.Name))
 	}
-	switch {
+	data := sizeOr(facts.Needed) + " of " + o.Name + "'s data"
+	if facts.LibraryBytes > 0 {
+		data = fmt.Sprintf("%s of %s's services and %s of media libraries to copy", sizeOr(facts.Needed), o.Name, units.Bytes(facts.LibraryBytes))
+	}
+	switch needed := facts.Needed + facts.LibraryBytes; {
 	case facts.Free < 0:
-		add(true, fmt.Sprintf("Roostack couldn't find out how much room %s has: %s of %s's data will move", n.Name, sizeOr(facts.Needed), o.Name))
-	case facts.Needed > facts.Free:
-		add(false, fmt.Sprintf("%s has %s free, and %s's services need %s", n.Name, sizeOr(facts.Free), o.Name, sizeOr(facts.Needed)))
+		add(true, fmt.Sprintf("Roostack couldn't find out how much room %s has: %s will move", n.Name, data))
+	case needed > facts.Free:
+		add(false, fmt.Sprintf("%s has %s free, and %s need %s", n.Name, sizeOr(facts.Free), data, sizeOr(needed)))
 	default:
-		add(true, fmt.Sprintf("%s has room: %s of %s's data, and %s free", n.Name, sizeOr(facts.Needed), o.Name, sizeOr(facts.Free)))
+		add(true, fmt.Sprintf("%s has room: %s, and %s free", n.Name, data, sizeOr(facts.Free)))
 	}
 	for _, b := range facts.Blockers {
 		add(false, b)
@@ -278,6 +286,16 @@ func (r *replacer) StartReplace(ctx context.Context, old, new string, s web.Repl
 		p.Services = append(p.Services, replace.Item{Name: sv.Name, Title: sv.Title, Size: sv.Size, Way: way})
 	}
 	replace.Order(p.Services)
+	for _, name := range s.Copy {
+		i := slices.IndexFunc(check.Libraries, func(l manager.ReplaceLibrary) bool {
+			return l.Name == name && l.Kind == manager.LibraryFolder && !l.OnNew
+		})
+		if i < 0 {
+			return usererr.New("Roostack can't copy that media library: check the page again.")
+		}
+		l := check.Libraries[i]
+		p.Libraries = append(p.Libraries, replace.Library{Name: l.Name, Title: l.Title, Size: l.Size})
+	}
 	if check.Handover != nil {
 		a := check.Handover.Answers
 		p.Handover = replace.Handover{Network: a.Network, UI: a.UI, WayIn: a.WayIn, Endpoint: a.Endpoint, Dial: a.Dial, RouterOK: s.RouterOK}
@@ -596,6 +614,20 @@ func (r *replacer) MoveDNS(ctx context.Context, p replace.Plan) (bool, error) {
 		return false, nil
 	}
 	return moved, r.c.mgr.SetResolver(ctx, choice)
+}
+
+// CopyLibrary copies a media library to the new server, and adds it there.
+func (r *replacer) CopyLibrary(ctx context.Context, p replace.Plan, name string) error {
+	return r.c.mgr.CopyLibrary(ctx, p.Old, p.New, name)
+}
+
+// AddDriveLibrary adds old's library on a drive to new, once the drive is
+// plugged in there.
+func (r *replacer) AddDriveLibrary(ctx context.Context, old, new, name string) error {
+	if p, ok := r.Replacement(ctx); ok && p.Phase != replace.Joining {
+		return usererr.New("Roostack is already replacing %s.", p.OldName)
+	}
+	return r.c.mgr.AddDriveLibrary(ctx, old, new, name)
 }
 
 // MoveEdge makes the plan's choice the lab's way in for public services

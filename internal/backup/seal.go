@@ -62,7 +62,7 @@ func Sealed(data []byte, recoveryKey, server, folder string) bool {
 
 // WriteSeal keeps the controller's seal for its folder, with the recovery
 // key in its key file, or removes it when the folder is its own, which
-// needs none.
+// needs none. Without a key file (no backups yet) there's nothing to seal.
 func WriteSeal(paths config.Paths, server, folder string) error {
 	if folder == "" || folder == server {
 		if err := os.Remove(SealFile(paths)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -71,6 +71,11 @@ func WriteSeal(paths config.Paths, server, folder string) error {
 		return nil
 	}
 	key, err := os.ReadFile(KeyFile(paths))
+	if errors.Is(err, os.ErrNotExist) {
+		// No backups yet, so nothing to seal: setting them up restarts
+		// Roostack, which writes the seal as it starts.
+		return nil
+	}
 	if err != nil {
 		return err
 	}
