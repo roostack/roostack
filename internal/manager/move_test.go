@@ -95,6 +95,9 @@ func (m *movingServer) ExportData(_ context.Context, _ string, dir int, since ti
 	m.mu.Unlock()
 	return json.NewEncoder(w).Encode(out)
 }
+func (m *movingServer) ExportLibrary(context.Context, string, io.Writer) error { return nil }
+func (m *movingServer) LibrarySize(context.Context, string) (int64, error)     { return 0, nil }
+func (m *movingServer) ImportLibrary(context.Context, string, io.Reader) error { return nil }
 func (m *movingServer) ImportData(_ context.Context, _ string, dir int, r io.Reader, strip int) error {
 	var in map[string]file
 	if strip > 0 { // a real tar stream, from a backup

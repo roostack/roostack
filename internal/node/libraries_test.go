@@ -35,6 +35,9 @@ func (f *fakeLibraries) CheckShare(context.Context, agent.Share) (agent.FolderLi
 	return agent.FolderList{}, nil
 }
 func (f *fakeLibraries) SaveShareLogin(context.Context, string, agent.Share) error { return nil }
+func (f *fakeLibraries) PrepareLibraryFolder(_ context.Context, p string) (string, error) {
+	return p, nil
+}
 func (f *fakeLibraries) Libraries(context.Context) ([]agent.LibraryStatus, error) {
 	var out []agent.LibraryStatus
 	for name := range f.mounted {

@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -29,6 +30,8 @@ type ReplaceService struct {
 	// Problem says why it can't move to the new server ("" if it can):
 	// then only removing it is offered.
 	Problem string
+	// Libraries are the media libraries it reads (their names).
+	Libraries []string
 }
 
 // ReplacePlace is one of the places the old server backs up to, and
@@ -48,8 +51,11 @@ type ReplacePlace struct {
 type ReplaceFacts struct {
 	Services []ReplaceService
 	// Free is the new server's free space for services (-1 if unknown),
-	// Needed the services' data that will move.
-	Free, Needed int64
+	// Needed the services' data that will move, and LibraryBytes the
+	// libraries Roostack could copy (replacelibs.go).
+	Free, Needed, LibraryBytes int64
+	// Libraries are the old server's media libraries.
+	Libraries []ReplaceLibrary
 	// Places are where the old server backs up, its main backup first.
 	Places []ReplacePlace
 	// Blockers are jobs the old server does for others that the
@@ -65,12 +71,16 @@ func (m *Manager) ReplaceFacts(ctx context.Context, old, new string) (ReplaceFac
 		return f, err
 	}
 	_, viaBackup := m.backupMovable(ctx, old)
-	readers := map[string]bool{}
-	if rs, err := m.LibraryReaders(ctx, old); err == nil {
-		for _, r := range rs {
-			if len(r.Libraries) > 0 {
-				readers[r.Name] = true
+	f.Libraries = m.replaceLibraries(ctx, all, old, new)
+	waiting := map[string]string{} // a library the service can't move without
+	for _, l := range f.Libraries {
+		if !l.OnNew && l.Kind != LibraryFolder {
+			for _, r := range l.Readers {
+				waiting[r] = cmp.Or(waiting[r], l.Title)
 			}
+		}
+		if !l.OnNew && l.Kind == LibraryFolder && len(l.Readers) > 0 && l.Size > 0 {
+			f.LibraryBytes += l.Size
 		}
 	}
 	for _, s := range m.onNode(all, old) {
@@ -83,10 +93,11 @@ func (m *Manager) ReplaceFacts(ctx context.Context, old, new string) (ReplaceFac
 		if viaBackup && rs.Size > largeData {
 			rs.Way = MoveBackup
 		}
+		rs.Libraries = s.Instance.Libraries
 		switch {
-		case readers[s.Name()]:
-			rs.Problem = fmt.Sprintf("%s reads media libraries on %s, which Roostack can't move to %s yet. Remove it here, or move it yourself "+
-				"first once its libraries are on %s.", s.Title(), m.nameOf(old), m.nameOf(new), m.nameOf(new))
+		case waiting[s.Name()] != "":
+			rs.Problem = fmt.Sprintf("%s reads %s, which isn't on %s yet: see Media libraries below, or remove %s here.",
+				s.Title(), waiting[s.Name()], m.nameOf(new), s.Title())
 		case s.Package != nil:
 			if err := m.checkArch(ctx, s.Package, s.Title(), new); err != nil {
 				rs.Problem = err.Error()

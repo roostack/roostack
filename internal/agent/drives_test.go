@@ -317,3 +317,37 @@ func TestDrivesHolds(t *testing.T) {
 		t.Errorf("several: %q", got)
 	}
 }
+
+// A folder to copy a library into is made fresh, readable by everyone, and
+// never one that's there already unless the roostack user owns it.
+func TestPrepareLibraryFolder(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the folder is made with Linux's mkdirat and openat")
+	}
+	root := t.TempDir()
+	uid, gid := os.Getuid(), os.Getgid()
+	got, err := prepareIn(root, "music", []string{root}, uid, gid, 0o755, true)
+	if err != nil || got != filepath.Join(root, "music") {
+		t.Fatalf("prepare: %q %v", got, err)
+	}
+	if fi, err := os.Stat(got); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Errorf("the folder: %v %v", fi, err)
+	}
+	// From an earlier try, with files in it: still the roostack user's.
+	os.WriteFile(filepath.Join(got, "song.flac"), nil, 0o644)
+	if again, err := prepareIn(root, "music", []string{root}, uid, gid, 0o755, true); err != nil || again != got {
+		t.Errorf("again: %q %v", again, err)
+	}
+	// Someone else's, even empty, isn't taken over.
+	os.Mkdir(filepath.Join(root, "films"), 0o755)
+	if _, err := prepareIn(root, "films", []string{root}, uid+1, gid, 0o755, true); err == nil {
+		t.Error("someone else's empty folder was taken over")
+	}
+	// Only under the allowed places, and not one of Roostack's own.
+	h := LinuxHost{UID: uid, GID: gid}
+	for _, bad := range []string{"/etc/x", "relative", "/srv", "/srv/roostack", "/srv/roostack/x", "/mnt/.."} {
+		if _, err := h.PrepareLibraryFolder(bad); err == nil {
+			t.Errorf("%s: want an error", bad)
+		}
+	}
+}

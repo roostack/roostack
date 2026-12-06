@@ -40,6 +40,14 @@ const BackupFolderName = "roostack"
 // that exists, under one of roots). It returns dir/roostack, with symlinks
 // resolved.
 func prepareFolder(dir string, roots []string, uid, gid int) (string, error) {
+	return prepareIn(dir, BackupFolderName, roots, uid, gid, 0o750, false)
+}
+
+// prepareIn makes dir/name, owned by uid:gid with mode, in dir (a folder
+// that exists, under one of roots), and returns it with symlinks
+// resolved. An empty dir/name that exists becomes uid's too, unless
+// fresh, when only one that's uid's already will do.
+func prepareIn(dir, name string, roots []string, uid, gid int, mode uint32, fresh bool) (string, error) {
 	dir = filepath.Clean(dir)
 	if !filepath.IsAbs(dir) {
 		return "", refuse("the folder must be a full path")
@@ -81,10 +89,10 @@ func prepareFolder(dir string, roots []string, uid, gid int) (string, error) {
 	} else if !fi.IsDir() {
 		return "", refuse("%s isn't a folder", dir)
 	}
-	if err := ownedFolder(parent, BackupFolderName, uid, gid); err != nil {
-		return "", fmt.Errorf("%s: %w", filepath.Join(dir, BackupFolderName), err)
+	if err := ownedFolder(parent, name, uid, gid, mode, fresh); err != nil {
+		return "", fmt.Errorf("%s: %w", filepath.Join(dir, name), err)
 	}
-	return filepath.Join(real, BackupFolderName), nil
+	return filepath.Join(real, name), nil
 }
 
 // rootOf returns the root in roots that p is in (or is), or "".
@@ -111,7 +119,7 @@ func systemBackupDir(uid, gid int) error {
 		return err
 	}
 	defer parent.Close()
-	if err := ownedFolder(parent, filepath.Base(SystemBackupDir), uid, gid); err != nil {
+	if err := ownedFolder(parent, filepath.Base(SystemBackupDir), uid, gid, 0o750, false); err != nil {
 		return fmt.Errorf("%s: %w", SystemBackupDir, err)
 	}
 	_, err = prepareFolder(SystemBackupDir, []string{"/srv"}, uid, gid)
@@ -124,4 +132,30 @@ func (h LinuxHost) PrepareBackupFolder(dir string) (string, error) {
 		return "", errors.New("the roostack user isn't known")
 	}
 	return prepareFolder(dir, FolderRoots, h.UID, h.GID)
+}
+
+// Copying a media library from another server (SPEC.md §10.1, "Replace
+// this server"): Roostack writes the files itself, as the roostack user,
+// into a folder the agent makes for it at the library's path there. Like
+// a backup folder, it's one new folder in one that exists under
+// FolderRoots, made through a handle that never leaves it, but it never
+// takes over a folder that's there already: only one the roostack user
+// owns, from an earlier try. Nothing else is written as root.
+
+// PrepareLibraryFolder makes path, a folder that doesn't exist yet under
+// FolderRoots (or the roostack user's from an earlier try), for the
+// roostack user to copy a library into, readable by everyone.
+func (h LinuxHost) PrepareLibraryFolder(path string) (string, error) {
+	if h.UID == 0 {
+		return "", errors.New("the roostack user isn't known")
+	}
+	path = filepath.Clean(path)
+	name := filepath.Base(path)
+	if !filepath.IsAbs(path) || name == "/" || name == "." || name == ".." || rootOf(filepath.Dir(path), FolderRoots) == "" {
+		return "", refuse("pick a folder under %s", strings.Join(FolderRoots, ", "))
+	}
+	if ownFolder(path) {
+		return "", refuse("that's one of Roostack's own folders")
+	}
+	return prepareIn(filepath.Dir(path), name, FolderRoots, h.UID, h.GID, 0o755, true)
 }

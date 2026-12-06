@@ -21,6 +21,7 @@ bar at the bottom to go through the pages.
 | `servers.html` | **Replace nuc with a new computer…** on each server's card |
 | `add.html` | Step 1: install Roostack on the new computer and join it with a code |
 | `plan.html` | Step 2: the checks, what will move and how, the new computer's backups, what the person will need to do, and the password and code |
+| `libraries.html` | Step 2's media libraries (2026-12-06): a folder on the old server's disk to copy, a drive to move, a share added again, and one no service reads |
 | `progress.html` | Step 3: moving one thing at a time |
 | `done.html` | Step 4: what to check, then **Take nuc out of the lab** |
 
@@ -92,3 +93,18 @@ Known limit, not built: a full-lab restore of the old controller's backup
 from before a hand-over brings back a lower epoch, which the other servers
 won't follow; they can be joined again. It needs the new controller lost
 before its first backup.
+
+## Media libraries (decided 2026-12-06)
+
+`libraries.html`. The maintainer's choices:
+
+1. **A folder on the old server's own disk** is copied by Roostack, unless
+   the Owner chooses to put it there themselves (the page gives an rsync
+   command that keeps owners, and a link to add it). Roostack's copy
+   belongs to Roostack on the new server: keeping each file's owner would
+   need the agent to write files as root with any owner, a new power. The
+   agent only makes the empty folder, as it does a backup folder.
+2. **A drive:** once the new server finds it, **Add … on …** adds it there
+   in one click with the same name and settings.
+3. **When:** every library is copied first, before any service moves.
+

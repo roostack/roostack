@@ -98,6 +98,8 @@ type Host interface {
 	HostChanges() (HostChanges, error)
 	// PrepareBackupFolder readies a backup folder (folder.go).
 	PrepareBackupFolder(dir string) (string, error)
+	// PrepareLibraryFolder makes a folder to copy a library into (folder.go).
+	PrepareLibraryFolder(path string) (string, error)
 	// Drives lists the places backups can go; UseDrive readies one;
 	// EraseDrive erases a disk and prepares it (drives.go).
 	Drives() ([]Drive, error)
@@ -233,6 +235,10 @@ func (s *Server) Handler() http.Handler {
 	// Media libraries (SPEC.md §8.1) and the services that read them.
 	handle("GET /v1/libraries", read(s, h.Libraries))
 	handle("POST /v1/libraries/folders", route(s, "", 8<<10, h.LibraryFolders))
+	handle("POST /v1/library-folder", route(s, "prepare folder to copy a library into", 4<<10, func(r BackupFolder) (BackupFolder, error) {
+		dir, err := h.PrepareLibraryFolder(r.Dir)
+		return BackupFolder{Dir: dir}, err
+	}))
 	handle("PUT /v1/libraries/{name}", action(s, "mount media library", 8<<10, func(r mountLibrary) error { return h.MountLibrary(r.Library) }))
 	handle("DELETE /v1/libraries/{name}", action(s, "remove media library", 0, func(r LibraryRequest) error { return h.UnmountLibrary(r.Name) }))
 	handle("PUT /v1/library-views/{service}", action(s, "set library views", 8<<10, func(r ViewsRequest) error {

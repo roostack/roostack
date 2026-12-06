@@ -23,6 +23,7 @@ type fakeReplace struct {
 	started []ReplaceStart
 	took    bool
 	done    ReplaceDone
+	added   []string
 }
 
 func (f *fakeReplace) Replacement(context.Context) (replace.Plan, bool) {
@@ -53,6 +54,10 @@ func (f *fakeReplace) StopReplace(context.Context) error       { f.plan = nil; r
 func (f *fakeReplace) ReplaceDone(context.Context) ReplaceDone { return f.done }
 func (f *fakeReplace) UseDrive(context.Context) error          { return nil }
 func (f *fakeReplace) TakeOut(context.Context) error           { f.took = true; f.plan = nil; return nil }
+func (f *fakeReplace) AddDriveLibrary(_ context.Context, old, new, name string) error {
+	f.added = append(f.added, old+">"+new+":"+name)
+	return nil
+}
 
 // Replacing a server from Servers: the join code, the plan with its
 // choices, the moving page and Servers' notice, then taking it out.
@@ -199,6 +204,71 @@ func TestReplacePlanEdge(t *testing.T) {
 	}
 	steps = replaceSteps(replace.Plan{OldName: "vps", NewName: "nuc-2025", Edge: true})
 	if !slices.ContainsFunc(steps, func(s replaceStep) bool { return s.Text == "Switching public services to port forwarding at home" }) {
+		t.Errorf("steps: %+v", steps)
+	}
+}
+
+// The old server's media libraries: a folder Roostack will copy unless
+// the Owner puts it there, a drive added in one click once it's plugged
+// in, a share added again, and one no service reads.
+func TestReplacePlanLibraries(t *testing.T) {
+	h, fm := loggedIn(t, auth.RoleOwner)
+	h.setSetup(&fakeSetup{p: allDone})
+	fm.servers = []manager.Server{{ID: "n-1", Name: "nuc", Controller: true, This: true, Reachable: true, Services: []string{"navidrome"}}}
+	h.server.Network = &fakeNetwork{}
+	lib := func(name, title string, l manager.ReplaceLibrary) manager.ReplaceLibrary {
+		l.Name, l.Title = name, title
+		return l
+	}
+	fr := &fakeReplace{check: ReplaceCheck{Old: "n-1", OldName: "nuc", New: "n-2", NewName: "nuc-2025", OldAddress: "192.168.1.20",
+		Checks:   []HandoverCheckItem{{OK: true, Text: "nuc-2025 has room"}},
+		Services: []manager.ReplaceService{{Name: "navidrome", Title: "Navidrome", Size: 1 << 20, Way: manager.MoveCopy, Libraries: []string{"music"}}},
+		Libraries: []manager.ReplaceLibrary{
+			lib("music", "Music", manager.ReplaceLibrary{Kind: manager.LibraryFolder, Where: "/srv/music", Size: 48 << 30,
+				Readers: []string{"navidrome"}, ReadBy: []string{"Navidrome"}}),
+			lib("films", "Films", manager.ReplaceLibrary{Kind: manager.LibraryDrive, Where: "The drive MEDIA › Films", DriveSeen: true,
+				Readers: []string{"plex"}, ReadBy: []string{"Plex"}}),
+			lib("recordings", "Recordings", manager.ReplaceLibrary{Kind: manager.LibraryShare, Where: "The SMB share recordings on nas",
+				Readers: []string{"jellyfin"}, ReadBy: []string{"Jellyfin"}}),
+			lib("old-photos", "Old photos", manager.ReplaceLibrary{Kind: manager.LibraryDrive, Where: "The drive ARCHIVE"}),
+		}}}
+	fr.check.Libraries[0].Folder = "/srv/music"
+	fr.check.Libraries[2].ShareType, fr.check.Libraries[2].ShareServer, fr.check.Libraries[2].SharePath = "smb", "nas", "recordings"
+	h.server.Replace = fr
+
+	_, body := h.get("/servers/n-1/replace/n-2")
+	for _, want := range []string{"Media libraries", "Copy it to nuc-2025", "you@192.168.1.20:/srv/music/ /srv/music/",
+		"where=folder&amp;folder=%2fsrv%2fmusic&amp;title=Music", `formaction="/servers/n-1/replace/n-2/library/films"`,
+		"share_server=nas&amp;share_path=recordings", "No service reads it", `action="/servers/n-1/replace/n-2"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the plan doesn't say %q", want)
+		}
+	}
+	h.post("/servers/n-1/replace/n-2/library/films", url.Values{}, h.srv.URL)
+	if len(fr.added) != 1 || fr.added[0] != "n-1>n-2:films" {
+		t.Errorf("added: %v", fr.added)
+	}
+
+	u, _ := h.store.ListUsers(context.Background())
+	full, _ := h.store.UserByUsername(context.Background(), u[0].Username)
+	code := func(n int) string {
+		c, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(time.Duration(n)*30*time.Second))
+		return c
+	}
+	// Left to the Owner and not there yet: Navidrome can't move.
+	_, body = h.post("/servers/n-1/replace/n-2", url.Values{"remove": {""}, "lib-music": {"self"}, "password": {"a long password"},
+		"code": {code(1)}}, h.srv.URL)
+	if len(fr.started) != 0 || !strings.Contains(body, "Music isn&#39;t on nuc-2025 yet") {
+		t.Fatalf("started without Music: %+v", fr.started)
+	}
+	h.post("/servers/n-1/replace/n-2", url.Values{"remove": {""}, "lib-music": {"copy"}, "password": {"a long password"},
+		"code": {code(1)}}, h.srv.URL)
+	if len(fr.started) != 1 || len(fr.started[0].Copy) != 1 || fr.started[0].Copy[0] != "music" {
+		t.Fatalf("started: %+v", fr.started)
+	}
+	steps := replaceSteps(replace.Plan{OldName: "nuc", NewName: "nuc-2025", Libraries: []replace.Library{{Name: "music", Title: "Music"}},
+		Done: []string{replace.StepBackups, replace.LibraryStep("music")}})
+	if len(steps) < 2 || steps[1].Text != "Music copied" || steps[1].State != "done" {
 		t.Errorf("steps: %+v", steps)
 	}
 }

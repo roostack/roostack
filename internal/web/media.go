@@ -276,11 +276,15 @@ func (s *Server) renderMediaAdd(w http.ResponseWriter, r *http.Request, errMsg s
 	for _, rd := range readers {
 		v.Readers = append(v.Readers, mediaReader{Name: rd.Name, Title: rd.Title, Checked: !posted || slices.Contains(q["service"], rd.Name)})
 	}
-	v.fillShareFrom(r.PostFormValue)
+	// A link may fill in a share's details and the title (the replacement's
+	// page, for a library to add on the new server under the same name).
+	v.fillShareFrom(q.Get)
 	v.shareKind()
 	switch {
 	case posted:
 		v.Title, v.TitleEdited = r.PostFormValue("title"), true
+	case q.Get("title") != "":
+		v.Title, v.TitleEdited = q.Get("title"), true
 	case v.Where == "drive":
 		v.Title = v.DrivePlace.Name
 	case v.Where == "folder":

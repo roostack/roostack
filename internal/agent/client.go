@@ -301,6 +301,14 @@ func (c *Client) PrepareBackupFolder(ctx context.Context, dir string) (string, e
 	return out.Dir, err
 }
 
+// PrepareLibraryFolder makes a new folder at path, the roostack user's,
+// to copy a media library into, and returns it.
+func (c *Client) PrepareLibraryFolder(ctx context.Context, path string) (string, error) {
+	var out BackupFolder
+	err := c.call(ctx, http.MethodPost, "/v1/library-folder", BackupFolder{Dir: path}, &out)
+	return out.Dir, err
+}
+
 // HostChanges checks the host for changes Roostack didn't make.
 func (c *Client) HostChanges(ctx context.Context) (HostChanges, error) {
 	var hc HostChanges

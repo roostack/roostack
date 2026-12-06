@@ -50,6 +50,9 @@ type ReplaceRunner interface {
 	UseDrive(ctx context.Context) error
 	// TakeOut takes the old server out of the lab, and ends the plan.
 	TakeOut(ctx context.Context) error
+	// AddDriveLibrary adds old's library on a drive to new, once the
+	// drive is plugged in there.
+	AddDriveLibrary(ctx context.Context, old, new, name string) error
 }
 
 // ReplaceCheck is what the plan's page shows.
@@ -67,6 +70,12 @@ type ReplaceCheck struct {
 	// Edge: the old server is the lab's edge, the way in for public
 	// services, which has to go somewhere else.
 	Edge *ReplaceEdge
+	// Libraries are the old server's media libraries; LibraryBytes those
+	// Roostack could copy. OldAddress is the old server's address at home
+	// (for copying a library by hand), if known.
+	Libraries    []manager.ReplaceLibrary
+	LibraryBytes int64
+	OldAddress   string
 	// Todo is what the Owner will need to do, and Reminders the same for
 	// the last page, once everything has moved.
 	Todo      []HandoverStay
@@ -115,7 +124,10 @@ type ReplaceStart struct {
 	RouterOK, DriveMove bool
 	Remove              []string
 	Edge                string
-	By                  string
+	// Copy are the libraries in folders on the old server's disk that
+	// Roostack will copy (their names).
+	Copy []string
+	By   string
 }
 
 // ReplaceDone is what the last page says before the old server goes.
@@ -137,6 +149,7 @@ func (s *Server) replaceRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /servers/{server}/replace/joined", s.requireOwner(s.replaceJoined))
 	mux.Handle("GET /servers/{server}/replace/{new}", s.requireOwner(s.replacePlanPage))
 	mux.Handle("POST /servers/{server}/replace/{new}", s.requireOwner(s.replacePlanSubmit))
+	mux.Handle("POST /servers/{server}/replace/{new}/library/{name}", s.requireOwner(s.replaceLibrarySubmit))
 	mux.Handle("GET /replace", s.requireOwner(s.replaceProgressPage))
 	mux.Handle("POST /replace/again", s.requireOwner(s.replaceAgain))
 	mux.Handle("POST /replace/stop", s.requireOwner(s.replaceStop))
@@ -281,6 +294,7 @@ func (s *Server) renderReplacePlan(w http.ResponseWriter, r *http.Request, statu
 	data["Error"] = problem
 	data["Removing"] = r.Form["remove"]
 	data["EdgeChoice"] = r.FormValue("edge")
+	data["LibraryChoice"] = func(name string) string { return r.FormValue("lib-" + name) }
 	data["StepUp"] = stepUpView{Ask: true, Code: currentUser(r) != nil && currentUser(r).TOTPSecret != ""}
 	if status != http.StatusOK {
 		w.WriteHeader(status)
@@ -306,6 +320,11 @@ func (s *Server) replacePlanSubmit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	copyLibs, problem := libraryChoices(c, r, remove)
+	if problem != "" {
+		again(http.StatusBadRequest, problem)
+		return
+	}
 	if !c.Ready() {
 		again(http.StatusBadRequest, "Roostack can't replace "+c.OldName+" yet: see the checks.")
 		return
@@ -319,7 +338,7 @@ func (s *Server) replacePlanSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	start := ReplaceStart{RouterOK: routerOK, DriveMove: r.FormValue("drive") != "", Remove: remove, Edge: r.FormValue("edge"), By: u.Username}
+	start := ReplaceStart{RouterOK: routerOK, DriveMove: r.FormValue("drive") != "", Remove: remove, Edge: r.FormValue("edge"), Copy: copyLibs, By: u.Username}
 	if c.Handover != nil {
 		start.HandoverAnswers = c.Handover.Answers
 	}
@@ -329,6 +348,47 @@ func (s *Server) replacePlanSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Store.Audit(r.Context(), u, "servers", "replacing "+c.OldName+" with "+c.NewName)
 	redirect(w, r, "/replace")
+}
+
+// libraryChoices are the libraries Roostack will copy, as the form chose
+// for each one in a folder on the old server's disk that a service reads
+// and the new server hasn't got (copied unless "self"), or why the plan
+// can't start: a library left to the Owner that isn't there yet while a
+// service reading it would move.
+func libraryChoices(c ReplaceCheck, r *http.Request, remove []string) (copyLibs []string, problem string) {
+	for _, l := range c.Libraries {
+		if l.OnNew || l.Kind != manager.LibraryFolder || len(l.Readers) == 0 {
+			continue
+		}
+		if r.FormValue("lib-"+l.Name) != "self" {
+			copyLibs = append(copyLibs, l.Name)
+			continue
+		}
+		if slices.ContainsFunc(l.Readers, func(name string) bool { return !slices.Contains(remove, name) }) {
+			return nil, fmt.Sprintf("%s isn't on %s yet: add it there, or choose Copy it to %s.", l.Title, c.NewName, c.NewName)
+		}
+	}
+	return copyLibs, ""
+}
+
+// replaceLibrarySubmit adds one of the old server's libraries on a drive
+// to the new server, now that the drive is plugged in there.
+func (s *Server) replaceLibrarySubmit(w http.ResponseWriter, r *http.Request) {
+	if s.Replace == nil {
+		http.NotFound(w, r)
+		return
+	}
+	old, new, name := r.PathValue("server"), r.PathValue("new"), r.PathValue("name")
+	if err := s.Replace.AddDriveLibrary(r.Context(), old, new, name); err != nil {
+		if msg, ok := usererr.Message(err); ok {
+			s.renderReplacePlan(w, r, http.StatusBadRequest, msg)
+			return
+		}
+		s.serverError(w, err)
+		return
+	}
+	s.Store.Audit(r.Context(), currentUser(r), "media libraries", "added "+name+" on server "+new+", from "+old)
+	redirect(w, r, "/servers/"+old+"/replace/"+new+"#libraries")
 }
 
 // replaceProgressPage follows the plan, then says what to check before
@@ -381,6 +441,9 @@ func replaceSteps(p replace.Plan) []replaceStep {
 		out = append(out, st)
 	}
 	add(replace.StepBackups, "Backing "+p.OldName+" up first", p.OldName+"'s backup before the move (the log below says how it went)")
+	for _, l := range p.Libraries {
+		add(replace.LibraryStep(l.Name), "Copying the media library "+l.Title, l.Title+" copied")
+	}
 	for _, it := range p.Services {
 		if it.Way == replace.Remove {
 			add(replace.ServiceStep(it.Name), "Removing "+it.Title, it.Title+" removed, with its backups kept")

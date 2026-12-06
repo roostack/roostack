@@ -33,7 +33,7 @@
 
 {{with .Handover}}{{template "handover-where" .}}{{end}}
 
-<form method="post" class="stack">
+<form method="post" action="/servers/{{.Old}}/replace/{{.New}}" class="stack">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
   {{with .Handover}}<input type="hidden" name="network" value="{{.Answers.Network}}">{{end}}
 
@@ -63,6 +63,50 @@
   </section>
 
   {{with .Handover}}{{template "handover-questions" .}}{{end}}
+
+  {{with .Libraries}}
+  <section class="card section" id="libraries">
+    <h2>Media libraries</h2>
+    <p>A service that reads a media library will find it on {{$.Check.NewName}} once there's a library of the same name there. Roostack
+      can copy a folder on {{$.Check.OldName}}'s own disk, and you'll move or add the others before you start.</p>
+    {{range .}}
+    <h3>{{.Title}}{{if ge .Size 0}} <span class="hint">· {{size .Size}}</span>{{end}}</h3>
+    <dl class="facts facts-lined">
+      <dt>Where</dt><dd>{{.Where}}{{if eq .Kind "folder"}}, a folder on {{$.Check.OldName}}'s own disk{{else if and (eq .Kind "drive") (not .OnNew)}}, plugged into {{$.Check.OldName}}{{end}}</dd>
+      <dt>Read by</dt><dd>{{if .ReadBy}}{{joinAnd .ReadBy}}{{else}}No service{{end}}</dd>
+      {{if .Readers}}<dt>On {{$.Check.NewName}}</dt><dd>{{if .OnNew}}<span class="dot dot-ok" aria-hidden="true"></span> Added{{else}}<span class="dot dot-warn" aria-hidden="true"></span> Not yet{{end}}</dd>{{end}}
+    </dl>
+    {{if and .Readers (not .OnNew)}}
+    {{if eq .Kind "folder"}}
+    <fieldset>
+      <legend class="sr-only">What happens to {{.Title}}</legend>
+      <label class="check"><input type="radio" name="lib-{{.Name}}" value="copy" {{if ne (call $.LibraryChoice .Name) "self"}}checked{{end}}>
+        <span>Copy it to {{$.Check.NewName}}<small>Roostack will copy it to <code>{{.Folder}}</code> on {{$.Check.NewName}} first, before any service
+          moves. The copy will belong to Roostack there, and files Roostack can't read won't come along. {{$.Check.OldName}}'s copy will stay
+          until you take {{$.Check.OldName}} out.</small></span></label>
+      <label class="check"><input type="radio" name="lib-{{.Name}}" value="self" {{if eq (call $.LibraryChoice .Name) "self"}}checked{{end}}>
+        <span>I'll put it on {{$.Check.NewName}} myself<small>For a lot of data, or to keep who owns each file: copy it, for example with
+          <code>sudo rsync -a --info=progress2 you@{{or $.Check.OldAddress "nuc"}}:{{.Folder}}/ {{.Folder}}/</code> on {{$.Check.NewName}}, then
+          <a href="/settings/media/add?server={{$.Check.New}}&amp;where=folder&amp;folder={{.Folder}}&amp;title={{.Title}}">add {{.Title}} there</a>
+          before you start.</small></span></label>
+    </fieldset>
+    {{else if eq .Kind "drive"}}
+    <ol>
+      <li>Unplug {{or .DriveName "the drive"}} from {{$.Check.OldName}}: {{joinAnd .ReadBy}} will find it empty until they move.</li>
+      <li>Plug it into {{$.Check.NewName}}.</li>
+      <li>{{if .DriveSeen}}<button type="submit" class="secondary" formaction="/servers/{{$.Check.Old}}/replace/{{$.Check.New}}/library/{{.Name}}" formnovalidate>Add {{.Title}} on {{$.Check.NewName}}</button>
+        {{else}}Roostack will offer to add it there, with the same name and settings, once it finds the drive: <a href="/servers/{{$.Check.Old}}/replace/{{$.Check.New}}?check=1#libraries">check again</a>.{{end}}</li>
+    </ol>
+    {{else}}
+    <p><a class="button secondary" href="/settings/media/add?server={{$.Check.New}}&amp;where=share&amp;title={{.Title}}&amp;share_type={{.ShareType}}&amp;share_server={{.ShareServer}}&amp;share_path={{.SharePath}}&amp;share_user={{.ShareUser}}">Add {{.Title}} on {{$.Check.NewName}}</a></p>
+    <p class="hint">The share's details will be filled in, for you to enter its password, which only {{$.Check.OldName}} has. Then come back to this page.</p>
+    {{end}}
+    {{else if not .Readers}}
+    <p class="hint">No service reads it, so it won't hold the move up. Roostack will forget it when you take {{$.Check.OldName}} out{{if ne .Kind "share"}}, and its files will stay where they are{{end}}.</p>
+    {{end}}
+    {{end}}
+  </section>
+  {{end}}
 
   {{with .Edge}}
   <section class="card section" id="way-in">

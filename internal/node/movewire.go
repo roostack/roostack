@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -62,6 +63,43 @@ func (r *Remote) ExportData(ctx context.Context, service string, dir int, since 
 func (r *Remote) ImportData(ctx context.Context, service string, dir int, body io.Reader, strip int) error {
 	u := r.URL + dataPath(service, "", dir) + "&strip=" + strconv.Itoa(strip)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-tar")
+	resp, err := r.streamClient().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return wireError(labnet.DecodeResponse(resp, nil))
+}
+
+func (r *Remote) ExportLibrary(ctx context.Context, name string, w io.Writer) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.URL+"/v1/libraries/"+url.PathEscape(name)+"/files", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := r.streamClient().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return wireError(labnet.DecodeResponse(resp, nil))
+	}
+	_, err = io.Copy(w, resp.Body)
+	return err
+}
+
+func (r *Remote) LibrarySize(ctx context.Context, name string) (int64, error) {
+	var n int64
+	err := r.call(ctx, http.MethodGet, "/v1/libraries/"+url.PathEscape(name)+"/size", nil, &n)
+	return n, err
+}
+
+func (r *Remote) ImportLibrary(ctx context.Context, folder string, body io.Reader) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, r.URL+"/v1/library-files?folder="+url.QueryEscape(folder), body)
 	if err != nil {
 		return err
 	}
@@ -176,7 +214,22 @@ func (s *Server) moveRoutes(mux *http.ServeMux, handle handleFunc) {
 		return nil
 	})
 
+	stream("GET /v1/libraries/{name}/files", func(w http.ResponseWriter, r *http.Request, mv Mover) error {
+		w.Header().Set("Content-Type", "application/x-tar")
+		return mv.ExportLibrary(r.Context(), r.PathValue("name"), w)
+	})
+	stream("PUT /v1/library-files", func(w http.ResponseWriter, r *http.Request, mv Mover) error {
+		if err := mv.ImportLibrary(r.Context(), r.URL.Query().Get("folder"), r.Body); err != nil {
+			return err
+		}
+		labnet.WriteJSON(w, http.StatusOK, okReply{true})
+		return nil
+	})
+
 	move := capRoute(handle, mover)
+	move("GET /v1/libraries/{name}/size", func(mv Mover, r *http.Request) (any, error) {
+		return mv.LibrarySize(r.Context(), r.PathValue("name"))
+	})
 	move("GET /v1/services/{service}/data/list", func(mv Mover, r *http.Request) (any, error) {
 		return mv.ListData(r.Context(), svcOf(r), dirOf(r))
 	})

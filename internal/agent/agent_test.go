@@ -79,8 +79,9 @@ func (f *fakeHost) ApplyWireGuard(wg WireGuard) (string, error) {
 	f.wg = &wg
 	return "cHVibGlj", nil
 }
-func (f *fakeHost) WireGuardStatus(string) (WireGuardStatus, error) { return WireGuardStatus{}, nil }
-func (f *fakeHost) PrepareBackupFolder(dir string) (string, error)  { return dir + "/roostack", nil }
+func (f *fakeHost) WireGuardStatus(string) (WireGuardStatus, error)  { return WireGuardStatus{}, nil }
+func (f *fakeHost) PrepareBackupFolder(dir string) (string, error)   { return dir + "/roostack", nil }
+func (f *fakeHost) PrepareLibraryFolder(path string) (string, error) { return path, nil }
 func (f *fakeHost) Drives() ([]Drive, error) {
 	return []Drive{{ID: "system", Kind: "system", Usable: true}, {ID: "disk:/dev/sdb", Kind: "usb", Disk: "/dev/sdb", Erasable: true}}, nil
 }
@@ -281,7 +282,7 @@ func TestAPI(t *testing.T) {
 // Every endpoint refuses fields it doesn't know, rather than ignoring them.
 func TestUnknownFieldsRefused(t *testing.T) {
 	c, _ := start(t, []uint32{uint32(os.Getuid())})
-	for _, path := range []string{"/v1/backup-folder", "/v1/drives/use", "/v1/drives/erase"} {
+	for _, path := range []string{"/v1/backup-folder", "/v1/library-folder", "/v1/drives/use", "/v1/drives/erase"} {
 		err := c.call(context.Background(), http.MethodPost, path, map[string]string{"surprise": "x"}, nil)
 		if err == nil || !strings.Contains(err.Error(), "unknown field") {
 			t.Errorf("%s: %v", path, err)

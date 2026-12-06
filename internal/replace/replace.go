@@ -1,6 +1,7 @@
 // Package replace swaps one of the lab's servers for another (SPEC.md
 // §10.1, "Replace this server"; mock-ups in docs/mockups/replace): the old
-// server is backed up first, its services move to the new one at a time,
+// server is backed up first, the media libraries Roostack copies follow,
+// its services move to the new one at a time,
 // smallest first, the lab controller's job follows if the old server had
 // it, then the lab's DNS server, VPN, and way in for public services,
 // and the new server takes over the old one's backups, carrying on in its folder at each place. The
@@ -68,6 +69,10 @@ type Plan struct {
 	Known []string `json:"known,omitempty"`
 	// Services are the old server's services, smallest first.
 	Services []Item `json:"services,omitempty"`
+	// Libraries are media libraries in folders on the old server's own
+	// disk that Roostack copies to the same folders on the new one,
+	// first, before any service moves.
+	Libraries []Library `json:"libraries,omitempty"`
 	// Controller: the old server runs the lab, so the job moves too, with
 	// the hand-over's answers.
 	Controller bool     `json:"controller,omitempty"`
@@ -110,6 +115,14 @@ type Item struct {
 	Way  string `json:"way"`
 }
 
+// Library is a media library to copy.
+type Library struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	// Size is its files in bytes (-1 if unknown).
+	Size int64 `json:"size"`
+}
+
 // Handover is what the hand-over needs from the Owner (web.HandoverAnswers
 // with RouterOK).
 type Handover struct {
@@ -138,6 +151,9 @@ const (
 	StepTakeOver = "take-over" // the new server taking the backups over
 )
 
+// LibraryStep is the step copying a media library.
+func LibraryStep(name string) string { return "library:" + name }
+
 // ServiceStep is the step moving (or removing) a service.
 func ServiceStep(name string) string { return "service:" + name }
 
@@ -158,6 +174,11 @@ func (p Plan) Status() string {
 		return "handing " + p.OldName + "'s backups to " + p.NewName
 	case p.Now == StepHandover:
 		return "making " + p.NewName + " the lab controller"
+	}
+	for _, l := range p.Libraries {
+		if p.Now == LibraryStep(l.Name) {
+			return "copying the media library " + l.Title
+		}
 	}
 	for _, it := range p.Services {
 		if p.Now == ServiceStep(it.Name) {
@@ -278,6 +299,9 @@ type Ops interface {
 	// only once it has taken the old one's backups over. It says what
 	// happened; a backup that fails doesn't stop the plan.
 	BackUpOld(ctx context.Context, p Plan, say func(string))
+	// CopyLibrary copies a media library in a folder on the old server's
+	// disk to the same folder on the new one, and adds it there.
+	CopyLibrary(ctx context.Context, p Plan, name string) error
 	// MoveService moves a service to the new server, and waits.
 	MoveService(ctx context.Context, name, to, way string) error
 	// RemoveService takes a service out of the lab, its backups kept.
@@ -427,6 +451,18 @@ func (r *Runner) Run(ctx context.Context) {
 		// BackUpOld said what happened.
 		p.Done, p.Now = append(p.Done, StepBackups), ""
 		save()
+	}
+	for _, l := range p.Libraries {
+		step := LibraryStep(l.Name)
+		if p.Did(step) {
+			continue
+		}
+		start(step, fmt.Sprintf("Copying the media library %s to %s", l.Title, p.NewName))
+		if err := r.Ops.CopyLibrary(ctx, p, l.Name); err != nil {
+			fail("copying the media library "+l.Title, err)
+			return
+		}
+		done(step, l.Title+" copied")
 	}
 	for _, it := range p.Services {
 		step := ServiceStep(it.Name)
