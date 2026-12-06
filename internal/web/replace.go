@@ -64,10 +64,30 @@ type ReplaceCheck struct {
 	Places    []manager.ReplacePlace
 	NewPlaces []string
 	Drive     *manager.ReplacePlace
+	// Edge: the old server is the lab's edge, the way in for public
+	// services, which has to go somewhere else.
+	Edge *ReplaceEdge
 	// Todo is what the Owner will need to do, and Reminders the same for
 	// the last page, once everything has moved.
 	Todo      []HandoverStay
 	Reminders []string
+}
+
+// ReplaceEdge is where the lab's way in for public services can go when
+// the old server is the lab's edge (SPEC.md §10.5).
+type ReplaceEdge struct {
+	// New: the new server has a public address (Address), so the way in
+	// will go to it; otherwise the Owner chooses one of Others, the lab's
+	// other cloud servers, or port forwarding at home.
+	New     bool
+	Address string
+	Others  []manager.EdgeServer
+	// Router is the server the router will forward ports 80 and 443 to
+	// for port forwarding at home (with its address at home, if known).
+	Router string
+	// Manual: Roostack doesn't manage the lab's public DNS records, so
+	// the Owner will point them at the new way in.
+	Manual bool
 }
 
 // Ready reports whether the plan can start.
@@ -86,12 +106,15 @@ func (c ReplaceCheck) ChecksPass() bool {
 }
 
 // ReplaceStart is the Owner's go-ahead: the hand-over's answers, the
-// router's tick, the services to remove rather than move, and whether
-// they'll move the old server's backup drive.
+// router's tick, the services to remove rather than move, whether
+// they'll move the old server's backup drive, and where the way in for
+// public services will go when the old server is the lab's edge (Edge:
+// a server's ID, or "router" for port forwarding at home).
 type ReplaceStart struct {
 	HandoverAnswers
 	RouterOK, DriveMove bool
 	Remove              []string
+	Edge                string
 	By                  string
 }
 
@@ -257,6 +280,7 @@ func (s *Server) renderReplacePlan(w http.ResponseWriter, r *http.Request, statu
 	data["Check"] = c
 	data["Error"] = problem
 	data["Removing"] = r.Form["remove"]
+	data["EdgeChoice"] = r.FormValue("edge")
 	data["StepUp"] = stepUpView{Ask: true, Code: currentUser(r) != nil && currentUser(r).TOTPSecret != ""}
 	if status != http.StatusOK {
 		w.WriteHeader(status)
@@ -295,7 +319,7 @@ func (s *Server) replacePlanSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	start := ReplaceStart{RouterOK: routerOK, DriveMove: r.FormValue("drive") != "", Remove: remove, By: u.Username}
+	start := ReplaceStart{RouterOK: routerOK, DriveMove: r.FormValue("drive") != "", Remove: remove, Edge: r.FormValue("edge"), By: u.Username}
 	if c.Handover != nil {
 		start.HandoverAnswers = c.Handover.Answers
 	}
@@ -369,6 +393,13 @@ func replaceSteps(p replace.Plan) []replaceStep {
 	}
 	add(replace.StepDNS, "Moving the lab's DNS server, if "+p.OldName+" runs it", "The lab's DNS server is ready")
 	add(replace.StepVPN, "Moving the lab's VPN, if "+p.OldName+" runs it", "The lab's VPN is ready")
+	if p.Edge {
+		todo := "Moving the way in for public services to " + p.EdgeName
+		if p.EdgeTo == "" {
+			todo = "Switching public services to port forwarding at home"
+		}
+		add(replace.StepEdge, todo, "Visitors to public services come in "+p.EdgeWay())
+	}
 	add(replace.StepTakeOver, "Handing "+p.OldName+"'s backups to "+p.NewName, p.NewName+" has taken over "+p.OldName+"'s backups")
 	return out
 }

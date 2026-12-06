@@ -75,6 +75,10 @@ func (f *fakeOps) MoveVPN(context.Context, Plan) (bool, error) {
 	return false, f.step("vpn")
 }
 
+func (f *fakeOps) MoveEdge(context.Context, Plan) (bool, error) {
+	return true, f.step("edge")
+}
+
 func plan() Plan {
 	items := []Item{{Name: "photos", Title: "Photos", Size: 280 << 30, Way: Backup}, {Name: "mealie", Title: "Mealie", Size: 1 << 30, Way: Copy},
 		{Name: "plex", Title: "Plex", Size: -1, Way: Remove}, {Name: "vault", Title: "Vaultwarden", Size: 40 << 20, Way: Copy}}
@@ -101,6 +105,35 @@ func TestRunNode(t *testing.T) {
 	}
 	if !slices.ContainsFunc(p.Log, func(l Line) bool { return l.Text == "The lab's DNS server is on nuc-2025 now" }) {
 		t.Errorf("the DNS server's move isn't in the log: %+v", p.Log)
+	}
+}
+
+// The old server is the lab's edge: the way in moves after the VPN, and a
+// failure there stops the plan until Try again.
+func TestRunMovesEdge(t *testing.T) {
+	ctx := context.Background()
+	s := &memSettings{}
+	ops := &fakeOps{this: "n-0", fail: map[string]error{"edge": errors.New("That server can't be the way in")}}
+	p := plan()
+	p.Edge, p.EdgeTo, p.EdgeName = true, "n-2", "nuc-2025"
+	Save(ctx, s, p)
+	r := &Runner{Settings: s, Ops: ops}
+	r.Run(ctx)
+	if p, _, _ = Load(ctx, s); p.Err != "The replacement stopped while moving the way in for public services: That server can't be the way in" {
+		t.Fatalf("after the failure: %+v", p)
+	}
+	p.Err, ops.did = "", nil
+	Save(ctx, s, p)
+	r.Run(ctx)
+	if want := []string{"edge", "take-over"}; !slices.Equal(ops.did, want) {
+		t.Fatalf("trying again\n got %q\nwant %q", ops.did, want)
+	}
+	p, _, _ = Load(ctx, s)
+	if !slices.ContainsFunc(p.Log, func(l Line) bool { return l.Text == "Visitors to public services are coming in through nuc-2025 now" }) {
+		t.Errorf("the way in's move isn't in the log: %+v", p.Log)
+	}
+	if p.EdgeTo = ""; p.EdgeWay() != "through port forwarding at home" {
+		t.Errorf("EdgeWay: %q", p.EdgeWay())
 	}
 }
 

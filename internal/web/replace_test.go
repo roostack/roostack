@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -148,5 +149,56 @@ func TestReplacePages(t *testing.T) {
 	h.post("/replace/take-out", url.Values{}, h.srv.URL)
 	if !fr.took {
 		t.Error("nuc wasn't taken out")
+	}
+}
+
+// The old server is the lab's edge and the new one has no public address:
+// the plan asks where the way in will go, and the moving page lists it.
+func TestReplacePlanEdge(t *testing.T) {
+	h, fm := loggedIn(t, auth.RoleOwner)
+	h.setSetup(&fakeSetup{p: allDone})
+	fm.servers = []manager.Server{{ID: "n-1", Name: "nuc", Controller: true, This: true, Reachable: true},
+		{ID: "n-4", Name: "vps", Reachable: true, Services: []string{"mealie"}}}
+	h.server.Network = &fakeNetwork{}
+	fr := &fakeReplace{check: ReplaceCheck{Old: "n-4", OldName: "vps", New: "n-2", NewName: "nuc-2025",
+		Checks:   []HandoverCheckItem{{OK: true, Text: "nuc-2025 has room"}},
+		Services: []manager.ReplaceService{{Name: "mealie", Title: "Mealie", Size: 1 << 30, Way: manager.MoveCopy}},
+		Edge: &ReplaceEdge{Others: []manager.EdgeServer{{ID: "n-5", Name: "vps-2", Address: "203.0.113.5"}},
+			Router: "nuc (192.168.1.10)", Manual: true}}}
+	h.server.Replace = fr
+
+	_, body := h.get("/servers/n-4/replace/n-2")
+	for _, want := range []string{"The way in for public services", "so it can't take that over", "Through vps-2",
+		"203.0.113.5", "Port forwarding at home", "nuc (192.168.1.10)", "which you'll set at your DNS provider"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the plan doesn't say %q", want)
+		}
+	}
+	u, _ := h.store.ListUsers(context.Background())
+	full, _ := h.store.UserByUsername(context.Background(), u[0].Username)
+	code, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(30*time.Second))
+	h.post("/servers/n-4/replace/n-2", url.Values{"remove": {""}, "edge": {"n-5"}, "password": {"a long password"}, "code": {code}}, h.srv.URL)
+	if len(fr.started) != 1 || fr.started[0].Edge != "n-5" {
+		t.Fatalf("started: %+v", fr.started)
+	}
+
+	// The new server has a public address: no question, it takes over.
+	fr.check.Edge = &ReplaceEdge{New: true, Address: "198.51.100.7"}
+	fr.plan = nil
+	if _, body := h.get("/servers/n-4/replace/n-2"); !strings.Contains(body, "(<code>198.51.100.7</code>) instead, and Roostack will point") ||
+		strings.Contains(body, `name="edge"`) {
+		t.Errorf("the plan with nuc-2025 as the way in:\n%s", body)
+	}
+
+	steps := replaceSteps(replace.Plan{OldName: "vps", NewName: "nuc-2025", Edge: true, EdgeTo: "n-5", EdgeName: "vps-2",
+		Done: []string{replace.StepEdge}})
+	if !slices.ContainsFunc(steps, func(s replaceStep) bool {
+		return s.State == "done" && s.Text == "Visitors to public services come in through vps-2"
+	}) {
+		t.Errorf("steps: %+v", steps)
+	}
+	steps = replaceSteps(replace.Plan{OldName: "vps", NewName: "nuc-2025", Edge: true})
+	if !slices.ContainsFunc(steps, func(s replaceStep) bool { return s.Text == "Switching public services to port forwarding at home" }) {
+		t.Errorf("steps: %+v", steps)
 	}
 }

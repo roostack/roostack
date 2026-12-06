@@ -2,8 +2,8 @@
 // §10.1, "Replace this server"; mock-ups in docs/mockups/replace): the old
 // server is backed up first, its services move to the new one at a time,
 // smallest first, the lab controller's job follows if the old server had
-// it, then the lab's DNS server and VPN, and the new server takes over
-// the old one's backups, carrying on in its folder at each place. The
+// it, then the lab's DNS server, VPN, and way in for public services,
+// and the new server takes over the old one's backups, carrying on in its folder at each place. The
 // Owner takes the old server out afterwards.
 //
 // The plan is a lab setting, so it carries on after a restart, and after
@@ -77,6 +77,13 @@ type Plan struct {
 	DriveMove bool   `json:"drive_move,omitempty"`
 	DriveID   string `json:"drive_id,omitempty"`
 	DriveName string `json:"drive_name,omitempty"`
+	// Edge: the old server is the lab's edge, the way in for public
+	// services (SPEC.md §10.5), which goes to EdgeTo (EdgeName) once
+	// everything else has moved, or to port forwarding at home when
+	// EdgeTo is "".
+	Edge     bool   `json:"edge,omitempty"`
+	EdgeTo   string `json:"edge_to,omitempty"`
+	EdgeName string `json:"edge_name,omitempty"`
 	// Reminders are what the Owner will need to have done before the old
 	// server goes (the router), for the last page.
 	Reminders []string `json:"reminders,omitempty"`
@@ -127,6 +134,7 @@ const (
 	StepOldDrive = "old-drive"
 	StepDNS      = "dns"
 	StepVPN      = "vpn"
+	StepEdge     = "edge"      // the way in for public services
 	StepTakeOver = "take-over" // the new server taking the backups over
 )
 
@@ -160,6 +168,15 @@ func (p Plan) Status() string {
 		}
 	}
 	return ""
+}
+
+// EdgeWay is how visitors to public services will come in once the old
+// server, the lab's edge, has gone, for the middle of a sentence.
+func (p Plan) EdgeWay() string {
+	if p.EdgeTo == "" {
+		return "through port forwarding at home"
+	}
+	return "through " + p.EdgeName
 }
 
 // Pausing reports whether the plan holds the lab's other changes: from
@@ -279,6 +296,10 @@ type Ops interface {
 	// server if the old one runs them, and say whether they did.
 	MoveDNS(ctx context.Context, p Plan) (bool, error)
 	MoveVPN(ctx context.Context, p Plan) (bool, error)
+	// MoveEdge makes p.EdgeTo the lab's way in for public services
+	// instead of the old server, and says whether it did: not when the
+	// way in has changed since.
+	MoveEdge(ctx context.Context, p Plan) (bool, error)
 	// TakeOverBackups makes the new server carry on in the old one's
 	// backups at each place both can use, with the moved services'
 	// history, stops the old server backing up and takes its access away,
@@ -476,6 +497,19 @@ func (r *Runner) Run(ctx context.Context) {
 		p.Done = append(p.Done, StepVPN)
 		if moved {
 			say("The lab's VPN is on " + p.NewName + " now")
+		} else {
+			save()
+		}
+	}
+	if p.Edge && !p.Did(StepEdge) {
+		moved, err := r.Ops.MoveEdge(ctx, p)
+		if err != nil {
+			fail("moving the way in for public services", err)
+			return
+		}
+		p.Done = append(p.Done, StepEdge)
+		if moved {
+			say("Visitors to public services are coming in " + p.EdgeWay() + " now")
 		} else {
 			save()
 		}

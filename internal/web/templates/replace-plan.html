@@ -55,6 +55,7 @@
         {{if .Handover}}<tr><td>Running the lab</td><td></td><td class="wrap">Its settings, people, and backups' records, as
           <a href="/help/servers/controller/" target="_blank" rel="noopener">Make … the lab controller{{template "new-window"}}</a> does</td><td></td></tr>{{end}}
         <tr><td>The lab's DNS server and VPN</td><td></td><td class="wrap">Moved to {{.NewName}} last, if {{.OldName}} runs them</td><td></td></tr>
+        {{with .Edge}}<tr><td>The way in for public services</td><td></td><td class="wrap">{{if .New}}Moved to {{$.Check.NewName}} last{{else}}Moved last, as you choose below{{end}}</td><td></td></tr>{{end}}
       </tbody>
     </table></div>
     <p class="hint">One at a time, smallest first, so most of the lab has moved early. Each service is away only for its last copy. A service
@@ -62,6 +63,33 @@
   </section>
 
   {{with .Handover}}{{template "handover-questions" .}}{{end}}
+
+  {{with .Edge}}
+  <section class="card section" id="way-in">
+    <h2>Public services</h2>
+    {{if .New}}
+    <p>Visitors to public services come in through {{$.Check.OldName}}, a cloud server in this lab. Once everything has moved, they'll come
+      in through {{$.Check.NewName}} (<code>{{.Address}}</code>) instead{{if not .Manual}}, and Roostack will point public addresses at it by
+      itself{{end}}.</p>
+    {{else}}
+    <p>Visitors to public services come in through {{$.Check.OldName}}, a cloud server in this lab, and {{$.Check.NewName}} has no address of
+      its own on the internet, so it can't take that over. Choose how they'll come in once everything has moved:</p>
+    <fieldset>
+      <legend class="sr-only">How visitors will reach public services</legend>
+      {{range .Others}}
+      <label class="check"><input type="radio" name="edge" value="{{.ID}}" required {{if eq $.EdgeChoice .ID}}checked{{end}}>
+        <span>Through {{.Name}}, a cloud server in this lab<small>No router changes: public addresses will point at {{.Name}}
+          (<code>{{.Address}}</code>){{if $.Check.Edge.Manual}}, which you'll set at your DNS provider{{end}}.</small></span></label>
+      {{end}}
+      <label class="check"><input type="radio" name="edge" value="router" required {{if eq $.EdgeChoice "router"}}checked{{end}}>
+        <span>Port forwarding at home<small>Your router will need to forward ports 80 and 443 to {{.Router}}, and public addresses will
+          point at your home's public address{{if .Manual}}, which you'll set at your DNS provider{{end}}.</small></span></label>
+    </fieldset>
+    {{end}}
+    <p class="hint">Until then, visitors will come in through {{$.Check.OldName}} as usual. You can change the way in later in
+      <a href="/settings/public#way-in">Settings → Public access</a>.</p>
+  </section>
+  {{end}}
 
   <section class="card section">
     <h2>{{.NewName}}'s backups</h2>
