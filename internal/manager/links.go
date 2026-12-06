@@ -339,3 +339,24 @@ func (m *Manager) SetLinkAddress(ctx context.Context, id, addr string) error {
 	m.ApplyBecause("A server's address for direct links changed")
 	return nil
 }
+
+// successorsFor are the lab's other servers, with where server id can
+// reach each of them, for its assignment: where it would look for a
+// controller promoted from a replica (SPEC.md §10.1, "Promotion"). None for
+// the controller, and none it can't reach.
+func (m *Manager) successorsFor(ctx context.Context, infos map[string]linkInfo, id string) []node.Successor {
+	if id == m.Lab.NodeID {
+		return nil
+	}
+	var out []node.Successor
+	for other, info := range infos {
+		if other == id || info.PublicKey == "" {
+			continue
+		}
+		if at := m.reachAt(ctx, infos, id, other); at != "" {
+			out = append(out, node.Successor{ID: other, Name: m.nameOf(other), Key: info.PublicKey, Endpoint: at})
+		}
+	}
+	slices.SortFunc(out, func(a, b node.Successor) int { return strings.Compare(a.ID, b.ID) })
+	return out
+}

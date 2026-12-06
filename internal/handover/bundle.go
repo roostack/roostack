@@ -723,6 +723,11 @@ type Note struct {
 	Why      string    `json:"why,omitempty"`
 	// Detail is the error behind Why, for Technical details.
 	Detail string `json:"detail,omitempty"`
+	// Promoted is when the replica To took over from was made, when the
+	// controller was gone and To was promoted (promote.go); Old is the old
+	// controller's ID then.
+	Promoted time.Time `json:"promoted,omitzero"`
+	Old      string    `json:"old,omitempty"`
 }
 
 // SaveNote keeps the note in a database (the lab's settings).

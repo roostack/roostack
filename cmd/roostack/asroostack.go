@@ -52,7 +52,11 @@ func fromRoot() bool { return os.Getenv(asServiceUserEnv) != "" }
 // process running as roostack could take it over (ptrace) and, through a
 // terminal, type commands into root's shell (TIOCSTI) or send escape
 // sequences to the terminal.
-func runAsRoostack(args []string) error {
+func runAsRoostack(args []string) error { return runAsRoostackWith(args, nil) }
+
+// runAsRoostackWith is runAsRoostack with stdin for the command (nil:
+// none), for answers asked here on the terminal, which it hasn't got.
+func runAsRoostackWith(args []string, stdin io.Reader) error {
 	u, err := osuser.Lookup(serviceUser)
 	if err != nil {
 		return fmt.Errorf("this command runs as the %s user, which isn't here: %w", serviceUser, err)
@@ -83,6 +87,7 @@ func runAsRoostack(args []string) error {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}
 	// Wrapped, so exec makes pipes rather than passing the terminal on.
+	cmd.Stdin = stdin
 	cmd.Stdout = &controlFilter{w: os.Stdout}
 	cmd.Stderr = &controlFilter{w: os.Stderr}
 	cmd.SysProcAttr = &syscall.SysProcAttr{

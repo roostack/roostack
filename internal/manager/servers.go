@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"roostack.cloud/roostack/internal/activity"
+	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/destination"
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/labdns"
@@ -427,6 +428,7 @@ func (m *Manager) startApply(reason string, caddyFirst bool) {
 		a.Storage = m.storageFor(context.Background(), id)
 		a.Libraries = m.librariesFor(context.Background(), id)
 		a.Links = m.linksFor(context.Background(), infos, id)
+		a.Successors = m.successorsFor(context.Background(), infos, id)
 		if a.Links != nil {
 			// The lab's VPN's traffic over the link to the controller.
 			a.Links.ToController = m.vpnToController(devices, id, infos[id].Home)
@@ -854,6 +856,20 @@ func (m *Manager) MatchTimezone(ctx context.Context, id string) {
 // markRemoved leaves the removed mark in each of a removed server's
 // repositories the controller can write to.
 func (m *Manager) markRemoved(ctx context.Context, id string) {
+	m.markRepos(ctx, id, func(ctx context.Context, repo *backup.Repo) error { return repo.MarkRemoved(ctx, m.nameOf(id)) })
+}
+
+// MarkPromoted leaves the promoted mark in each of the old controller's
+// repositories this one can write to, once it was promoted from a replica
+// (SPEC.md §10.1, "Promotion"), so the old one stands down if it comes
+// back (backup.TagPromoted). by is this server's name.
+func (m *Manager) MarkPromoted(ctx context.Context, old, by string) {
+	m.markRepos(ctx, old, func(ctx context.Context, repo *backup.Repo) error { return repo.MarkPromoted(ctx, by) })
+}
+
+// markRepos leaves a mark in each of a server's repositories the
+// controller can write to, but not one another server carries on in.
+func (m *Manager) markRepos(ctx context.Context, id string, mark func(context.Context, *backup.Repo) error) {
 	if m.BackupStore == nil {
 		return
 	}
@@ -870,10 +886,10 @@ func (m *Manager) markRemoved(ctx context.Context, id string) {
 		}
 		repo, err := m.adminRepo(ctx, t)
 		if err == nil {
-			err = repo.MarkRemoved(ctx, m.nameOf(id))
+			err = mark(ctx, repo)
 		}
 		if err != nil {
-			m.Log.Warn("marking a removed server's backups", "server", m.nameOf(id), "err", err)
+			m.Log.Warn("marking a server's backups", "server", m.nameOf(id), "err", err)
 		}
 	}
 }

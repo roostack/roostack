@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,5 +112,33 @@ func TestFenceRemoved(t *testing.T) {
 	var fe *FenceError
 	if _, err := Run(ctx, deps, nopReporter{}); !errors.As(err, &fe) || fe.Fence.Reason != FenceRemoved {
 		t.Errorf("removed: %v", err)
+	}
+}
+
+// The old controller, once another server was promoted from a replica,
+// finds the promoted mark in its repository and stands down, saying which
+// server runs the lab now.
+func TestFencePromoted(t *testing.T) {
+	t.Parallel()
+	repo := testRepo(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	paths := config.Paths{StateDir: filepath.Join(root, "state"), HomeDir: filepath.Join(root, "state", "home")}
+	writeFile(t, filepath.Join(paths.StateDir, "lab.yaml"), "domain: x")
+	deps := JobDeps{Repo: repo, Preparer: &Preparer{}, Paths: paths, Host: "nuc",
+		DumpState: func(_ context.Context, path string) error { writeFile(t, path, "db"); return nil },
+		Plan:      func() (Plan, error) { return LabPlan(paths, nil), nil }}
+	if _, err := Run(ctx, deps, nopReporter{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.MarkPromoted(ctx, "pi"); err != nil {
+		t.Fatal(err)
+	}
+	var fe *FenceError
+	if _, err := Run(ctx, deps, nopReporter{}); !errors.As(err, &fe) || fe.Fence.Reason != FencePromoted || fe.Fence.Host != "pi" {
+		t.Fatalf("promoted: %v", err)
+	}
+	if msg := fe.Fence.Message(); !strings.Contains(msg, "pi took over running this lab") {
+		t.Errorf("message: %q", msg)
 	}
 }

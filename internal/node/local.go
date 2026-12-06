@@ -149,6 +149,10 @@ type Assignment struct {
 	// to their disks (SPEC.md §10.10); nil leaves them as they are (the
 	// controller, which every server dials anyway).
 	Links *agent.Links
+	// Successors are the lab's other servers, with where this one can
+	// reach each of them, for finding a controller promoted from a replica
+	// when this one's controller is gone (SPEC.md §10.1, "Promotion").
+	Successors []Successor
 	// Edge, if set, makes this server the lab's edge (SPEC.md §10.5): its
 	// Caddy passes visitors for the public names on to the controller.
 	Edge *caddy.EdgeConfig

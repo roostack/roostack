@@ -29,6 +29,10 @@ import (
 const (
 	genPrefix  = "gen="
 	TagRemoved = "fence=removed"
+	// TagPromoted marks the old controller's repository once another
+	// server was promoted from a replica to run the lab (SPEC.md §10.1,
+	// "Promotion"): the old one, if it comes back, stands down.
+	TagPromoted = "fence=promoted"
 )
 
 // GenTag tags a run's snapshots with the lab's generation.
@@ -83,6 +87,7 @@ type Fence struct {
 const (
 	FenceRestored = "restored"
 	FenceRemoved  = "removed"
+	FencePromoted = "promoted"
 )
 
 // FenceError stops a backup: this copy is out of date.
@@ -94,6 +99,10 @@ func (e *FenceError) Error() string { return e.Fence.Message() }
 func (f Fence) Message() string {
 	if f.Reason == FenceRemoved {
 		return "This server was removed from its lab, so it no longer backs up there"
+	}
+	if f.Reason == FencePromoted {
+		return fmt.Sprintf("%s took over running this lab on %s, while this server couldn't be reached, so this server no longer runs it, "+
+			"backs up, or updates the lab's addresses", f.Host, f.Since.Local().Format("2 January 15:04"))
 	}
 	return fmt.Sprintf("This lab was restored on another machine (%s) on %s, so this copy is out of date and no longer backs up",
 		f.Host, f.Since.Local().Format("2 January 15:04"))
@@ -125,6 +134,9 @@ func checkFence(ctx context.Context, repo *Repo, gen int) error {
 		if hasTag(s, TagRemoved) {
 			return &FenceError{Fence{Reason: FenceRemoved, Since: s.Time}}
 		}
+		if hasTag(s, TagPromoted) {
+			return &FenceError{Fence{Reason: FencePromoted, Since: s.Time, Host: s.Hostname}}
+		}
 		if s.Gen() > gen {
 			return &FenceError{Fence{Reason: FenceRestored, Since: s.Time, Host: s.Hostname, Gen: s.Gen()}}
 		}
@@ -151,6 +163,21 @@ func (r *Repo) MarkRemoved(ctx context.Context, server string) error {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("restic backup (removed mark): %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// MarkPromoted leaves the promoted mark in the old controller's repository
+// (the promoted controller, with the recovery key), naming the server that
+// runs the lab now.
+func (r *Repo) MarkPromoted(ctx context.Context, by string) error {
+	cmd := r.command(ctx, "backup", "--json", "--stdin", "--stdin-filename", "lab-taken-over.txt", "--host", by,
+		"--tag", TagRoostack, "--tag", TagPromoted)
+	cmd.Stdin = strings.NewReader(by + " took over running this lab on " + time.Now().UTC().Format(time.RFC3339) +
+		". The server that ran it before no longer backs up here.\n")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("restic backup (promoted mark): %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

@@ -26,6 +26,7 @@ import (
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/dnsrecords"
 	"roostack.cloud/roostack/internal/generate"
+	"roostack.cloud/roostack/internal/handover"
 	"roostack.cloud/roostack/internal/hosttime"
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/labrestore"
@@ -728,6 +729,21 @@ func (c *controller) wireCatalog() error {
 // startJobs starts the controller's recurring jobs, and the first apply.
 func (c *controller) startJobs() {
 	startControllerJobs(c.ctx, c.mgr, c.coord, c.st, c.lab.NodeID, c.log)
+	// Promoted from a replica: the old controller's backups get the mark
+	// that makes it stand down if it comes back (backup.TagPromoted), once.
+	if n, ok := handover.LoadNote(c.ctx, c.st); ok && !n.Promoted.IsZero() && n.Old != "" {
+		const markedKey = "promotion.marked"
+		at := strconv.FormatInt(n.At.Unix(), 10)
+		if v, _ := c.st.Setting(c.ctx, markedKey); v != at {
+			go func() {
+				if !sleep.For(c.ctx, time.Minute) {
+					return
+				}
+				c.mgr.MarkPromoted(c.ctx, n.Old, c.id.Name)
+				c.st.SetSetting(c.ctx, markedKey, at)
+			}()
+		}
+	}
 	// Each server's replica of the lab's state, for promotion.
 	go sendReplicas(c.ctx, c.lab, c.labPath, c.st, c.mgr, c.id.Name, c.agent, c.log)
 	go c.relayAfterHandover()

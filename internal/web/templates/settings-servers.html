@@ -15,6 +15,11 @@
   {{.Why}}, so {{.From}} took the job back {{when .At}}. The other servers will come back to it by themselves, {{.To}} will drop what it was
   given, and nothing in the lab changed. <a href="/settings/history">See what happened</a></p>
   {{with .Detail}}<details class="technical"><summary>Technical details</summary><p><code>{{.}}</code></p></details>{{end}}</div>
+{{else if not .Promoted.IsZero}}
+<div class="notice notice-warn" role="status"><p><strong>{{.To}} runs the lab now.</strong> It took over {{when .At}} from its copy of the
+  lab, made {{when .Promoted}}, while {{.From}} couldn't be reached, so changes made since then aren't here. The other servers will find
+  {{.To}} by themselves within about 20 minutes. If {{.From}} comes back, it will stop backing up and updating the lab's addresses at its next backup.
+  Services that ran on {{.From}} can be restored on another server from their backups.</p></div>
 {{else}}
 <div class="notice notice-ok" role="status"><p><strong>{{.To}} runs the lab now.</strong> {{.From}} handed it over {{when .At}} and is one of the
   lab's servers, with its services.{{with .Router}} <strong>Change your router's port forward to {{.}}</strong> if you haven't yet: your public
