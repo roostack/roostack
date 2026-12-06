@@ -52,6 +52,10 @@ const (
 	// recoveryEntry is the recovery key, which on the controller is its
 	// backup key (backup.KeyFile) and nowhere else (SPEC.md §10.8).
 	recoveryEntry = "recovery-key"
+	// controllerEntry, in a replica only, is the controller's own record
+	// (Source.Old as it is then), for the server promoted from it to list
+	// it as one of the lab's servers.
+	controllerEntry = "controller.json"
 )
 
 // MaxBundle is the most a bundle may hold, unpacked: the database's
@@ -87,8 +91,9 @@ type Source struct {
 	Store   *store.Store
 	Secrets Secrets
 	// Self is the old controller's ID, and Old its record as one of the
-	// lab's servers from now on (store.HandOverServers); Next is the
-	// server taking over.
+	// lab's servers from now on (store.HandOverServers), or in a replica
+	// its record as it is (controllerEntry); Next is the server taking
+	// over.
 	Self string
 	Next string
 	Old  store.Server
@@ -105,6 +110,12 @@ type Source struct {
 	Dials map[string]string
 	// Cross moves the lab between home and the internet, nil if not.
 	Cross *Crossing
+	// Replica makes a server's replica of the lab's state rather than a
+	// hand-over's bundle (replica.go): as the lab is, with no next
+	// controller yet, and without the history, sessions and sign-in
+	// tokens (store.TrimForReplica). A promotion makes the changes a
+	// hand-over makes here, once it knows who takes over.
+	Replica bool
 }
 
 // Crossing is a hand-over between a server at home and one on the
@@ -167,7 +178,11 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 	if err != nil {
 		return err
 	}
-	err = cp.HandOverServers(ctx, src.Next, src.Old)
+	if src.Replica {
+		err = cp.TrimForReplica(ctx)
+	} else {
+		err = cp.HandOverServers(ctx, src.Next, src.Old)
+	}
 	if err == nil && !src.Note.At.IsZero() {
 		err = SaveNote(ctx, cp, src.Note)
 	}
@@ -185,7 +200,7 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 	if err == nil && src.Moved.IsValid() {
 		err = cp.RewriteRepositories(ctx, func(repo string) string { return labnet.MovedStore(repo, src.Moved) })
 	}
-	if err == nil {
+	if err == nil && !src.Replica {
 		// Other labs' backups, if this server stores any, stay with it.
 		var guests []store.Guest
 		if guests, err = cp.Guests(ctx, time.Time{}); err == nil && len(guests) > 0 {
@@ -208,7 +223,10 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 	// stays here (docs/CONTROLLER-HANDOVER-PLAN.md): the lab's VPN and
 	// Roostack's own DNS server at home, which "" meant was the
 	// controller's job.
-	lab := pinToOld(lab0, src.Self)
+	lab := lab0
+	if !src.Replica {
+		lab = pinToOld(lab0, src.Self)
+	}
 	// Where it is on its home network is each controller's own: the next
 	// one finds its own.
 	lab.DNS.LANIP = ""
@@ -259,6 +277,16 @@ func Make(ctx context.Context, w io.Writer, src Source) (err error) {
 	}
 	if err := addFile(tw, recoveryEntry, backup.KeyFile(src.Paths)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
+	}
+
+	if src.Replica {
+		data, err := json.Marshal(src.Old)
+		if err != nil {
+			return err
+		}
+		if err := addBytes(tw, controllerEntry, data); err != nil {
+			return err
+		}
 	}
 
 	secrets := map[string][]byte{}
@@ -354,7 +382,8 @@ func allowed(name string) bool {
 	top, rest, nested := strings.Cut(name, "/")
 	switch {
 	case !nested:
-		return top == labEntry || top == dbEntry || top == secretsEntry || top == recoveryEntry || slices.Contains(labFiles, top)
+		return top == labEntry || top == dbEntry || top == secretsEntry || top == recoveryEntry || top == controllerEntry ||
+			slices.Contains(labFiles, top)
 	case top == servicesEntry:
 		return !strings.Contains(rest, "/") && strings.HasSuffix(rest, ".yaml")
 	default:

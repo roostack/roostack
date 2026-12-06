@@ -39,21 +39,22 @@ func (Base) RevealSecret(context.Context, string, string) (string, error) { retu
 func (Base) ShownFiles(context.Context, string) ([]string, error)         { return nil, nil }
 func (Base) LatestActivity(string) (activity.Snapshot, bool)              { return activity.Snapshot{}, false }
 
-func (Base) Backups() node.Backups     { return nil }
-func (Base) Restores() node.Restores   { return nil }
-func (Base) Updates() node.Updates     { return nil }
-func (Base) Settings() node.Settings   { return nil }
-func (Base) Media() node.Media         { return nil }
-func (Base) Imports() node.Imports     { return nil }
-func (Base) Mover() node.Mover         { return nil }
-func (Base) Updater() node.Updater     { return nil }
-func (Base) Disks() node.Disks         { return nil }
-func (Base) Memory() node.Memory       { return nil }
-func (Base) LeftData() node.LeftData   { return nil }
-func (Base) CleanUp() node.CleanUp     { return nil }
-func (Base) History() node.History     { return nil }
-func (Base) Linked() node.Linked       { return nil }
-func (Base) GuestHost() node.GuestHost { return nil }
-func (Base) Processor() node.Processor { return nil }
-func (Base) Photos() node.Photos       { return nil }
-func (Base) LabDNS() node.LabDNS       { return nil }
+func (Base) Backups() node.Backups       { return nil }
+func (Base) Restores() node.Restores     { return nil }
+func (Base) Updates() node.Updates       { return nil }
+func (Base) Settings() node.Settings     { return nil }
+func (Base) Media() node.Media           { return nil }
+func (Base) Imports() node.Imports       { return nil }
+func (Base) Mover() node.Mover           { return nil }
+func (Base) Updater() node.Updater       { return nil }
+func (Base) Disks() node.Disks           { return nil }
+func (Base) Memory() node.Memory         { return nil }
+func (Base) LeftData() node.LeftData     { return nil }
+func (Base) CleanUp() node.CleanUp       { return nil }
+func (Base) History() node.History       { return nil }
+func (Base) Linked() node.Linked         { return nil }
+func (Base) GuestHost() node.GuestHost   { return nil }
+func (Base) Processor() node.Processor   { return nil }
+func (Base) Photos() node.Photos         { return nil }
+func (Base) LabDNS() node.LabDNS         { return nil }
+func (Base) Replica() node.ReplicaKeeper { return nil }

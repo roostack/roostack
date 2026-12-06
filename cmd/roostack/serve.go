@@ -728,6 +728,8 @@ func (c *controller) wireCatalog() error {
 // startJobs starts the controller's recurring jobs, and the first apply.
 func (c *controller) startJobs() {
 	startControllerJobs(c.ctx, c.mgr, c.coord, c.st, c.lab.NodeID, c.log)
+	// Each server's replica of the lab's state, for promotion.
+	go sendReplicas(c.ctx, c.lab, c.labPath, c.st, c.mgr, c.id.Name, c.agent, c.log)
 	go c.relayAfterHandover()
 	c.srv.RunningJob = func() string {
 		if st := c.coord.Status(); st.Running != nil {
