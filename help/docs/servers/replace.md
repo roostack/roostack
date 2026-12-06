@@ -33,6 +33,9 @@ of only one server.
       (below). A drive plugged into the old server can't be used from
       there: tick that you'll move it, and once everything has moved
       Roostack will offer it as the new computer's main backup;
+    - when the old server is the lab's way in for public services (a cloud
+      server that visitors come in through), where the way in will go
+      (below);
     - what you'll need to change on your router.
 4. Enter your password and a code from your authenticator app, and choose
    **Start moving**.
@@ -60,6 +63,18 @@ backup straight away.
 
 Services that have moved won't be backed up again until then, so it's
 best to let the replacement run straight through.
+
+## Public services
+
+When the old server is the cloud server that visitors to public services
+come in through (**Settings → Public access**), the way in will move once
+everything else has moved. If the new computer has an address of its own
+on the internet, it will take over. Otherwise the plan will ask you to
+choose another cloud server in the lab or port forwarding at home.
+
+Public addresses will follow by themselves when Roostack manages your DNS
+records. When it doesn't, the plan and the last page will say where to
+point them at your DNS provider.
 
 ## If a step fails
 
@@ -100,6 +115,10 @@ from those on its own disk), so you can still restore a service from them.
     that a [full-lab restore](../backups/restore.md) can still tell its
     backups from one another server made.
 
-    Not yet: moving media libraries, a backup store other servers use, the
-    lab's edge, or other labs' backups to the new computer. The plan's
+    The way in for public services moves as choosing it in **Settings →
+    Public access** does (the lab setting `public.edge`), after the DNS
+    server and VPN.
+
+    Not yet: moving media libraries, a backup store other servers use, or
+    other labs' backups to the new computer. The plan's
     checks say when one of those stops it.

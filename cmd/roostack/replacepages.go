@@ -12,6 +12,7 @@ import (
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/destination"
+	"roostack.cloud/roostack/internal/dnsrecords"
 	"roostack.cloud/roostack/internal/handover"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/replace"
@@ -190,11 +191,46 @@ func (r *replacer) ReplaceCheck(ctx context.Context, old, new string, a web.Hand
 		check.Reminders = append(check.Reminders, fmt.Sprintf("If your router forwards UDP port %d to %s for the lab's VPN, forward it to %s.",
 			agent.PeoplePort, o.Name, at()))
 	}
+	if e, ok := c.mgr.Edge(ctx); ok && e.ID == old {
+		check.Edge = r.edgeCheck(ctx, old, new)
+		if ed := check.Edge; ed.New && ed.Manual {
+			check.Todo = append(check.Todo, web.HandoverStay{What: "Public addresses",
+				Text: fmt.Sprintf("Visitors will come in through %s instead, so point your public addresses at its address, %s, at your "+
+					"DNS provider once everything has moved: Settings → Public access will list them.", n.Name, ed.Address)})
+			check.Reminders = append(check.Reminders, fmt.Sprintf("Point your public addresses at %s%s at your DNS provider, if you haven't yet.",
+				n.Name, withAddr(ed.Address)))
+		}
+	}
 	if check.Drive != nil {
 		check.Todo = append(check.Todo, web.HandoverStay{What: "The backup drive",
 			Text: fmt.Sprintf("If you'll move %s to %s, do it once everything has moved.", check.Drive.Title, n.Name)})
 	}
 	return check, nil
+}
+
+// edgeCheck is where the way in for public services can go once old, the
+// lab's edge, has gone: to new if it has a public address, else to
+// another of the lab's cloud servers or to port forwarding at home, as
+// the Owner chooses.
+func (r *replacer) edgeCheck(ctx context.Context, old, new string) *web.ReplaceEdge {
+	c := r.c
+	ed := &web.ReplaceEdge{Router: c.id.Name}
+	for _, e := range c.mgr.EdgeServers(ctx) {
+		switch e.ID {
+		case new:
+			ed.New, ed.Address = true, e.Address
+		case old:
+		default:
+			ed.Others = append(ed.Others, e)
+		}
+	}
+	if addrs := c.mgr.ServerHomeAddresses(ctx, c.id.ID); len(addrs) > 0 {
+		ed.Router += " (" + addrs[0] + ")"
+	}
+	if recs := c.records.Load(); recs != nil {
+		ed.Manual = slices.ContainsFunc(recs.Status().Public, func(p dnsrecords.PublicRecord) bool { return p.State == dnsrecords.PublicManual })
+	}
+	return ed
 }
 
 // release is the Roostack release a server runs ("" if unknown).
@@ -250,6 +286,28 @@ func (r *replacer) StartReplace(ctx context.Context, old, new string, s web.Repl
 		}
 	}
 	p.Reminders = append(p.Reminders, check.Reminders...)
+	if ed := check.Edge; ed != nil {
+		p.Edge = true
+		switch {
+		case ed.New:
+			p.EdgeTo, p.EdgeName = check.New, check.NewName
+		case s.Edge == "router":
+			p.Reminders = append(p.Reminders, fmt.Sprintf("Check that your router forwards ports 443 and 80 to %s.", ed.Router))
+			if ed.Manual {
+				p.Reminders = append(p.Reminders, "Point your public addresses at your home's public address at your DNS provider, if you haven't yet.")
+			}
+		default:
+			i := slices.IndexFunc(ed.Others, func(e manager.EdgeServer) bool { return e.ID == s.Edge })
+			if i < 0 {
+				return usererr.New("Choose how visitors will reach public services once %s has gone.", check.OldName)
+			}
+			p.EdgeTo, p.EdgeName = ed.Others[i].ID, ed.Others[i].Name
+			if ed.Manual {
+				p.Reminders = append(p.Reminders, fmt.Sprintf("Point your public addresses at %s (%s) at your DNS provider, if you haven't yet.",
+					ed.Others[i].Name, ed.Others[i].Address))
+			}
+		}
+	}
 	if s.DriveMove && check.Drive != nil {
 		p.DriveMove, p.DriveID, p.DriveName = true, check.Drive.DriveID, check.Drive.Title
 	}
@@ -538,6 +596,22 @@ func (r *replacer) MoveDNS(ctx context.Context, p replace.Plan) (bool, error) {
 		return false, nil
 	}
 	return moved, r.c.mgr.SetResolver(ctx, choice)
+}
+
+// MoveEdge makes the plan's choice the lab's way in for public services
+// instead of the old server, unless it has changed since, and has the
+// public records follow.
+func (r *replacer) MoveEdge(ctx context.Context, p replace.Plan) (bool, error) {
+	if e, ok := r.c.mgr.Edge(ctx); !ok || e.ID != p.Old {
+		return false, nil
+	}
+	if err := r.c.mgr.SetEdge(ctx, p.EdgeTo); err != nil {
+		return false, err
+	}
+	if recs := r.c.records.Load(); recs != nil {
+		recs.Refresh()
+	}
+	return true, nil
 }
 
 // MoveVPN moves the lab's VPN to the new server if the old one runs it.

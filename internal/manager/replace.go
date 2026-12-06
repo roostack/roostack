@@ -122,10 +122,6 @@ func (m *Manager) ReplaceFacts(ctx context.Context, old, new string) (ReplaceFac
 				"their Backups pages first", words.And(others), m.nameOf(old)))
 		}
 	}
-	if m.Lab.Public.Edge == old {
-		f.Blockers = append(f.Blockers, fmt.Sprintf("%s is the lab's edge, which Roostack can't move yet: choose another way in for "+
-			"public services in Settings → Network first", m.nameOf(old)))
-	}
 	if g := m.Guests(); g != nil && g.GuestServer(ctx) == old {
 		if guests, err := g.StorageGuests(ctx); err == nil && len(guests) > 0 {
 			f.Blockers = append(f.Blockers, fmt.Sprintf("%s keeps other labs' backups, which Roostack can't move yet", m.nameOf(old)))
