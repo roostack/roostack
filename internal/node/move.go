@@ -75,6 +75,9 @@ type Mover interface {
 	StoreFiles(ctx context.Context, folder string) ([]StoreFile, error)
 	ExportStore(ctx context.Context, folder string, paths []string, w io.Writer) error
 	ImportStore(ctx context.Context, folder string, r io.Reader) error
+	// DeleteStoreFiles deletes files of a folder in this server's backup
+	// store that the copy's source no longer has.
+	DeleteStoreFiles(ctx context.Context, folder string, paths []string) error
 	// DataSize is roughly how much data it has, in bytes.
 	DataSize(ctx context.Context, service string) (int64, error)
 	// LoadDumps stops the service, loads its databases from the dumps in

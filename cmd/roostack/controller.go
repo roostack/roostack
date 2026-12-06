@@ -142,7 +142,13 @@ func controllerAPI(paths config.Paths, hub *labnet.Hub, guestHub *labnet.GuestHu
 	// Guests' requests, forwarded by the server offering storage for others.
 	guestAPI := http.StripPrefix("/v1/guest-api", guestHub.Handler())
 	api.Handle("/v1/guest-api/", hub.Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if labnet.Caller(r) != mgr.Guests().GuestServer(r.Context()) {
+		// The server other labs' backups moved from passes on their usage
+		// requests until it leaves, so each hears where they went.
+		moved := false
+		if mv, ok := mgr.GuestMove(r.Context()); ok && labnet.Caller(r) == mv.From {
+			moved = r.Method == http.MethodGet && r.URL.Path == "/v1/guest-api/v1/guest/usage"
+		}
+		if labnet.Caller(r) != mgr.Guests().GuestServer(r.Context()) && !moved {
 			labnet.WriteError(w, http.StatusForbidden, errors.New("this server doesn't offer storage for others"))
 			return
 		}
@@ -191,6 +197,9 @@ func startControllerJobs(ctx context.Context, mgr *manager.Manager, coord *maint
 	// Services waiting for their setup: their addresses open once their
 	// servers say it has succeeded (SPEC.md §8.1).
 	go mgr.WatchSetUps(ctx)
+	// Every couple of minutes while a lab storing this one's backups is
+	// moving them to a new server of its own, so this lab follows soon.
+	go mgr.WatchRemoteMoves(ctx)
 	// Hourly, from the start: hear from labs storing this one's backups (a
 	// removal, a new name), and delete removed guest labs' backups once
 	// their grace ends.

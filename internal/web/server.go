@@ -424,6 +424,7 @@ type StorageSharing interface {
 // §10.10).
 type StorageAtOtherLabs interface {
 	EndingStorages(ctx context.Context) []manager.EndingStorage
+	MovingStorages(ctx context.Context) []manager.MovingStorage
 	AddRemoteStorage(ctx context.Context, code string) error
 	RemoteStorages(ctx context.Context) []manager.RemoteStorage
 	RemoteUsage(ctx context.Context, r manager.RemoteStorage) (labnet.GuestUsage, error)

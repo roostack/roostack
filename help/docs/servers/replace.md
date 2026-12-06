@@ -30,6 +30,7 @@ of only one server.
     - the old server's media libraries (below);
     - other servers' backups kept on the old server's disk, and the old
       server's own there (below);
+    - other labs' backups kept on the old server (below);
     - when the old server runs the lab, the same questions as
       [Make another server the lab controller](controller.md);
     - where the new computer will carry on with the old server's backups
@@ -87,6 +88,35 @@ The old server's own backups on its disk aren't copied unless you tick
 **Copy … own backups too**. Then the new computer will carry on in them
 on its own disk. Backups on the same computer won't help if that computer
 fails, so a place elsewhere matters more.
+
+## Other labs' backups on it
+
+When the old server keeps backups for other labs (**Settings → Storage for
+others**), Roostack will copy them to the new computer and tell each lab's
+Roostack where to find them. Those labs will keep backing up as usual while
+the copy runs, and their backups stay encrypted with their own keys, so
+neither computer can read them.
+
+Before you start:
+
+- **Tell their owners.** Start stays off until you tick that you've told
+  the owners of the labs whose backups you're copying.
+- **Choose where they'll reach the new computer.** If it's a cloud server
+  with an address of its own, Roostack will suggest that. If it's at home,
+  forward UDP port 51821 on your router to the new computer once
+  everything has moved: Roostack will remind you.
+- **A lab you'd rather not copy:** choose **Don't copy them** and tick that
+  you understand it will lose its backups here when the old server leaves.
+  Roostack will tell that lab at once that it can't store backups here any
+  more, so that it can choose another place.
+
+Each lab will see a notice that its backups are moving, and its owner
+will get an email. Once they've moved, its Roostack will switch to the new
+computer by itself, usually within minutes. A lab running an older
+Roostack may not switch by itself: the plan marks it, and the last page
+says which labs have switched, so you can ask its owner to update Roostack
+before you take the old server out. Until then, the old server will keep
+telling labs where their backups went.
 
 ## Media libraries
 
@@ -188,5 +218,14 @@ disk that you didn't copy: they stay on that disk.
     server a new password for the new store and the new address; its
     restic key stays the same, and its results follow it.
 
-    Not yet: other labs' backups that the old server keeps. The plan's
-    checks say when they stop it.
+    Other labs' backups are in `/srv/roostack/backups/guests`, one folder
+    per lab, and are copied the same way. Since each lab's own Roostack
+    can delete its old backups there, the last pass happens with their
+    storage paused on the old server and also deletes what they deleted.
+    The new computer gets a key of its own for the link to other labs,
+    so the old server, wherever it ends up, can't pretend to be this lab's
+    storage. Each lab hears of the move in the answer to its hourly usage
+    request, over the link it already has, then asks every couple of
+    minutes, and switches its link once its backups are there, or once
+    the old server has stopped answering for 10 minutes after saying
+    where they're going.

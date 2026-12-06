@@ -124,6 +124,14 @@ func (r *replacer) ReplaceCheck(ctx context.Context, old, new string, a web.Hand
 	check.Services, check.Places = facts.Services, facts.Places
 	check.Libraries, check.LibraryBytes = facts.Libraries, facts.LibraryBytes
 	check.Stored = facts.Stored
+	check.Guests = facts.Guests
+	if len(facts.Guests) > 0 {
+		for _, e := range c.mgr.EdgeServers(ctx) {
+			if e.ID == new {
+				check.NewPublic = e.Address
+			}
+		}
+	}
 	if addrs := c.mgr.ServerHomeAddresses(ctx, old); len(addrs) > 0 {
 		check.OldAddress = addrs[0]
 	}
@@ -168,11 +176,14 @@ func (r *replacer) ReplaceCheck(ctx context.Context, old, new string, a web.Hand
 	if facts.StoredBytes > 0 {
 		copies = append(copies, units.Bytes(facts.StoredBytes)+" of other servers' backups")
 	}
+	if facts.GuestBytes > 0 {
+		copies = append(copies, units.Bytes(facts.GuestBytes)+" of other labs' backups")
+	}
 	if len(copies) > 0 {
 		data = fmt.Sprintf("%s of %s's services and %s to copy", sizeOr(facts.Needed), o.Name, words.And(copies))
 	}
 	check.Free = facts.Free
-	check.Needed = facts.Needed + facts.LibraryBytes + facts.StoredBytes
+	check.Needed = facts.Needed + facts.LibraryBytes + facts.StoredBytes + facts.GuestBytes
 	switch needed := check.Needed; {
 	case facts.Free < 0:
 		add(true, fmt.Sprintf("Roostack couldn't find out how much room %s has: %s will move", n.Name, data))
@@ -323,6 +334,22 @@ func (r *replacer) StartReplace(ctx context.Context, old, new string, s web.Repl
 				check.NewName, check.OldName, units.Bytes(check.Free-check.Needed), units.Bytes(st.Size))
 		}
 	}
+	for _, g := range check.Guests {
+		copied := !slices.Contains(s.LeaveGuests, g.ID)
+		p.Guests = append(p.Guests, replace.Guest{ID: g.ID, Name: g.Name, User: g.User, Size: g.Used, Copy: copied})
+		if copied {
+			p.GuestEndpoint = s.GuestEndpoint
+		}
+	}
+	if len(p.CopiedGuests()) > 0 {
+		if p.GuestEndpoint == "" {
+			return usererr.New("Enter the address other labs will reach %s at.", check.NewName)
+		}
+		if check.NewPublic == "" {
+			p.Reminders = append(p.Reminders, fmt.Sprintf("Forward UDP port %d on your router to %s instead of %s, so other labs storing backups here reach it.",
+				agent.GuestsPort, check.NewName, check.OldName))
+		}
+	}
 	if check.Handover != nil {
 		a := check.Handover.Answers
 		p.Handover = replace.Handover{Network: a.Network, UI: a.UI, WayIn: a.WayIn, Endpoint: a.Endpoint, Dial: a.Dial, RouterOK: s.RouterOK}
@@ -379,6 +406,13 @@ func (r *replacer) StopReplace(ctx context.Context) error {
 	if r.run.Busy() {
 		return usererr.New("Roostack is still working on a step: wait for it to finish or stop, then stop replacing.")
 	}
+	// Other labs' storage that hadn't moved yet stays on the old server,
+	// and they hear no more of a move.
+	if mv, ok := r.c.mgr.GuestMove(ctx); ok && !mv.Done && r.c.mgr.Guests().GuestServer(ctx) == mv.From {
+		if err := r.c.mgr.EndGuestMove(ctx); err != nil {
+			return err
+		}
+	}
 	return replace.Forget(ctx, r.c.st)
 }
 
@@ -400,6 +434,7 @@ func (r *replacer) ReplaceDone(ctx context.Context) web.ReplaceDone {
 		}
 	}
 	d.Reminders = p.Reminders
+	d.Guests = r.c.mgr.GuestSwitches(ctx)
 	return d
 }
 
@@ -450,6 +485,10 @@ func (r *replacer) TakeOut(ctx context.Context) error {
 		return usererr.New("Everything has to move first.")
 	}
 	if err := r.c.mgr.RemoveServer(ctx, p.Old); err != nil && !errors.Is(err, manager.ErrNotFound) {
+		return err
+	}
+	// The old server no longer answers other labs whose backups moved.
+	if err := r.c.mgr.EndGuestMove(ctx); err != nil {
 		return err
 	}
 	return replace.Forget(ctx, r.c.st)
@@ -677,6 +716,59 @@ func (r *replacer) CopyStored(ctx context.Context, p replace.Plan, say func(stri
 		}
 	}
 	return nil
+}
+
+// TellGuests tells other labs storing on the old server about the move:
+// those not copied that storage here has ended, the others that their
+// backups are moving.
+func (r *replacer) TellGuests(ctx context.Context, p replace.Plan, say func(string)) error {
+	var move, left []string
+	var leave []int64
+	for _, g := range p.Guests {
+		if g.Copy {
+			move = append(move, g.User)
+			continue
+		}
+		leave = append(leave, g.ID)
+		left = append(left, g.Name)
+	}
+	if err := r.c.mgr.TellGuests(ctx, p.Old, p.New, move, leave); err != nil {
+		return err
+	}
+	if len(left) > 0 {
+		say(fmt.Sprintf("Told %s that storage here has ended", words.And(left)))
+	}
+	if copied := p.CopiedGuests(); len(copied) > 0 {
+		var names []string
+		for _, g := range copied {
+			names = append(names, g.Name)
+		}
+		whose := "their"
+		if len(names) == 1 {
+			whose = "its"
+		}
+		say(fmt.Sprintf("%s will hear that %s backups are moving within the hour", words.And(names), whose))
+	}
+	return nil
+}
+
+// CopyGuests copies other labs' backups while they carry on.
+func (r *replacer) CopyGuests(ctx context.Context, p replace.Plan, say func(string)) error {
+	for _, g := range p.CopiedGuests() {
+		size, err := r.c.mgr.SyncStore(ctx, p.Old, p.New, manager.GuestFolder(g.User))
+		if err != nil {
+			return fmt.Errorf("copying %s's backups: %w", g.Name, err)
+		}
+		if size > 0 {
+			say(fmt.Sprintf("Copied %s of %s's backups", units.Bytes(size), g.Name))
+		}
+	}
+	return nil
+}
+
+// SwitchGuests opens other labs' storage on the new server.
+func (r *replacer) SwitchGuests(ctx context.Context, p replace.Plan, say func(string)) error {
+	return r.c.mgr.SwitchGuests(ctx, p.Old, p.New, p.GuestEndpoint, say)
 }
 
 // SwitchStored switches a server's backups kept on the old server's disk

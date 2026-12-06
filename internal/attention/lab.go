@@ -73,6 +73,7 @@ type Manager interface {
 	NodeByID(id string) node.Node
 	NodeFor(service string) node.Node
 	EndingStorages(ctx context.Context) []manager.EndingStorage
+	MovingStorages(ctx context.Context) []manager.MovingStorage
 	LostMainBackup(ctx context.Context, serverID string) (store.LostBackup, bool)
 	JunkReports(ctx context.Context) []manager.JunkReport
 	PublicHosts() []string

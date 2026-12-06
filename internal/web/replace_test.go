@@ -329,3 +329,68 @@ func TestReplacePlanStored(t *testing.T) {
 		t.Errorf("the old server's own backups got a switch step: %+v", steps)
 	}
 }
+
+// Other labs' backups on the old server: copied and told by default; not
+// copied only with the tick that they'll lose them; copied only once the
+// Owner says they've told their owners, and with an address.
+func TestReplacePlanGuests(t *testing.T) {
+	h, fm := loggedIn(t, auth.RoleOwner)
+	h.setSetup(&fakeSetup{p: allDone})
+	fm.servers = []manager.Server{{ID: "n-1", Name: "nuc", Controller: true, This: true, Reachable: true}}
+	h.server.Network = &fakeNetwork{}
+	fr := &fakeReplace{check: ReplaceCheck{Old: "n-1", OldName: "nuc", New: "n-2", NewName: "nuc-2025", NewPublic: "198.51.100.4",
+		Checks: []HandoverCheckItem{{OK: true, Text: "nuc-2025 has room"}},
+		Guests: []manager.ReplaceGuest{
+			{ID: 1, Name: "Mum's lab", User: "g1", Used: 38 << 30, Quota: 100 << 30, LastSeen: time.Now(), Follows: true},
+			{ID: 2, Name: "Jo's lab", User: "g2", Used: -1, Quota: 50 << 30},
+		}}}
+	h.server.Replace = fr
+
+	_, body := h.get("/servers/n-1/replace/n-2")
+	for _, want := range []string{"Other labs' backups on nuc", "keeps backups for Mum&#39;s lab and Jo&#39;s lab", "Where other labs will reach nuc-2025",
+		`value="198.51.100.4:51821"`, "Copy them to nuc-2025 and tell Mum&#39;s lab", `name="guest-1" value="copy"`, "I understand that Jo&#39;s lab will lose",
+		"Older than this release", "I've told the owners", "Other labs' backups</td>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the plan doesn't say %q", want)
+		}
+	}
+	if strings.Count(body, "Older than this release") != 1 {
+		t.Error("Mum's lab, which follows moves, is marked as older")
+	}
+
+	u, _ := h.store.ListUsers(context.Background())
+	full, _ := h.store.UserByUsername(context.Background(), u[0].Username)
+	code := func(n int) string {
+		c, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(time.Duration(n)*30*time.Second))
+		return c
+	}
+	post := func(v url.Values) string {
+		v.Set("password", "a long password")
+		v.Set("code", code(1))
+		_, body := h.post("/servers/n-1/replace/n-2", v, h.srv.URL)
+		return body
+	}
+	addr := url.Values{"address": {"198.51.100.4:51821"}}
+	if body := post(url.Values{"guest-2": {"leave"}, "guests-told": {"1"}, "address": addr["address"]}); len(fr.started) != 0 ||
+		!strings.Contains(body, "Tick that you understand Jo&#39;s lab will lose its backups here") {
+		t.Fatalf("left behind without the tick: %+v", fr.started)
+	}
+	if body := post(url.Values{"guest-2": {"leave"}, "guest-lose-2": {"1"}, "address": addr["address"]}); len(fr.started) != 0 ||
+		!strings.Contains(body, "Tick that you&#39;ve told the owners of Mum&#39;s lab") {
+		t.Fatalf("copied without telling them: %+v", fr.started)
+	}
+	post(url.Values{"guest-2": {"leave"}, "guest-lose-2": {"1"}, "guests-told": {"1"}, "address": addr["address"]})
+	if len(fr.started) != 1 || !slices.Equal(fr.started[0].LeaveGuests, []int64{2}) || fr.started[0].GuestEndpoint != "198.51.100.4:51821" {
+		t.Fatalf("started: %+v", fr.started)
+	}
+	steps := replaceSteps(replace.Plan{OldName: "nuc", NewName: "nuc-2025", Guests: []replace.Guest{{ID: 1, Name: "Mum's lab", Copy: true}, {ID: 2, Name: "Jo's lab"}},
+		Done: []string{replace.StepBackups, replace.StepGuestsTell}})
+	var texts []string
+	for _, s := range steps {
+		texts = append(texts, s.Text)
+	}
+	if !slices.Contains(texts, "Other labs told") || !slices.Contains(texts, "Copying other labs' backups to nuc-2025") ||
+		!slices.Contains(texts, "Switching other labs to nuc-2025") {
+		t.Errorf("steps: %q", texts)
+	}
+}

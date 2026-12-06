@@ -95,6 +95,19 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 					e.DeleteOn.Local().Format("2 January") + ": send them somewhere else.",
 				Link: "/backups#destination", LinkText: "Choose where backups go"})
 		}
+		// Another lab moving this lab's backups to a new server of its
+		// own (SPEC.md §10.10): a warning, so its Owner is emailed, which
+		// clears once this lab has switched.
+		for _, mv := range lab.Manager.MovingStorages(ctx) {
+			if mv.Moved.IsZero() {
+				l.add(Item{Key: "moving-storage:" + mv.HostName, Level: Warning,
+					Text: mv.HostName + " is moving your backups to a new server. Your backups there will carry on as usual, " +
+						"and Roostack will switch to the new server by itself once they've moved."})
+				continue
+			}
+			l.add(Item{Key: "moved-storage:" + mv.HostName, Level: Info,
+				Text: "Your backups at " + mv.HostName + " are on its new server now: Roostack switched to it (" + mv.Endpoint + ")."})
+		}
 	}
 	if owner {
 		if p, err := lab.Setup.Progress(ctx); err == nil && p.DomainLater && !p.DomainDone {

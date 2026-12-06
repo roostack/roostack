@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,6 +85,12 @@ type ReplaceCheck struct {
 	// Free is the new server's free space (-1 if unknown), and Needed
 	// what the plan will copy there before the old server's own backups.
 	Free, Needed int64
+	// Guests are other labs storing backups on the old server, which
+	// Roostack will copy unless the Owner chooses not to. NewPublic is
+	// the new server's public address, if it has one, for where they'll
+	// reach it.
+	Guests    []manager.ReplaceGuest
+	NewPublic string
 	// Todo is what the Owner will need to do, and Reminders the same for
 	// the last page, once everything has moved.
 	Todo      []HandoverStay
@@ -113,6 +120,24 @@ func (c ReplaceCheck) Ready() bool {
 		return false
 	}
 	return c.Handover == nil || c.Handover.Ready()
+}
+
+// GuestNames are the other labs storing on the old server.
+func (c ReplaceCheck) GuestNames() []string {
+	var out []string
+	for _, g := range c.Guests {
+		out = append(out, g.Name)
+	}
+	return out
+}
+
+// GuestSize is what other labs store on the old server (0 if unknown).
+func (c ReplaceCheck) GuestSize() int64 {
+	var n int64
+	for _, g := range c.Guests {
+		n += max(g.Used, 0)
+	}
+	return n
 }
 
 // StoredSize is the size of the backups kept on the old server that
@@ -167,7 +192,11 @@ type ReplaceStart struct {
 	// Roostack won't copy; OwnStore: it will copy the old server's own.
 	Leave    []string
 	OwnStore bool
-	By       string
+	// LeaveGuests are the other labs whose backups Roostack won't copy,
+	// and GuestEndpoint where the others will reach the new server.
+	LeaveGuests   []int64
+	GuestEndpoint string
+	By            string
 }
 
 // ReplaceDone is what the last page says before the old server goes.
@@ -181,6 +210,9 @@ type ReplaceDone struct {
 	DriveSeen, DriveUsed bool
 	// Reminders are what the Owner should have done (the router).
 	Reminders []string
+	// Guests are the other labs whose backups moved, and whether each has
+	// switched to the new server.
+	Guests []manager.GuestSwitch
 }
 
 func (s *Server) replaceRoutes(mux *http.ServeMux) {
@@ -337,6 +369,27 @@ func (s *Server) renderReplacePlan(w http.ResponseWriter, r *http.Request, statu
 	data["LibraryChoice"] = func(name string) string { return r.FormValue("lib-" + name) }
 	data["StoreChoice"] = func(server string) string { return r.FormValue("store-" + server) }
 	data["OwnStoreChoice"] = r.FormValue("own-store") != ""
+	data["GuestChoice"] = func(id int64) string { return r.FormValue("guest-" + strconv.FormatInt(id, 10)) }
+	data["GuestLoseOK"] = func(id int64) bool { return r.FormValue("guest-lose-"+strconv.FormatInt(id, 10)) != "" }
+	data["GuestsTold"] = r.FormValue("guests-told") != ""
+	if len(c.Guests) > 0 {
+		saved, _ := s.Store.Setting(r.Context(), guestsEndpointKey)
+		if r.FormValue("address") != "" {
+			saved = addressFromForm(r)
+		}
+		choice := s.addressChoices(r, "Where other labs will reach "+c.NewName, agent.GuestsPort, false, false, saved)
+		if c.NewPublic != "" {
+			v := net.JoinHostPort(c.NewPublic, strconv.Itoa(agent.GuestsPort))
+			if !choice.has(v) {
+				choice.Options = append([]addressOption{{Value: v, Title: c.NewName + "'s public address",
+					Hint: "Its address on the internet: open UDP port " + strconv.Itoa(agent.GuestsPort) + " at its provider."}}, choice.Options...)
+			}
+			if saved == "" || r.FormValue("address") == "" {
+				choice.Selected, choice.Other = v, ""
+			}
+		}
+		data["GuestAddress"] = choice
+	}
 	data["StepUp"] = stepUpView{Ask: true, Code: currentUser(r) != nil && currentUser(r).TOTPSecret != ""}
 	if status != http.StatusOK {
 		w.WriteHeader(status)
@@ -367,6 +420,11 @@ func (s *Server) replacePlanSubmit(w http.ResponseWriter, r *http.Request) {
 		again(http.StatusBadRequest, problem)
 		return
 	}
+	leaveGuests, guestEndpoint, problem := guestChoices(c, r)
+	if problem != "" {
+		again(http.StatusBadRequest, problem)
+		return
+	}
 	var leave []string
 	for _, st := range c.Stored {
 		switch {
@@ -392,7 +450,7 @@ func (s *Server) replacePlanSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	u := currentUser(r)
 	start := ReplaceStart{RouterOK: routerOK, DriveMove: r.FormValue("drive") != "", Remove: remove, Edge: r.FormValue("edge"), Copy: copyLibs,
-		Leave: leave, OwnStore: r.FormValue("own-store") != "", By: u.Username}
+		Leave: leave, OwnStore: r.FormValue("own-store") != "", LeaveGuests: leaveGuests, GuestEndpoint: guestEndpoint, By: u.Username}
 	if c.Handover != nil {
 		start.HandoverAnswers = c.Handover.Answers
 	}
@@ -423,6 +481,37 @@ func libraryChoices(c ReplaceCheck, r *http.Request, remove []string) (copyLibs 
 		}
 	}
 	return copyLibs, ""
+}
+
+// guestChoices are the other labs whose backups Roostack won't copy and
+// where the others will reach the new server, as the form chose, or why
+// the plan can't start: a lab left behind without the Owner saying they
+// understand it will lose its backups, copied ones without the Owner
+// saying they've told their owners, or no address.
+func guestChoices(c ReplaceCheck, r *http.Request) (leave []int64, endpoint, problem string) {
+	var copied []string
+	for _, g := range c.Guests {
+		id := strconv.FormatInt(g.ID, 10)
+		if r.FormValue("guest-"+id) != "leave" {
+			copied = append(copied, g.Name)
+			continue
+		}
+		if r.FormValue("guest-lose-"+id) == "" {
+			return nil, "", fmt.Sprintf("Tick that you understand %s will lose its backups here when %s leaves the lab, or copy them.", g.Name, c.OldName)
+		}
+		leave = append(leave, g.ID)
+	}
+	if len(copied) == 0 {
+		return leave, "", ""
+	}
+	if r.FormValue("guests-told") == "" {
+		return nil, "", fmt.Sprintf("Tick that you've told the owners of %s that their backups here are moving to a new server.", words.And(copied))
+	}
+	endpoint = addressFromForm(r)
+	if host, port, err := net.SplitHostPort(endpoint); err != nil || host == "" || port == "" {
+		return nil, "", "Enter the address and port other labs will reach " + c.NewName + " at, such as 203.0.113.7:51821."
+	}
+	return leave, endpoint, ""
 }
 
 // replaceLibrarySubmit adds one of the old server's libraries on a drive
@@ -505,6 +594,13 @@ func replaceSteps(p replace.Plan) []replaceStep {
 		if !st.Own {
 			add(replace.StoredStep(st.Server), "Switching "+st.Name+"'s backups to "+p.NewName, st.Name+" backs up to "+p.NewName)
 		}
+	}
+	if len(p.Guests) > 0 {
+		add(replace.StepGuestsTell, "Telling other labs about the move", "Other labs told")
+	}
+	if len(p.CopiedGuests()) > 0 {
+		add(replace.StepGuestsCopy, "Copying other labs' backups to "+p.NewName, "Other labs' backups copied")
+		add(replace.StepGuestsSwitch, "Switching other labs to "+p.NewName, "Other labs' storage is on "+p.NewName)
 	}
 	for _, it := range p.Services {
 		if it.Way == replace.Remove {

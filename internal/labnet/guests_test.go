@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -95,6 +96,33 @@ func TestGuestHub(t *testing.T) {
 	if inv.StorePassword != "" {
 		t.Error("new invites have no shared store password")
 	}
+
+	// Moving guests' backups to another server: only the guests that
+	// move hear of it, and a guest that follows moves is recorded.
+	if _, u := usage(inv.User, inv.AdminPassword); u.Move != nil {
+		t.Errorf("a move before one started: %+v", u.Move)
+	}
+	mv, _ := json.Marshal(GuestMoveState{From: "n-1", To: "n-2", Guests: []string{inv.User}, GuestMove: GuestMove{Endpoint: "198.51.100.4:51821", HostKey: "k"}})
+	st.SetSetting(ctx, GuestMoveKey, string(mv))
+	if _, u := usage(inv.User, inv.AdminPassword); u.Move == nil || u.Move.Endpoint != "198.51.100.4:51821" || u.Move.HostKey != "k" || u.Move.Done {
+		t.Errorf("the move: %+v", u.Move)
+	}
+	if len(Follows(ctx, st)) != 0 {
+		t.Error("a guest that didn't say so follows moves")
+	}
+	hostAddr := netip.MustParseAddr("127.0.0.1")
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	before := GuestAPI
+	GuestAPI = func(netip.Addr) string { return "http://127.0.0.1:" + port }
+	u, err := Usage(ctx, hostAddr, inv.User, inv.AdminPassword)
+	GuestAPI = before
+	if err != nil || u.Move == nil {
+		t.Fatalf("usage from a guest: %+v, %v", u, err)
+	}
+	if f := Follows(ctx, st); time.Since(f[inv.User]) > time.Minute {
+		t.Errorf("follows: %v", f)
+	}
+	st.SetSetting(ctx, GuestMoveKey, "")
 
 	// The guest's controller gives each of its servers a store user.
 	changed := 0

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -304,7 +305,57 @@ type GuestUsage struct {
 	// DeleteOn is set once the host has stopped storing the guest's
 	// backups: what's there is deleted then.
 	DeleteOn time.Time `json:"delete_on,omitzero"`
+	// Move is set while the host is moving the guest's backups to another
+	// of its servers (replacing the one keeping them).
+	Move *GuestMove `json:"move,omitempty"`
 }
+
+// GuestMove is where a guest's backups are moving: once the new server's
+// link is up, its address and key, which the guest switches its link to
+// when Done, or when the old server stops answering.
+type GuestMove struct {
+	Endpoint string `json:"endpoint,omitempty"`
+	HostKey  string `json:"host_key,omitempty"`
+	Done     bool   `json:"done,omitempty"`
+}
+
+// GuestMoveKey is the host's setting for a move of its guests' backups
+// (GuestMoveState, JSON).
+const GuestMoveKey = "guests.move"
+
+// GuestMoveState is a move of the guests' backups from one of the host's
+// servers to another, as the host keeps it.
+type GuestMoveState struct {
+	From, To string
+	// Guests are the users of the guests whose backups move (the others
+	// were removed).
+	Guests []string
+	GuestMove
+	Started time.Time
+}
+
+// LoadGuestMove reads the move under way, if any.
+func LoadGuestMove(ctx context.Context, st interface {
+	Setting(ctx context.Context, key string) (string, error)
+}) (GuestMoveState, bool) {
+	v, err := st.Setting(ctx, GuestMoveKey)
+	if err != nil || v == "" {
+		return GuestMoveState{}, false
+	}
+	var m GuestMoveState
+	if json.Unmarshal([]byte(v), &m) != nil {
+		return GuestMoveState{}, false
+	}
+	return m, true
+}
+
+// FollowsHeader is what a guest lab sends with its usage request when its
+// Roostack follows a move (GuestUsage.Move); FollowsKey keeps when each
+// guest last said so, by user (JSON, Unix times).
+const (
+	FollowsHeader = "Roostack-Follows-Moves"
+	FollowsKey    = "guests.follows"
+)
 
 // GuestGrace is how long a removed guest lab's backups stay, so it hears
 // about it (its link stays up to say so) and can move them elsewhere.
@@ -353,6 +404,13 @@ func (h *GuestHub) Handler() http.Handler {
 		u := GuestUsage{Used: -1, Quota: g.Quota, Host: h.LabName()}
 		if !g.Removed.IsZero() {
 			u.DeleteOn = g.Removed.Add(GuestGrace)
+		}
+		if mv, ok := LoadGuestMove(r.Context(), h.Store); ok && g.Removed.IsZero() && slices.Contains(mv.Guests, g.User()) {
+			move := mv.GuestMove
+			u.Move = &move
+		}
+		if r.Header.Get(FollowsHeader) != "" {
+			h.follows(r.Context(), g.User())
 		}
 		if h.Usage != nil {
 			if used, err := h.Usage(r.Context(), g); err == nil {
@@ -414,6 +472,49 @@ func (h *GuestHub) Handler() http.Handler {
 		WriteJSON(w, http.StatusOK, map[string]string{})
 	})
 	return mux
+}
+
+// follows records that a guest's Roostack follows a move, at most hourly.
+func (h *GuestHub) follows(ctx context.Context, user string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	seen := map[string]int64{}
+	if v, err := h.Store.Setting(ctx, FollowsKey); err == nil && v != "" {
+		json.Unmarshal([]byte(v), &seen)
+	}
+	now := h.Now()
+	if now.Unix()-seen[user] < 3600 {
+		return
+	}
+	seen[user] = now.Unix()
+	b, _ := json.Marshal(seen)
+	if err := h.Store.SetSetting(ctx, FollowsKey, string(b)); err != nil {
+		h.Log.Warn("recording that a guest follows moves", "user", user, "err", err)
+	}
+}
+
+// Follows reports when each guest last said its Roostack follows a move,
+// by user.
+func Follows(ctx context.Context, st interface {
+	Setting(ctx context.Context, key string) (string, error)
+}) map[string]time.Time {
+	out := map[string]time.Time{}
+	seen := map[string]int64{}
+	if v, err := st.Setting(ctx, FollowsKey); err == nil && v != "" {
+		json.Unmarshal([]byte(v), &seen)
+	}
+	for u, t := range seen {
+		out[u] = time.Unix(t, 0)
+	}
+	return out
+}
+
+// PublicKey is the host's key on the guests' link, as last configured
+// (SyncPeers).
+func (h *GuestHub) PublicKey() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.publicKey
 }
 
 // MaxGuestUsers is how many servers of one guest lab can have a store
@@ -545,6 +646,7 @@ func Usage(ctx context.Context, hostAddr netip.Addr, user, adminPassword string)
 		return GuestUsage{}, err
 	}
 	req.SetBasicAuth(user, adminPassword)
+	req.Header.Set(FollowsHeader, "1")
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
 	if err != nil {
 		return GuestUsage{}, err

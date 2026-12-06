@@ -106,6 +106,12 @@ func (m *Manager) replaceStored(ctx context.Context, old, new string) []ReplaceS
 // SyncStore copies what new hasn't got of a server's folder in old's
 // backup store, and says how much that was.
 func (m *Manager) SyncStore(ctx context.Context, old, new, folder string) (int64, error) {
+	return m.syncStore(ctx, old, new, folder, false)
+}
+
+// syncStore is SyncStore; prune also deletes from new what old no longer
+// has (another lab's folder, which its own Roostack prunes).
+func (m *Manager) syncStore(ctx context.Context, old, new, folder string, prune bool) (int64, error) {
 	src := node.Capability(m.node(old), node.Node.Mover)
 	dst := node.Capability(m.node(new), node.Node.Mover)
 	if src == nil || dst == nil {
@@ -122,6 +128,23 @@ func (m *Manager) SyncStore(ctx context.Context, old, new, folder string) (int64
 	there := map[string]int64{}
 	for _, f := range got {
 		there[f.Path] = f.Size
+	}
+	if prune {
+		here := map[string]bool{}
+		for _, f := range have {
+			here[f.Path] = true
+		}
+		var gone []string
+		for _, f := range got {
+			if !here[f.Path] {
+				gone = append(gone, f.Path)
+			}
+		}
+		if len(gone) > 0 {
+			if err := dst.DeleteStoreFiles(ctx, folder, gone); err != nil {
+				return 0, err
+			}
+		}
 	}
 	var paths []string
 	var size int64

@@ -23,6 +23,7 @@ bar at the bottom to go through the pages.
 | `plan.html` | Step 2: the checks, what will move and how, the new computer's backups, what the person will need to do, and the password and code |
 | `libraries.html` | Step 2's media libraries (2026-12-06): a folder on the old server's disk to copy, a drive to move, a share added again, and one no service reads |
 | `store.html` | Step 2's backups other servers keep on the old server (2026-12-06): copied, then each server switched; Don't copy; the old server's own, optional |
+| `guests.html` | Step 2's other labs' backups (2026-12-06): copied and each lab told, Don't copy with a second tick, the Owner's tick that they've told them, and what a lab sees |
 | `progress.html` | Step 3: moving one thing at a time |
 | `done.html` | Step 4: what to check, then **Take nuc out of the lab** |
 
@@ -127,3 +128,22 @@ before its first backup.
    as lost, as when any server is removed.
 4. **The old server's own backups** there are copied only if the Owner
    ticks it: backing up to yourself is worth less, so it's the exception.
+
+## Other labs' backups (decided 2026-12-06)
+
+`guests.html`. The maintainer's choices:
+
+1. **Copy them and tell the lab** by default. A lab mustn't have its
+   backups moved without knowing (it gets a notice and an email), nor be
+   left behind and lose them unnoticed: copying needs the Owner's tick that
+   they've told the labs' owners, and **Don't copy them** a second tick
+   that the lab will lose its backups when the old server leaves.
+2. **A new key** for the new server's link to other labs, not the old
+   server's: the old server, wherever it ends up, can't pretend to be this
+   lab's storage, and no secret travels.
+3. **Pause only for the last pass**, which also deletes what the labs'
+   own Roostack pruned meanwhile.
+
+Changed while building: a lab on an older Roostack can't take a new invite
+for storage it already has, so instead of an invite, the plan and the last
+page ask the Owner to have its owner update Roostack.

@@ -146,6 +146,10 @@ func (r *Remote) ExportStore(ctx context.Context, folder string, paths []string,
 	return err
 }
 
+func (r *Remote) DeleteStoreFiles(ctx context.Context, folder string, paths []string) error {
+	return r.call(ctx, http.MethodPost, "/v1/backup-store/"+url.PathEscape(folder)+"/delete", paths, nil)
+}
+
 func (r *Remote) ImportStore(ctx context.Context, folder string, body io.Reader) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, r.URL+"/v1/backup-store/"+url.PathEscape(folder)+"/files", body)
 	if err != nil {
@@ -293,6 +297,13 @@ func (s *Server) moveRoutes(mux *http.ServeMux, handle handleFunc) {
 	move := capRoute(handle, mover)
 	move("GET /v1/backup-store/{folder}/files", func(mv Mover, r *http.Request) (any, error) {
 		return mv.StoreFiles(r.Context(), r.PathValue("folder"))
+	})
+	move("POST /v1/backup-store/{folder}/delete", func(mv Mover, r *http.Request) (any, error) {
+		paths, err := body[[]string](r)
+		if err != nil {
+			return nil, err
+		}
+		return nil, mv.DeleteStoreFiles(r.Context(), r.PathValue("folder"), paths)
 	})
 	move("GET /v1/libraries/{name}/size", func(mv Mover, r *http.Request) (any, error) {
 		return mv.LibrarySize(r.Context(), r.PathValue("name"))

@@ -61,6 +61,10 @@ type ReplaceFacts struct {
 	// StoredBytes other servers' that Roostack would copy.
 	Stored      []ReplaceStored
 	StoredBytes int64
+	// Guests are the other labs storing on the old server, and GuestBytes
+	// what they store.
+	Guests     []ReplaceGuest
+	GuestBytes int64
 	// Blockers are jobs the old server does for others that the
 	// replacement can't move yet.
 	Blockers []string
@@ -129,9 +133,12 @@ func (m *Manager) ReplaceFacts(ctx context.Context, old, new string) (ReplaceFac
 			f.StoredBytes += st.Size
 		}
 	}
-	if g := m.Guests(); g != nil && g.GuestServer(ctx) == old {
-		if guests, err := g.StorageGuests(ctx); err == nil && len(guests) > 0 {
-			f.Blockers = append(f.Blockers, fmt.Sprintf("%s keeps other labs' backups, which Roostack can't move yet", m.nameOf(old)))
+	// Other labs' backups (replaceguests.go): copied unless the Owner
+	// chooses otherwise, so they count.
+	f.Guests = m.replaceGuests(ctx, old)
+	for _, g := range f.Guests {
+		if g.Used > 0 {
+			f.GuestBytes += g.Used
 		}
 	}
 	return f, nil
