@@ -105,6 +105,8 @@ type Node interface {
 	Photos() Photos
 	// LabDNS is Roostack's own DNS server there (labdns.go).
 	LabDNS() LabDNS
+	// Replica keeps its replica of the lab's state (replica.go).
+	Replica() ReplicaKeeper
 }
 
 // Capability is one of n's capabilities, named by a method expression

@@ -94,6 +94,7 @@ func (s *Server) Handler() http.Handler {
 	s.mediaRoutes(handle, decode)     // media.go
 	s.importRoutes(handle)            // importwire.go
 	s.handoverRoutes(mux, handle)     // handoverwire.go
+	s.replicaRoutes(mux, handle)      // replica.go
 	return mux
 }
 

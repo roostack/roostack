@@ -169,21 +169,31 @@ func (f rtNode) LatestActivity(kind string) (activity.Snapshot, bool) {
 	f.rec("LatestActivity", kind)
 	return rtActivity, true
 }
-func (f rtNode) Backups() Backups     { return rtBackups(f) }
-func (f rtNode) Restores() Restores   { return rtRestores(f) }
-func (f rtNode) Updates() Updates     { return rtUpdates(f) }
-func (f rtNode) Settings() Settings   { return rtSettings(f) }
-func (f rtNode) Media() Media         { return rtMedia(f) }
-func (f rtNode) Imports() Imports     { return rtImports(f) }
-func (f rtNode) Mover() Mover         { return f }
-func (f rtNode) Updater() Updater     { return f }
-func (f rtNode) Disks() Disks         { return f }
-func (f rtNode) Memory() Memory       { return f }
-func (f rtNode) LeftData() LeftData   { return f }
-func (f rtNode) CleanUp() CleanUp     { return f }
-func (f rtNode) History() History     { return f }
-func (f rtNode) Linked() Linked       { return f }
-func (f rtNode) GuestHost() GuestHost { return f }
+func (f rtNode) Backups() Backups       { return rtBackups(f) }
+func (f rtNode) Restores() Restores     { return rtRestores(f) }
+func (f rtNode) Updates() Updates       { return rtUpdates(f) }
+func (f rtNode) Settings() Settings     { return rtSettings(f) }
+func (f rtNode) Media() Media           { return rtMedia(f) }
+func (f rtNode) Imports() Imports       { return rtImports(f) }
+func (f rtNode) Mover() Mover           { return f }
+func (f rtNode) Updater() Updater       { return f }
+func (f rtNode) Disks() Disks           { return f }
+func (f rtNode) Memory() Memory         { return f }
+func (f rtNode) LeftData() LeftData     { return f }
+func (f rtNode) CleanUp() CleanUp       { return f }
+func (f rtNode) History() History       { return f }
+func (f rtNode) Linked() Linked         { return f }
+func (f rtNode) GuestHost() GuestHost   { return f }
+func (f rtNode) Replica() ReplicaKeeper { return f }
+func (f rtNode) SaveReplica(_ context.Context, info ReplicaInfo, r io.Reader) error {
+	data, err := io.ReadAll(r)
+	f.rec("SaveReplica", info.Made.Unix(), info.Sum, info.Controller, info.Epoch, string(data))
+	return err
+}
+func (f rtNode) ReplicaInfo(context.Context) (ReplicaInfo, bool, error) {
+	f.rec("ReplicaInfo")
+	return ReplicaInfo{Made: time.Unix(1700000000, 0), Sum: "abc", Controller: "n-1", Epoch: 2, Size: 9}, true, nil
+}
 func (f rtNode) Processor() Processor { return f }
 func (f rtNode) Photos() Photos       { return nil }
 func (f rtNode) LabDNS() LabDNS       { return f }
@@ -796,6 +806,14 @@ func TestRoundTrip(t *testing.T) {
 		}, []rtCall{call("ExportStore", "s2", []string{"lab/config", "lab/keys/ab"})}, rtTar},
 		{"ImportStore", func() (any, error) { return nil, r.ImportStore(ctx, "s2", strings.NewReader(rtTar)) },
 			[]rtCall{call("ImportStore", "s2", rtTar)}, nil},
+		{"SaveReplica", func() (any, error) {
+			return nil, r.SaveReplica(ctx, ReplicaInfo{Made: time.Unix(1700000000, 0), Sum: "abc", Controller: "n-1", Epoch: 2}, strings.NewReader("sealed"))
+		}, []rtCall{call("SaveReplica", int64(1700000000), "abc", "n-1", 2, "sealed")}, nil},
+		{"ReplicaInfo", func() (any, error) {
+			info, has, err := r.ReplicaInfo(ctx)
+			return []any{info.Sum, info.Epoch, info.Size, has}, err
+		},
+			[]rtCall{call("ReplicaInfo")}, []any{"abc", 2, int64(9), true}},
 		{"StoreFiles of another lab's", func() (any, error) { return r.StoreFiles(ctx, "guests/g3") },
 			[]rtCall{call("StoreFiles", "guests/g3")}, []StoreFile{{Path: "lab/config", Size: 155}}},
 		{"DeleteStoreFiles", func() (any, error) { return nil, r.DeleteStoreFiles(ctx, "guests/g3", []string{"s/lab/index/ab"}) },
@@ -946,7 +964,7 @@ func TestRoundTrip(t *testing.T) {
 	local := map[string]bool{"Identity": true, "Address": true, "Close": true, "Pending": true, "SetUpWaiting": true, "DataDirs": true,
 		"Backups": true, "Restores": true, "Updates": true, "Settings": true, "Media": true, "Imports": true,
 		"Mover": true, "Updater": true, "Disks": true, "Memory": true, "LeftData": true, "CleanUp": true, "History": true,
-		"Linked": true, "GuestHost": true, "Processor": true, "Photos": true, "LabDNS": true,
+		"Linked": true, "GuestHost": true, "Processor": true, "Photos": true, "LabDNS": true, "Replica": true,
 		// From the server's status, as Linked's are.
 		"VPNStatus": true, "RelayStatus": true, "Vitals": true, "RoostackRelease": true}
 	for prefix, v := range map[string]any{"": r, "Backups.": remoteBackups{}, "Restores.": remoteRestores{},
@@ -968,24 +986,25 @@ func TestRoundTrip(t *testing.T) {
 // lack (nodetest.Base, which other packages use, imports node).
 type bareNode struct{ Node }
 
-func (bareNode) Backups() Backups     { return nil }
-func (bareNode) Restores() Restores   { return nil }
-func (bareNode) Updates() Updates     { return nil }
-func (bareNode) Settings() Settings   { return nil }
-func (bareNode) Media() Media         { return nil }
-func (bareNode) Imports() Imports     { return nil }
-func (bareNode) Mover() Mover         { return nil }
-func (bareNode) Updater() Updater     { return nil }
-func (bareNode) Disks() Disks         { return nil }
-func (bareNode) Memory() Memory       { return nil }
-func (bareNode) LeftData() LeftData   { return nil }
-func (bareNode) CleanUp() CleanUp     { return nil }
-func (bareNode) History() History     { return nil }
-func (bareNode) Linked() Linked       { return nil }
-func (bareNode) GuestHost() GuestHost { return nil }
-func (bareNode) Processor() Processor { return nil }
-func (bareNode) LabDNS() LabDNS       { return nil }
-func (bareNode) Photos() Photos       { return nil }
+func (bareNode) Backups() Backups       { return nil }
+func (bareNode) Restores() Restores     { return nil }
+func (bareNode) Updates() Updates       { return nil }
+func (bareNode) Settings() Settings     { return nil }
+func (bareNode) Media() Media           { return nil }
+func (bareNode) Imports() Imports       { return nil }
+func (bareNode) Mover() Mover           { return nil }
+func (bareNode) Updater() Updater       { return nil }
+func (bareNode) Disks() Disks           { return nil }
+func (bareNode) Memory() Memory         { return nil }
+func (bareNode) LeftData() LeftData     { return nil }
+func (bareNode) CleanUp() CleanUp       { return nil }
+func (bareNode) History() History       { return nil }
+func (bareNode) Linked() Linked         { return nil }
+func (bareNode) GuestHost() GuestHost   { return nil }
+func (bareNode) Replica() ReplicaKeeper { return nil }
+func (bareNode) Processor() Processor   { return nil }
+func (bareNode) LabDNS() LabDNS         { return nil }
+func (bareNode) Photos() Photos         { return nil }
 
 // A server without a capability answers "not found" to each of its
 // routes, so the controller knows it isn't there, rather than a server
@@ -1054,6 +1073,8 @@ func TestRoundTripWithout(t *testing.T) {
 		"ExportStore":      func() error { return r.ExportStore(ctx, "s2", nil, io.Discard) },
 		"ImportStore":      func() error { return r.ImportStore(ctx, "s2", strings.NewReader("")) },
 		"DeleteStoreFiles": func() error { return r.DeleteStoreFiles(ctx, "s2", nil) },
+		"SaveReplica":      func() error { return r.SaveReplica(ctx, ReplicaInfo{}, strings.NewReader("")) },
+		"ReplicaInfo":      func() error { _, _, err := r.ReplicaInfo(ctx); return err },
 		"ListData":         func() error { _, err := r.ListData(ctx, "immich", 0); return err },
 		"PruneData":        func() error { return r.PruneData(ctx, "immich", 0, nil) },
 		"CommitData":       func() error { _, err := r.CommitData(ctx, "immich", kept.BeforeMove); return err },

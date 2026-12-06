@@ -612,3 +612,19 @@ func (s *Store) Backup(ctx context.Context, path string) error {
 	}
 	return os.Rename(tmp, path)
 }
+
+// TrimForReplica empties, in a copy of the database made for a server's
+// replica of the lab's state (handover.MakeReplica), what a controller
+// promoted from it can do without: the readings and monitoring history,
+// the bulk of the database, and sessions and sign-in tokens, which no one
+// should carry to another server. It's never called on the live database.
+func (s *Store) TrimForReplica(ctx context.Context) error {
+	for _, table := range []string{"server_readings", "server_hours", "service_readings", "monitor_results", "monitor_hours",
+		"sessions", "sso_tokens"} {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM `+table); err != nil {
+			return fmt.Errorf("emptying %s: %w", table, err)
+		}
+	}
+	_, err := s.db.ExecContext(ctx, `VACUUM`)
+	return err
+}
