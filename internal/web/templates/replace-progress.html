@@ -47,6 +47,13 @@
   {{else if and $.Plan.DriveMove (not .DriveUsed)}}<p>Plug {{$.Plan.DriveName}} into {{$.Plan.NewName}}, and Roostack will offer it here as {{$.Plan.NewName}}'s main backup,
     carrying on in {{$.Plan.OldName}}'s backups on it.</p>{{end}}
   {{with .Reminders}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{with .Guests}}
+  <p>Other labs whose backups moved:</p>
+  <ul>{{range .}}<li>{{.Name}}: {{if .Switched}}switched to {{$.Plan.NewName}}{{else if .Follows}}not switched yet. Its Roostack will switch by
+    itself, usually within the hour{{else}}not switched yet, and its Roostack may be too old to switch by itself: ask its owner to update
+    Roostack{{end}}.</li>{{end}}</ul>
+  <p class="hint">{{$.Plan.OldName}} will tell any lab that hasn't switched where to go, until you take it out.</p>
+  {{end}}
   <p>Then open a service or two, and sign in, to check they work.</p>
   <p class="hint">Once you take {{$.Plan.OldName}} out, it will stop being part of the lab and keep nothing of it{{if .Backup.IsZero}}, and since {{$.Plan.NewName}}
     hasn't backed up yet, {{$.Plan.NewName}} will have the only copy of anything that's changed since {{$.Plan.OldName}}'s last backup{{end}}.

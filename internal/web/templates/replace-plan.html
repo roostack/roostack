@@ -54,6 +54,8 @@
         </tr>{{end}}
         {{if .Stored}}<tr><td>Backups kept on {{.OldName}}</td><td>{{with .StoredSize}}{{size .}}{{end}}</td><td class="wrap">Copied first, then
           each server switched to {{.NewName}}, as you choose <a href="#stored">below</a></td><td></td></tr>{{end}}
+        {{if .Guests}}<tr><td>Other labs' backups</td><td>{{with .GuestSize}}{{size .}}{{end}}</td><td class="wrap">Copied first, then each lab
+          told where to find {{.NewName}}, as you choose <a href="#guests">below</a></td><td></td></tr>{{end}}
         {{if .Handover}}<tr><td>Running the lab</td><td></td><td class="wrap">Its settings, people, and backups' records, as
           <a href="/help/servers/controller/" target="_blank" rel="noopener">Make … the lab controller{{template "new-window"}}</a> does</td><td></td></tr>{{end}}
         <tr><td>The lab's DNS server and VPN</td><td></td><td class="wrap">Moved to {{.NewName}} last, if {{.OldName}} runs them</td><td></td></tr>
@@ -145,6 +147,44 @@
     </fieldset>
     {{end}}
     {{end}}
+  </section>
+  {{end}}
+
+  {{with .Guests}}
+  <section class="card section" id="guests">
+    <h2>Other labs' backups on {{$.Check.OldName}}</h2>
+    <p>{{$.Check.OldName}} keeps backups for {{joinAnd $.Check.GuestNames}}. Roostack can copy them to {{$.Check.NewName}} and tell each
+      lab's Roostack where to find them, and those labs will keep backing up as usual while the copy runs. Their backups will stay
+      encrypted with their own keys, so neither server can read them.</p>
+    {{template "address-choice" $.GuestAddress}}
+    {{if not $.Check.NewPublic}}<p class="hint">Once everything has moved, forward UDP port 51821 on your router to {{$.Check.NewName}}
+      instead of {{$.Check.OldName}}: Roostack will remind you.</p>{{end}}
+    {{range .}}
+    <h3>{{.Name}}{{if ge .Used 0}} <span class="hint">· {{size .Used}} of {{size .Quota}}</span>{{end}}</h3>
+    <dl class="facts facts-lined">
+      <dt>Last heard from</dt><dd>{{when .LastSeen}}</dd>
+      {{if not .Follows}}<dt>Its Roostack</dt><dd><span class="dot dot-warn" aria-hidden="true"></span> Older than this release, or not
+        heard from lately, so it may not switch by itself: ask its owner to update Roostack before you take {{$.Check.OldName}} out</dd>{{end}}
+    </dl>
+    {{$id := printf "%d" .ID}}
+    <fieldset x-data="{ leave: $el.dataset.leave === 'true' }" data-leave="{{eq (call $.GuestChoice .ID) "leave"}}">
+      <legend class="sr-only">What happens to {{.Name}}'s backups</legend>
+      <label class="check"><input type="radio" name="guest-{{$id}}" value="copy" x-on:change="leave = false"
+        {{if ne (call $.GuestChoice .ID) "leave"}}checked{{end}}>
+        <span>Copy them to {{$.Check.NewName}} and tell {{.Name}}<small>{{.Name}} will see a notice that its backups here are moving to a
+          new server, and once they have, its Roostack will switch to {{$.Check.NewName}} by itself.</small></span></label>
+      <label class="check"><input type="radio" name="guest-{{$id}}" value="leave" x-on:change="leave = true"
+        {{if eq (call $.GuestChoice .ID) "leave"}}checked{{end}}>
+        <span>Don't copy them<small>{{.Name}} will be told at once that it can't store backups here any more, so that it can choose
+          another place. Its backups will stay on {{$.Check.OldName}}'s disk until you take {{$.Check.OldName}} out, and then it will
+          lose them.</small></span></label>
+      <label class="check" x-show="leave"{{if ne (call $.GuestChoice .ID) "leave"}} x-cloak{{end}}><input type="checkbox" name="guest-lose-{{$id}}" value="1"
+        {{if call $.GuestLoseOK .ID}}checked{{end}}>
+        <span>I understand that {{.Name}} will lose its backups here when {{$.Check.OldName}} leaves the lab</span></label>
+    </fieldset>
+    {{end}}
+    <label class="check"><input type="checkbox" name="guests-told" value="1" {{if $.GuestsTold}}checked{{end}}>
+      <span>I've told the owners of the labs whose backups I'm copying that their backups here are moving to a new server</span></label>
   </section>
   {{end}}
 

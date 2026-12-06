@@ -2,6 +2,7 @@
 // §10.1, "Replace this server"; mock-ups in docs/mockups/replace): the old
 // server is backed up first, the media libraries Roostack copies follow,
 // then other servers' backups kept on its disk, copied and switched over,
+// and other labs' backups, copied and those labs told where they went,
 // its services move to the new one at a time,
 // smallest first, the lab controller's job follows if the old server had
 // it, then the lab's DNS server, VPN, and way in for public services,
@@ -79,6 +80,12 @@ type Plan struct {
 	// one at a time once copied, and the old server's own if the Owner
 	// chose, which the new server carries on in at the take-over.
 	Stored []Stored `json:"stored,omitempty"`
+	// Guests are other labs storing backups on the old server: those to
+	// Copy move to the new one, whose storage they'll reach at
+	// GuestEndpoint; the others are removed, so they hear at once that
+	// storage here has ended.
+	Guests        []Guest `json:"guests,omitempty"`
+	GuestEndpoint string  `json:"guest_endpoint,omitempty"`
 	// Controller: the old server runs the lab, so the job moves too, with
 	// the hand-over's answers.
 	Controller bool     `json:"controller,omitempty"`
@@ -140,6 +147,27 @@ type Stored struct {
 	Own    bool   `json:"own,omitempty"`
 }
 
+// Guest is another lab storing backups on the old server.
+type Guest struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	User string `json:"user"`
+	// Size is what it stores in bytes (-1 if unknown).
+	Size int64 `json:"size"`
+	Copy bool  `json:"copy,omitempty"`
+}
+
+// CopiedGuests are the other labs whose backups move.
+func (p Plan) CopiedGuests() []Guest {
+	var out []Guest
+	for _, g := range p.Guests {
+		if g.Copy {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
 // OwnStore is the old server's own backups on its disk, if Roostack
 // copies them.
 func (p Plan) OwnStore() (Stored, bool) {
@@ -169,14 +197,18 @@ type Line struct {
 
 // Steps other than services'.
 const (
-	StepBackups  = "backups" // backing the old server up first
-	StepStore    = "store"   // copying backups kept on its disk
-	StepHandover = "handover"
-	StepOldDrive = "old-drive"
-	StepDNS      = "dns"
-	StepVPN      = "vpn"
-	StepEdge     = "edge"      // the way in for public services
-	StepTakeOver = "take-over" // the new server taking the backups over
+	StepBackups = "backups" // backing the old server up first
+	StepStore   = "store"   // copying backups kept on its disk
+	// Other labs' backups: telling them, copying, then switching them.
+	StepGuestsTell   = "guests-tell"
+	StepGuestsCopy   = "guests-copy"
+	StepGuestsSwitch = "guests-switch"
+	StepHandover     = "handover"
+	StepOldDrive     = "old-drive"
+	StepDNS          = "dns"
+	StepVPN          = "vpn"
+	StepEdge         = "edge"      // the way in for public services
+	StepTakeOver     = "take-over" // the new server taking the backups over
 )
 
 // LibraryStep is the step copying a media library.
@@ -208,6 +240,12 @@ func (p Plan) Status() string {
 		return "making " + p.NewName + " the lab controller"
 	case p.Now == StepStore:
 		return "copying backups kept on " + p.OldName + " to " + p.NewName
+	case p.Now == StepGuestsTell:
+		return "telling other labs about the move"
+	case p.Now == StepGuestsCopy:
+		return "copying other labs' backups to " + p.NewName
+	case p.Now == StepGuestsSwitch:
+		return "switching other labs to " + p.NewName
 	}
 	for _, st := range p.Stored {
 		if p.Now == StoredStep(st.Server) {
@@ -348,6 +386,14 @@ type Ops interface {
 	// SwitchStored switches a server's backups in the old server's store
 	// over to the new one's (manager.SwitchStored).
 	SwitchStored(ctx context.Context, p Plan, server string, say func(string)) error
+	// TellGuests removes the other labs whose backups don't move and
+	// tells the others theirs are moving; CopyGuests copies those, while
+	// they carry on; SwitchGuests pauses them on the old server, copies
+	// what changed since, and opens their storage on the new one, which
+	// they're told (manager.SwitchGuests).
+	TellGuests(ctx context.Context, p Plan, say func(string)) error
+	CopyGuests(ctx context.Context, p Plan, say func(string)) error
+	SwitchGuests(ctx context.Context, p Plan, say func(string)) error
 	// MoveService moves a service to the new server, and waits.
 	MoveService(ctx context.Context, name, to, way string) error
 	// RemoveService takes a service out of the lab, its backups kept.
@@ -529,6 +575,30 @@ func (r *Runner) Run(ctx context.Context) {
 			return
 		}
 		done(step, fmt.Sprintf("%s backs up to %s now", st.Name, p.NewName))
+	}
+	if len(p.Guests) > 0 && !p.Did(StepGuestsTell) {
+		start(StepGuestsTell, "Telling other labs about the move")
+		if err := r.Ops.TellGuests(ctx, p, say); err != nil {
+			fail("telling other labs about the move", err)
+			return
+		}
+		done(StepGuestsTell, "Other labs told")
+	}
+	if len(p.CopiedGuests()) > 0 && !p.Did(StepGuestsCopy) {
+		start(StepGuestsCopy, fmt.Sprintf("Copying other labs' backups to %s while they carry on as usual", p.NewName))
+		if err := r.Ops.CopyGuests(ctx, p, say); err != nil {
+			fail("copying other labs' backups", err)
+			return
+		}
+		done(StepGuestsCopy, "Other labs' backups copied")
+	}
+	if len(p.CopiedGuests()) > 0 && !p.Did(StepGuestsSwitch) {
+		start(StepGuestsSwitch, "Switching other labs to "+p.NewName)
+		if err := r.Ops.SwitchGuests(ctx, p, say); err != nil {
+			fail("switching other labs to "+p.NewName, err)
+			return
+		}
+		done(StepGuestsSwitch, "Other labs' storage is on "+p.NewName)
 	}
 	for _, it := range p.Services {
 		step := ServiceStep(it.Name)

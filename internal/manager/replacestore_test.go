@@ -67,6 +67,15 @@ func (s *storeMover) ImportStore(_ context.Context, folder string, r io.Reader) 
 	return sc.Err()
 }
 
+func (s *storeMover) DeleteStoreFiles(_ context.Context, folder string, paths []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range paths {
+		delete(s.files[folder], p)
+	}
+	return nil
+}
+
 type storeRemote struct {
 	*idRemote
 	mv *storeMover

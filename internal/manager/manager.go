@@ -215,8 +215,11 @@ type Manager struct {
 	// Storage at other labs: each one's latest answer, by Ref (remoteMu),
 	// and changes to their records one at a time (servers' users are
 	// added as their backups are set up; remotestorage.go).
-	remoteMu       sync.Mutex
-	remoteSeen     map[string]labnet.GuestUsage
+	remoteMu   sync.Mutex
+	remoteSeen map[string]labnet.GuestUsage
+	// remoteSilent is when each host that announced a move stopped
+	// answering (remotestorage.go, followMove).
+	remoteSilent   map[string]time.Time
 	remoteConfigMu sync.Mutex
 
 	// feats are the features with types of their own (core.go).

@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -35,12 +36,16 @@ type StoreFile struct {
 	Size int64  `json:"size"`
 }
 
-// storeFolder is a server's folder in a backup store: its rest-server
-// user (generate.StoreLine), never the other labs' folder.
-var storeFolder = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+// storeFolder is a server's folder in a backup store, its rest-server
+// user (generate.StoreLine), or another lab's, guests/<user>
+// (generate.GuestStoreDir); never the other labs' folder itself.
+var (
+	storeFolder = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	guestFolder = regexp.MustCompile(`^guests/g[0-9]{1,9}$`)
+)
 
 func validStoreFolder(folder string) bool {
-	return storeFolder.MatchString(folder) && folder != "guests"
+	return storeFolder.MatchString(folder) && folder != "guests" || guestFolder.MatchString(folder)
 }
 
 // incoming is where files arriving in a folder are written before they're
@@ -53,26 +58,33 @@ var (
 	storePart = regexp.MustCompile(`^[0-9a-zA-Z_-][0-9a-zA-Z._-]*$`)
 )
 
-// storeFilePath says whether p is a file a copy carries: a repository's
-// config, or a file named after its hash, under <lab id>/; never a lock
-// (a backup or check running now, which a copy mustn't bring).
+// storeFilePath says whether p is a file a copy carries, in a repository
+// at <lab id>/ (or <server id>/<lab id>/ in another lab's folder): its
+// config, or a key, index, snapshot, or pack named after its hash; never
+// a lock (a backup or check running now, which a copy mustn't bring).
 func storeFilePath(p string) bool {
 	if p != path.Clean(p) || !filepath.IsLocal(p) {
 		return false
 	}
 	parts := strings.Split(p, "/")
-	if len(parts) < 2 || len(parts) > 4 {
+	if len(parts) < 2 || len(parts) > 6 {
 		return false
 	}
 	for _, part := range parts {
-		if !storePart.MatchString(part) || part == incoming {
+		if !storePart.MatchString(part) || part == incoming || part == "locks" {
 			return false
 		}
 	}
-	if len(parts) == 2 && parts[1] == "config" {
-		return true
+	n, last := len(parts), parts[len(parts)-1]
+	switch {
+	case last == "config":
+		return n <= 3
+	case !hashName.MatchString(last):
+		return false
+	case n >= 4 && parts[n-3] == "data":
+		return parts[n-2] == last[:2] && n <= 6
 	}
-	return parts[1] != "locks" && hashName.MatchString(parts[len(parts)-1])
+	return n >= 3 && n <= 5 && slices.Contains([]string{"keys", "index", "snapshots"}, parts[n-2])
 }
 
 func (n *Local) storeFolderDir(folder string) (string, error) {
@@ -169,6 +181,30 @@ func exportStoreFile(root *os.Root, tw *tar.Writer, p string) error {
 	}
 	if _, err := io.CopyN(tw, f, info.Size()); err != nil {
 		return fmt.Errorf("reading %s: %w", p, err)
+	}
+	return nil
+}
+
+// DeleteStoreFiles deletes files of a server's (or another lab's) folder
+// in this server's backup store: what that lab's own Roostack deleted from
+// the copy's source since (it prunes its backups itself).
+func (n *Local) DeleteStoreFiles(ctx context.Context, folder string, paths []string) error {
+	dir, err := n.storeFolderDir(folder)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for _, p := range paths {
+		if !storeFilePath(p) {
+			return fmt.Errorf("%q isn't a file of a backup repository", p)
+		}
+		if err := root.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }

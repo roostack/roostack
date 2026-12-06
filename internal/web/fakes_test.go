@@ -779,6 +779,7 @@ func (f *fakeBackupPlan) AddS3Provider(_ context.Context, name string, p manager
 type fakeStorage struct {
 	guestSpace  manager.GuestSpace
 	ending      []manager.EndingStorage
+	moving      []manager.MovingStorage
 	guestServer string
 	guests      []manager.GuestView
 	guestOps    []string
@@ -819,6 +820,7 @@ func (f *fakeStorage) DeleteRemovedGuest(_ context.Context, id int64) error {
 }
 
 func (f *fakeStorage) EndingStorages(context.Context) []manager.EndingStorage { return f.ending }
+func (f *fakeStorage) MovingStorages(context.Context) []manager.MovingStorage { return f.moving }
 
 func (f *fakeStorage) RemoveGuest(_ context.Context, id int64) error {
 	f.guestOps = append(f.guestOps, fmt.Sprintf("remove %d", id))

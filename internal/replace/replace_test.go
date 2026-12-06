@@ -87,6 +87,12 @@ func (f *fakeOps) SwitchStored(_ context.Context, _ Plan, server string, _ func(
 	return f.step("switch " + server)
 }
 
+func (f *fakeOps) TellGuests(context.Context, Plan, func(string)) error { return f.step("tell guests") }
+func (f *fakeOps) CopyGuests(context.Context, Plan, func(string)) error { return f.step("copy guests") }
+func (f *fakeOps) SwitchGuests(context.Context, Plan, func(string)) error {
+	return f.step("switch guests")
+}
+
 func (f *fakeOps) MoveEdge(context.Context, Plan) (bool, error) {
 	return true, f.step("edge")
 }
@@ -180,6 +186,45 @@ func TestRunCopiesStored(t *testing.T) {
 	}
 	if p.Now = StoredStep("n-4"); p.Status() != "switching pi's backups to nuc-2025" {
 		t.Errorf("status: %q", p.Status())
+	}
+}
+
+// Other labs' backups: told, copied, and switched after other servers'
+// backups and before any service moves; with none copied, only told.
+func TestRunMovesGuests(t *testing.T) {
+	ctx := context.Background()
+	s := &memSettings{}
+	ops := &fakeOps{this: "n-0", fail: map[string]error{"switch guests": errors.New("nuc-2025 can't be reached")}}
+	p := plan()
+	p.Stored = []Stored{{Server: "n-4", Name: "pi", Folder: "n-4"}}
+	p.Guests = []Guest{{ID: 1, Name: "Mum's lab", User: "g1", Size: 38 << 30, Copy: true}, {ID: 2, Name: "Jo's lab", User: "g2"}}
+	Save(ctx, s, p)
+	r := &Runner{Settings: s, Ops: ops}
+	r.Run(ctx)
+	if p, _, _ = Load(ctx, s); p.Err != "The replacement stopped while switching other labs to nuc-2025: nuc-2025 can't be reached" {
+		t.Fatalf("after the failure: %+v", p)
+	}
+	if want := []string{"backups", "copy stored", "switch n-4", "tell guests", "copy guests", "switch guests"}; !slices.Equal(ops.did, want) {
+		t.Fatalf("first\n got %q\nwant %q", ops.did, want)
+	}
+	p.Err, ops.did = "", nil
+	Save(ctx, s, p)
+	r.Run(ctx)
+	if want := []string{"switch guests", "move vault copy", "move mealie copy", "move photos backup", "remove plex", "dns", "vpn", "take-over"}; !slices.Equal(ops.did, want) {
+		t.Fatalf("trying again\n got %q\nwant %q", ops.did, want)
+	}
+	if p.Now = StepGuestsCopy; p.Status() != "copying other labs' backups to nuc-2025" {
+		t.Errorf("status: %q", p.Status())
+	}
+
+	// None copied: told only.
+	s, ops = &memSettings{}, &fakeOps{this: "n-0"}
+	p = plan()
+	p.Guests = []Guest{{ID: 2, Name: "Jo's lab", User: "g2"}}
+	Save(ctx, s, p)
+	(&Runner{Settings: s, Ops: ops}).Run(ctx)
+	if slices.Contains(ops.did, "copy guests") || slices.Contains(ops.did, "switch guests") || !slices.Contains(ops.did, "tell guests") {
+		t.Errorf("none copied: %q", ops.did)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/destination"
 	"roostack.cloud/roostack/internal/labnet"
+	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/usererr"
 )
@@ -55,6 +56,15 @@ type RemoteStorage struct {
 	Quota         int64  `json:"quota"`
 	// ProxyPort is where the controller forwards its servers' backups.
 	ProxyPort int `json:"proxy_port"`
+	// Move is the host's latest word on moving this lab's backups to
+	// another of its servers (labnet.GuestMove), kept so this lab can
+	// switch even if the old server stops answering. Endpoint and HostKey
+	// are where the link points since this lab last switched, and Moved
+	// when it did.
+	Move     *labnet.GuestMove `json:"move,omitempty"`
+	Endpoint string            `json:"endpoint,omitempty"`
+	HostKey  string            `json:"host_key,omitempty"`
+	Moved    time.Time         `json:"moved,omitzero"`
 	// Ref is its backup choice ("provider:<id>"); not stored.
 	Ref string `json:"-"`
 }
@@ -143,7 +153,9 @@ func (m *Manager) RemoteUsage(ctx context.Context, r RemoteStorage) (labnet.Gues
 	u, err := labnet.Usage(ctx, r.HostAddr, r.User, r.AdminPassword)
 	if err == nil && u.Host != "" && u.Host != r.HostName {
 		m.renameRemote(ctx, r, u.Host)
+		r.HostName = u.Host
 	}
+	m.followMove(ctx, r, u, err)
 	if err == nil {
 		m.remoteMu.Lock()
 		if m.remoteSeen == nil {
@@ -153,6 +165,131 @@ func (m *Manager) RemoteUsage(ctx context.Context, r RemoteStorage) (labnet.Gues
 		m.remoteMu.Unlock()
 	}
 	return u, err
+}
+
+// remoteSilence is how long a host that announced a move may not answer
+// before this lab switches to where it said its backups are going.
+const remoteSilence = 10 * time.Minute
+
+// followMove follows the host moving this lab's backups to another of its
+// servers (SPEC.md §10.10): it keeps what the host says, and switches the
+// link to the new server's address and key once the host says the
+// backups are there, or once the old server has stopped answering for a
+// while after saying where they're going.
+func (m *Manager) followMove(ctx context.Context, r RemoteStorage, u labnet.GuestUsage, err error) {
+	if err == nil {
+		m.remoteMu.Lock()
+		delete(m.remoteSilent, r.Ref)
+		m.remoteMu.Unlock()
+		// A move the host no longer mentions has ended, or was given up.
+		if !(u.Move == nil && r.Move == nil || u.Move != nil && r.Move != nil && *u.Move == *r.Move) {
+			r.Move = u.Move
+			m.saveRemote(ctx, r)
+		}
+	} else {
+		m.remoteMu.Lock()
+		if m.remoteSilent == nil {
+			m.remoteSilent = map[string]time.Time{}
+		}
+		since, seen := m.remoteSilent[r.Ref]
+		if !seen {
+			m.remoteSilent[r.Ref] = time.Now()
+		}
+		m.remoteMu.Unlock()
+		if !seen || time.Since(since) < remoteSilence {
+			return
+		}
+	}
+	mv := r.Move
+	if mv == nil || mv.HostKey == "" || mv.Endpoint == "" || mv.HostKey == r.HostKey || err == nil && !mv.Done {
+		return
+	}
+	if serr := m.switchRemote(ctx, r, *mv); serr != nil {
+		m.Log.Warn("switching to another lab's new server", "host", r.HostName, "err", serr)
+	}
+}
+
+// switchRemote points this lab's link to a host at its new server.
+func (m *Manager) switchRemote(ctx context.Context, r RemoteStorage, mv labnet.GuestMove) error {
+	if m.LinkAgent == nil {
+		return ErrNotFound
+	}
+	st, err := m.LinkAgent.WireGuardStatus(ctx, r.Iface)
+	if err != nil {
+		return err
+	}
+	addr := st.Address
+	if addr == "" {
+		return fmt.Errorf("no address on %s", r.Iface)
+	}
+	if !strings.Contains(addr, "/") {
+		addr += "/32"
+	}
+	if _, err := m.LinkAgent.ApplyWireGuard(ctx, agent.WireGuard{Interface: r.Iface, Address: addr,
+		Peers: []agent.Peer{{PublicKey: mv.HostKey, AllowedIPs: []string{r.HostAddr.String() + "/32"},
+			Endpoint: mv.Endpoint, Keepalive: labnet.Keepalive}}}); err != nil {
+		return err
+	}
+	r.Endpoint, r.HostKey, r.Moved = mv.Endpoint, mv.HostKey, time.Now()
+	m.Log.Info("switched to another lab's new server", "host", r.HostName, "endpoint", mv.Endpoint)
+	m.saveRemote(ctx, r)
+	return nil
+}
+
+// saveRemote records a host's storage as it is now.
+func (m *Manager) saveRemote(ctx context.Context, r RemoteStorage) {
+	p, err := m.provider(ctx, destination.Parse(r.Ref).ID)
+	if err != nil {
+		return
+	}
+	cfg, _ := json.Marshal(r)
+	p.Config = string(cfg)
+	if err := m.BackupStore.UpdateBackupProvider(ctx, p); err != nil {
+		m.Log.Warn("saving another lab's storage", "err", err)
+	}
+}
+
+// moving reports whether the host is moving this lab's backups and this
+// lab hasn't switched to the new server yet.
+func (r RemoteStorage) moving() bool {
+	return r.Move != nil && (r.Move.HostKey == "" || r.Move.HostKey != r.HostKey)
+}
+
+// MovingStorage is storage at another lab that is moving this lab's
+// backups to another of its servers, or has lately.
+type MovingStorage struct {
+	HostName string
+	// Moved is when this lab switched to the new server (zero while the
+	// move is under way), Endpoint its address.
+	Moved    time.Time
+	Endpoint string
+}
+
+// MovingStorages lists them: moves under way, and switches in the last
+// week.
+func (m *Manager) MovingStorages(ctx context.Context) []MovingStorage {
+	var out []MovingStorage
+	for _, r := range m.RemoteStorages(ctx) {
+		switch {
+		case r.moving():
+			out = append(out, MovingStorage{HostName: r.HostName})
+		case !r.Moved.IsZero() && time.Since(r.Moved) < 7*24*time.Hour:
+			out = append(out, MovingStorage{HostName: r.HostName, Moved: r.Moved, Endpoint: r.Endpoint})
+		}
+	}
+	return out
+}
+
+// WatchRemoteMoves asks a host moving this lab's backups every couple of
+// minutes rather than hourly, so this lab switches soon after.
+func (m *Manager) WatchRemoteMoves(ctx context.Context) {
+	for sleep.For(ctx, 2*time.Minute) {
+		for _, r := range m.RemoteStorages(ctx) {
+			if r.moving() {
+				m.RemoteUsage(ctx, r)
+			}
+		}
+	}
 }
 
 // CheckRemotes asks every lab storing this one's backups how it's going

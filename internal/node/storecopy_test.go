@@ -155,3 +155,74 @@ func TestImportStoreRefuses(t *testing.T) {
 		t.Errorf("a file already there: %v", err)
 	}
 }
+
+// What a copy carries, in a server's folder (<lab>/…) and another lab's
+// (<server>/<lab>/…), and what it never does.
+func TestStoreFilePath(t *testing.T) {
+	h := hashed("x")
+	for p, want := range map[string]bool{
+		"lab/config":                     true,
+		"s1/lab/config":                  true,
+		"lab/keys/" + h:                  true,
+		"s1/lab/snapshots/" + h:          true,
+		"lab/data/" + h[:2] + "/" + h:    true,
+		"s1/lab/data/" + h[:2] + "/" + h: true,
+		"lab/data/zz/" + h:               false, // not its hash's folder
+		"lab/locks/" + h:                 false,
+		"s1/lab/locks/" + h:              false,
+		"lab/notes.txt":                  false,
+		"config":                         false,
+		"a/b/c/config":                   false,
+		"../lab/config":                  false,
+		"lab/" + incoming + "/" + h:      false,
+		"lab/keys/" + h + "/x":           false,
+		"lab/other/" + h:                 false,
+	} {
+		if got := storeFilePath(p); got != want {
+			t.Errorf("%s: %v, want %v", p, got, want)
+		}
+	}
+}
+
+// Another lab's folder: copied the same way, and what its Roostack pruned
+// at the source since is deleted from the copy.
+func TestGuestStoreCopy(t *testing.T) {
+	ctx := context.Background()
+	old, new := storeNode(t), storeNode(t)
+	dir := filepath.Join(old.Lab.Paths.BackupStoreDir(), "guests", "g3")
+	idx, pack := "an index", "a pack"
+	put(t, dir, "s1/lab/config", "config")
+	put(t, dir, "s1/lab/index/"+hashed(idx), idx)
+	put(t, dir, "s1/lab/data/"+hashed(pack)[:2]+"/"+hashed(pack), pack)
+	files, err := old.StoreFiles(ctx, "guests/g3")
+	if err != nil || len(files) != 3 {
+		t.Fatalf("listed %v, %v", files, err)
+	}
+	var paths []string
+	for _, f := range files {
+		paths = append(paths, f.Path)
+	}
+	var buf bytes.Buffer
+	if err := old.ExportStore(ctx, "guests/g3", paths, &buf); err != nil {
+		t.Fatal(err)
+	}
+	if err := new.ImportStore(ctx, "guests/g3", &buf); err != nil {
+		t.Fatal(err)
+	}
+	if err := new.DeleteStoreFiles(ctx, "guests/g3", []string{"s1/lab/index/" + hashed(idx)}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := new.StoreFiles(ctx, "guests/g3"); len(got) != 2 {
+		t.Errorf("after deleting: %v", got)
+	}
+	for _, bad := range [][]string{{"../g4/s1/lab/config"}, {"s1/lab/locks/" + hashed("l")}} {
+		if err := new.DeleteStoreFiles(ctx, "guests/g3", bad); err == nil {
+			t.Errorf("deleted %v", bad)
+		}
+	}
+	for _, bad := range []string{"guests", "guests/../s2", "guests/x"} {
+		if err := new.DeleteStoreFiles(ctx, bad, nil); err == nil {
+			t.Errorf("used the folder %q", bad)
+		}
+	}
+}

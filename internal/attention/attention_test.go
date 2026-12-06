@@ -33,12 +33,14 @@ type fakeManager struct {
 	pauses     manager.PublicPauses
 	advisories map[string][]*manager.ServiceAdvisory
 	roostack   []*manager.ServiceAdvisory
+	moving     []manager.MovingStorage
 }
 
 func (f *fakeManager) Servers() ([]manager.Server, error)                     { return f.servers, nil }
 func (f *fakeManager) NodeByID(id string) node.Node                           { return f.nodes[id] }
 func (f *fakeManager) NodeFor(service string) node.Node                       { return nil }
 func (f *fakeManager) EndingStorages(context.Context) []manager.EndingStorage { return nil }
+func (f *fakeManager) MovingStorages(context.Context) []manager.MovingStorage { return f.moving }
 func (f *fakeManager) LostMainBackup(context.Context, string) (store.LostBackup, bool) {
 	return store.LostBackup{}, false
 }
@@ -404,5 +406,26 @@ func TestKeysAndGroups(t *testing.T) {
 			t.Errorf("two items have the key %q", it.Key)
 		}
 		keys[it.Key] = true
+	}
+}
+
+// Another lab moving this lab's backups to a new server: a warning (so
+// the Owner is emailed) until this lab has switched, then a note for a
+// while; only the Owner sees them.
+func TestMovingStorage(t *testing.T) {
+	lab, fm, _ := newLab()
+	ctx := context.Background()
+	fm.moving = []manager.MovingStorage{{HostName: "Mum's lab"}}
+	it := find(lab.For(ctx, owner()), "moving-storage:Mum's lab")
+	if it == nil || it.Level != Warning || !strings.Contains(it.Text, "Mum's lab is moving your backups to a new server") {
+		t.Fatalf("moving: %+v", it)
+	}
+	if find(lab.For(ctx, admin()), "moving-storage:Mum's lab") != nil {
+		t.Error("an Admin sees it")
+	}
+	fm.moving = []manager.MovingStorage{{HostName: "Mum's lab", Moved: time.Now(), Endpoint: "198.51.100.4:51821"}}
+	it = find(lab.For(ctx, owner()), "moved-storage:Mum's lab")
+	if it == nil || it.Level != Info || !strings.Contains(it.Text, "on its new server now") || !strings.Contains(it.Text, "198.51.100.4:51821") {
+		t.Errorf("moved: %+v", it)
 	}
 }

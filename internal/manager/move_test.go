@@ -103,6 +103,7 @@ func (m *movingServer) StoreFiles(context.Context, string) ([]node.StoreFile, er
 }
 func (m *movingServer) ExportStore(context.Context, string, []string, io.Writer) error { return nil }
 func (m *movingServer) ImportStore(context.Context, string, io.Reader) error           { return nil }
+func (m *movingServer) DeleteStoreFiles(context.Context, string, []string) error       { return nil }
 func (m *movingServer) ImportData(_ context.Context, _ string, dir int, r io.Reader, strip int) error {
 	var in map[string]file
 	if strip > 0 { // a real tar stream, from a backup

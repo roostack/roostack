@@ -418,6 +418,11 @@ func (m *Manager) startApply(reason string, caddyFirst bool) {
 		// Other labs' stores live on the server offering storage.
 		if n.Identity().ID == m.Guests().GuestServer(context.Background()) {
 			a.Guests, a.GuestAddr = m.Guests().guestStores(context.Background())
+		} else if mv, ok := m.GuestMove(context.Background()); ok && mv.From == id {
+			// The server other labs' backups moved from keeps answering
+			// them (their link and the guest API, without their stores)
+			// until it leaves, so each hears where they went.
+			_, a.GuestAddr = m.Guests().guestStores(context.Background())
 		}
 		a.Storage = m.storageFor(context.Background(), id)
 		a.Libraries = m.librariesFor(context.Background(), id)
