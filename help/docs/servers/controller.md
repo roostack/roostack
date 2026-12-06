@@ -61,8 +61,9 @@ again. Nothing in the lab will have changed.
 
 ## Backups and the recovery key
 
-The recovery key goes with the job: the server running the lab is the only
-one that has it. The old server will get a backup key of its own, added to
+Roostack will move the recovery key to the new server running the lab and
+delete it from the old one: the server running the lab is the only one
+that has it. The old server will get a backup key of its own, added to
 its backups before the switch, so its backups carry on, with the backups
 made before still there.
 

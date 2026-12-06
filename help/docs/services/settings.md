@@ -274,8 +274,8 @@ nightly backup, Roostack will update them as it does automatic updates,
 whatever each service's own choice below says. Until then, the page and
 each service's page will say so, with **Cancel**. If a server's nightly
 backup doesn't finish, Roostack will try its updates again the next night,
-and if a newer version comes meanwhile, the choice will go: have a look at
-the new one first. A server without backups set up has no nightly backup to
+and if a newer version comes meanwhile, Roostack will cancel the choice:
+have a look at the new one first. A server without backups set up has no nightly backup to
 wait for, so its services can only update now.
 
 ### Updating by itself
@@ -288,8 +288,8 @@ Tell me
     and you'll apply them.
 
 Fixes
-:   Fix releases and improved Roostack packages for the same version will go
-    on by themselves.
+:   Roostack will install fix releases and improved Roostack packages for
+    the same version by itself.
 
 Fixes and features
 :   Not new major versions, which can change how the app works.

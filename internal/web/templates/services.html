@@ -67,7 +67,7 @@
   <form method="post" action="/services/removed/{{.ServerID}}/{{.Name}}/delete">
     <p>Roostack will delete these folders on {{.Server}} for good, with everything in them{{if ge .Size 0}} ({{size .Size}}){{end}}:</p>
     <ul>{{range .Dirs}}<li><code>{{.}}</code></li>{{end}}</ul>
-    <p>The passwords and keys Roostack kept for it will go too, so installing it again will start afresh.</p>
+    <p>Roostack will delete the passwords and keys it kept for it too, so installing it again will start afresh.</p>
     {{if eq $.OpenDelete .DialogID}}<p class="hint">{{if .Backups}}{{.Backups}} {{if eq .Backups 1}}backup still has{{else}}backups still have{{end}} it, the oldest from {{date .Oldest}}: you could restore it from one of them until they're pruned.
       {{- else}}No backup has it.{{end}}</p>
     {{else}}<p class="hint">Backups made before now will still have it until they're pruned.</p>{{end}}

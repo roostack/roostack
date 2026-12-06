@@ -37,8 +37,8 @@ of only one server.
       there: tick that you'll move it, and once everything has moved
       Roostack will offer it as the new computer's main backup;
     - when the old server is the lab's way in for public services (a cloud
-      server that visitors come in through), where the way in will go
-      (below);
+      server that visitors come in through), how visitors will reach
+      public services once the old server is out of the lab (below);
     - what you'll need to change on your router.
 4. Enter your password and a code from your authenticator app, and choose
    **Start moving**.
