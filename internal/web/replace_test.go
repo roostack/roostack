@@ -272,3 +272,60 @@ func TestReplacePlanLibraries(t *testing.T) {
 		t.Errorf("steps: %+v", steps)
 	}
 }
+
+// Backups other servers keep on the old server's disk: copied unless the
+// Owner chooses Don't copy (the only choice when they can't be), and the
+// old server's own only if ticked.
+func TestReplacePlanStored(t *testing.T) {
+	h, fm := loggedIn(t, auth.RoleOwner)
+	h.setSetup(&fakeSetup{p: allDone})
+	fm.servers = []manager.Server{{ID: "n-1", Name: "nuc", Controller: true, This: true, Reachable: true}}
+	h.server.Network = &fakeNetwork{}
+	fr := &fakeReplace{check: ReplaceCheck{Old: "n-1", OldName: "nuc", New: "n-2", NewName: "nuc-2025",
+		Checks: []HandoverCheckItem{{OK: true, Text: "nuc-2025 has room"}},
+		Stored: []manager.ReplaceStored{
+			{ServerID: "n-4", Name: "pi", Folder: "n-4", Main: true, Size: 190 << 30, Last: time.Now()},
+			{ServerID: "n-5", Name: "nas-box", Folder: "n-5", Size: 120 << 30, Problem: "nas-box backs up to nuc-2025 already, so these can't be copied there too"},
+			{ServerID: "n-1", Name: "nuc", Folder: "n-1", Own: true, Size: 85 << 30},
+		}}}
+	h.server.Replace = fr
+
+	_, body := h.get("/servers/n-1/replace/n-2")
+	for _, want := range []string{"Backups kept on nuc", "pi and nas-box back up to nuc's disk", "204.0 GB", "Last backup", "Copy them to nuc-2025",
+		`name="store-n-4" value="copy" checked`, "nas-box backs up to nuc-2025 already", `name="store-n-5" value="leave" checked`,
+		"nuc's own backups", `name="own-store" value="1" >`, "pi's backups will stay on nuc's disk, where the lab can't reach them",
+		"won't have a main backup until you choose", "Its main backup\n", "will also carry on in them on its own disk"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the plan doesn't say %q", want)
+		}
+	}
+	if strings.Contains(body, `name="store-n-5" value="copy"`) {
+		t.Error("offered to copy what can't be")
+	}
+
+	u, _ := h.store.ListUsers(context.Background())
+	full, _ := h.store.UserByUsername(context.Background(), u[0].Username)
+	code := func(n int) string {
+		c, _ := authkit.TOTPCode(full.TOTPSecret, nowFunc().Add(time.Duration(n)*30*time.Second))
+		return c
+	}
+	_, body = h.post("/servers/n-1/replace/n-2", url.Values{"store-n-5": {"copy"}, "password": {"a long password"}, "code": {code(1)}}, h.srv.URL)
+	if len(fr.started) != 0 || !strings.Contains(body, "choose Don&#39;t copy them") {
+		t.Fatalf("started copying what can't be: %+v", fr.started)
+	}
+	h.post("/servers/n-1/replace/n-2", url.Values{"store-n-5": {"leave"}, "own-store": {"1"}, "password": {"a long password"},
+		"code": {code(1)}}, h.srv.URL)
+	if len(fr.started) != 1 || !slices.Equal(fr.started[0].Leave, []string{"n-5"}) || !fr.started[0].OwnStore {
+		t.Fatalf("started: %+v", fr.started)
+	}
+	steps := replaceSteps(replace.Plan{OldName: "nuc", NewName: "nuc-2025",
+		Stored: []replace.Stored{{Server: "n-4", Name: "pi"}, {Server: "n-1", Name: "nuc", Own: true}},
+		Done:   []string{replace.StepBackups, replace.StepStore}, Now: replace.StoredStep("n-4")})
+	if len(steps) < 3 || steps[1].Text != "Backups kept on nuc copied" || steps[2].Text != "Switching pi&#39;s backups to nuc-2025" && steps[2].Text != "Switching pi's backups to nuc-2025" ||
+		steps[2].State != "now" {
+		t.Errorf("steps: %+v", steps)
+	}
+	if len(steps) > 3 && strings.Contains(steps[3].Text, "nuc's backups to") {
+		t.Errorf("the old server's own backups got a switch step: %+v", steps)
+	}
+}

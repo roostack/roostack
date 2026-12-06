@@ -1,7 +1,9 @@
 package node
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -27,6 +29,10 @@ type noteRequest struct{ Note string }
 // commitRequest says why the data already there is kept (CommitData). A
 // controller from before 2026-10-23 sends none: kept.BeforeMove.
 type commitRequest struct{ Why kept.Why }
+
+// maxStorePaths bounds the list of files an export of a backup store's
+// folder is asked for (about a million paths).
+const maxStorePaths = 128 << 20
 
 // Mover asks the server to move its services' data.
 func (r *Remote) Mover() Mover { return r }
@@ -100,6 +106,48 @@ func (r *Remote) LibrarySize(ctx context.Context, name string) (int64, error) {
 
 func (r *Remote) ImportLibrary(ctx context.Context, folder string, body io.Reader) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, r.URL+"/v1/library-files?folder="+url.QueryEscape(folder), body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-tar")
+	resp, err := r.streamClient().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return wireError(labnet.DecodeResponse(resp, nil))
+}
+
+func (r *Remote) StoreFiles(ctx context.Context, folder string) ([]StoreFile, error) {
+	var out []StoreFile
+	err := r.call(ctx, http.MethodGet, "/v1/backup-store/"+url.PathEscape(folder)+"/files", nil, &out)
+	return out, err
+}
+
+func (r *Remote) ExportStore(ctx context.Context, folder string, paths []string, w io.Writer) error {
+	b, err := json.Marshal(paths)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.URL+"/v1/backup-store/"+url.PathEscape(folder)+"/export", bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := r.streamClient().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return wireError(labnet.DecodeResponse(resp, nil))
+	}
+	_, err = io.Copy(w, resp.Body)
+	return err
+}
+
+func (r *Remote) ImportStore(ctx context.Context, folder string, body io.Reader) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, r.URL+"/v1/backup-store/"+url.PathEscape(folder)+"/files", body)
 	if err != nil {
 		return err
 	}
@@ -226,7 +274,26 @@ func (s *Server) moveRoutes(mux *http.ServeMux, handle handleFunc) {
 		return nil
 	})
 
+	stream("POST /v1/backup-store/{folder}/export", func(w http.ResponseWriter, r *http.Request, mv Mover) error {
+		var paths []string
+		if err := json.NewDecoder(io.LimitReader(r.Body, maxStorePaths)).Decode(&paths); err != nil {
+			return err
+		}
+		w.Header().Set("Content-Type", "application/x-tar")
+		return mv.ExportStore(r.Context(), r.PathValue("folder"), paths, w)
+	})
+	stream("PUT /v1/backup-store/{folder}/files", func(w http.ResponseWriter, r *http.Request, mv Mover) error {
+		if err := mv.ImportStore(r.Context(), r.PathValue("folder"), r.Body); err != nil {
+			return err
+		}
+		labnet.WriteJSON(w, http.StatusOK, okReply{true})
+		return nil
+	})
+
 	move := capRoute(handle, mover)
+	move("GET /v1/backup-store/{folder}/files", func(mv Mover, r *http.Request) (any, error) {
+		return mv.StoreFiles(r.Context(), r.PathValue("folder"))
+	})
 	move("GET /v1/libraries/{name}/size", func(mv Mover, r *http.Request) (any, error) {
 		return mv.LibrarySize(r.Context(), r.PathValue("name"))
 	})

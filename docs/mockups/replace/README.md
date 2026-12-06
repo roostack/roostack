@@ -22,6 +22,7 @@ bar at the bottom to go through the pages.
 | `add.html` | Step 1: install Roostack on the new computer and join it with a code |
 | `plan.html` | Step 2: the checks, what will move and how, the new computer's backups, what the person will need to do, and the password and code |
 | `libraries.html` | Step 2's media libraries (2026-12-06): a folder on the old server's disk to copy, a drive to move, a share added again, and one no service reads |
+| `store.html` | Step 2's backups other servers keep on the old server (2026-12-06): copied, then each server switched; Don't copy; the old server's own, optional |
 | `progress.html` | Step 3: moving one thing at a time |
 | `done.html` | Step 4: what to check, then **Take nuc out of the lab** |
 
@@ -108,3 +109,21 @@ before its first backup.
    in one click with the same name and settings.
 3. **When:** every library is copied first, before any service moves.
 
+
+## Backups other servers keep on the old server (decided 2026-12-06)
+
+`store.html`. The maintainer's choices:
+
+1. **Copy, then switch each server:** everything is copied while the
+   servers carry on backing up. Then, one server at a time, Roostack waits
+   until it isn't backing up, copies what arrived since, checks, and
+   switches it, so no server misses a night's backup. (Not chosen: pausing
+   every server's backups for one copy.)
+2. **The check:** the new server checks each file against its name (restic
+   names files after their SHA-256) as it arrives, then the controller runs
+   `restic check`. (Not chosen: `restic check` alone, or `--read-data`.)
+3. **Don't copy them** is offered for each server: its backups stay on the
+   old server's disk, and taking the old server out records a main backup
+   as lost, as when any server is removed.
+4. **The old server's own backups** there are copied only if the Owner
+   ticks it: backing up to yourself is worth less, so it's the exception.

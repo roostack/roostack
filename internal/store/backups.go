@@ -90,6 +90,17 @@ func (s *Store) AdoptBackupRuns(ctx context.Context, repositories map[string]str
 	return tx.Commit()
 }
 
+// MoveBackupRuns gives the runs that went to the repository at from the
+// address to instead: the same repository, copied to another server
+// (replacing the server that kept it), so its results follow it.
+func (s *Store) MoveBackupRuns(ctx context.Context, from, to string) error {
+	if from == "" || to == "" || from == to {
+		return nil
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE backup_runs SET repository = ? WHERE repository = ?`, to, from)
+	return err
+}
+
 func (s *Store) scanBackup(row *sql.Row) (*BackupRun, error) {
 	var r BackupRun
 	var started, finished int64

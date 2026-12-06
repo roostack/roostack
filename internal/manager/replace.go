@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"roostack.cloud/roostack/internal/activity"
@@ -58,6 +57,10 @@ type ReplaceFacts struct {
 	Libraries []ReplaceLibrary
 	// Places are where the old server backs up, its main backup first.
 	Places []ReplacePlace
+	// Stored are the backups kept in the old server's backup store, and
+	// StoredBytes other servers' that Roostack would copy.
+	Stored      []ReplaceStored
+	StoredBytes int64
 	// Blockers are jobs the old server does for others that the
 	// replacement can't move yet.
 	Blockers []string
@@ -118,19 +121,12 @@ func (m *Manager) ReplaceFacts(ctx context.Context, old, new string) (ReplaceFac
 		f.Places = append(f.Places, m.replacePlace(ctx, old, new, c.Ref, c.Title, false))
 	}
 
-	// Jobs it does for others.
-	if m.BackupStore != nil {
-		targets, _ := m.BackupStore.BackupTargets(ctx)
-		copies, _ := m.BackupStore.BackupCopies(ctx)
-		var others []string
-		for _, t := range append(targets, copies...) {
-			if t.StoreHost == old && t.ServerID != old && !slices.Contains(others, m.nameOf(t.ServerID)) {
-				others = append(others, m.nameOf(t.ServerID))
-			}
-		}
-		if len(others) > 0 {
-			f.Blockers = append(f.Blockers, fmt.Sprintf("%s back up to %s's disk, which Roostack can't move yet: choose another place on "+
-				"their Backups pages first", words.And(others), m.nameOf(old)))
+	// Backups kept on its disk (replacestore.go): other servers' are
+	// copied unless the Owner chooses otherwise, so they count.
+	f.Stored = m.replaceStored(ctx, old, new)
+	for _, st := range f.Stored {
+		if !st.Own && st.Problem == "" && st.Size > 0 {
+			f.StoredBytes += st.Size
 		}
 	}
 	if g := m.Guests(); g != nil && g.GuestServer(ctx) == old {
@@ -226,14 +222,23 @@ func (m *Manager) BeginTakeOver(ctx context.Context, old, new string, say func(s
 type TakeOverPlace struct {
 	Ref, Title string
 	Main       bool
+	// From is the old server's place, if it isn't Ref: its own disk,
+	// whose backups were copied to the new server's (replacestore.go).
+	From string
 }
 
 // TakeOverPlaces are the old server's places that the new one can use
 // too and hasn't finished taking over (the old server's record there
-// goes last), its main backup first.
-func (m *Manager) TakeOverPlaces(ctx context.Context, old, new string) []TakeOverPlace {
+// goes last), its main backup first. own: the old server's backups on
+// its own disk were copied to the new server's, so it carries on there.
+func (m *Manager) TakeOverPlaces(ctx context.Context, old, new string, own bool) []TakeOverPlace {
 	var out []TakeOverPlace
+	oldDisk := destination.New(destination.Server, old)
 	add := func(ref, title string, main bool) {
+		if own && ref == oldDisk {
+			out = append(out, TakeOverPlace{Ref: destination.New(destination.Server, new), Title: m.nameOf(new) + "'s own disk", Main: main, From: ref})
+			return
+		}
 		if p := m.replacePlace(ctx, old, new, ref, title, main); p.Usable {
 			out = append(out, TakeOverPlace{Ref: ref, Title: title, Main: main})
 		}
@@ -264,7 +269,7 @@ func (m *Manager) TakeOver(ctx context.Context, old, new string, p TakeOverPlace
 	if choice == nil {
 		return fmt.Errorf("%s can't back up to %s", m.nameOf(new), inSentence(p.Title))
 	}
-	before, _ := m.recordAt(ctx, old, p.Ref)
+	before, _ := m.recordAt(ctx, old, cmp.Or(p.From, p.Ref))
 	act := m.Activity.Start(activity.BackupSetupFor(new), fmt.Sprintf("%s taking over %s's backups at %s", m.nameOf(new), m.nameOf(old), inSentence(p.Title)))
 	mine, main := m.recordAt(ctx, new, p.Ref)
 	switch {
@@ -279,8 +284,17 @@ func (m *Manager) TakeOver(ctx context.Context, old, new string, p TakeOverPlace
 			err = m.setUpCopy(ctx, act, new, n, *choice)
 		}
 	}
+	if err == nil && p.From != "" {
+		// Copied from the old server's disk: checked as other servers'
+		// backups copied there are.
+		act.Step("Checking the backups copied from %s", m.nameOf(old))
+		now, _ := m.recordAt(ctx, new, p.Ref)
+		if err = m.checkStored(ctx, now); err != nil {
+			err = fmt.Errorf("checking the backups copied from %s: %w", m.nameOf(old), err)
+		}
+	}
 	if err == nil && before.ServerID != "" {
-		err = m.forgetTakenOver(ctx, act, old, new, before, main)
+		err = m.forgetTakenOver(ctx, act, old, new, before, p.Ref, main)
 	}
 	act.Finish(err)
 	return err
@@ -289,8 +303,8 @@ func (m *Manager) TakeOver(ctx context.Context, old, new string, p TakeOverPlace
 // forgetTakenOver forgets the old server's record at a place the new one
 // has taken over, keeping when its backups there started, and takes its
 // key in the repository away.
-func (m *Manager) forgetTakenOver(ctx context.Context, act *activity.Log, old, new string, before store.BackupTarget, main bool) error {
-	now, _ := m.recordAt(ctx, new, before.Provider)
+func (m *Manager) forgetTakenOver(ctx context.Context, act *activity.Log, old, new string, before store.BackupTarget, ref string, main bool) error {
+	now, _ := m.recordAt(ctx, new, ref)
 	if repo, err := m.adminRepo(ctx, now); err == nil {
 		if n, err := repo.RemoveKeysOf(ctx, old); err != nil {
 			act.Printf("Couldn't take %s's key away there: %s", m.nameOf(old), words.FirstLine(err.Error()))

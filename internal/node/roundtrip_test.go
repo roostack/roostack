@@ -228,6 +228,20 @@ func (f rtNode) ImportLibrary(_ context.Context, folder string, r io.Reader) err
 	f.rec("ImportLibrary", folder, string(data))
 	return err
 }
+func (f rtNode) StoreFiles(_ context.Context, folder string) ([]StoreFile, error) {
+	f.rec("StoreFiles", folder)
+	return []StoreFile{{Path: "lab/config", Size: 155}}, nil
+}
+func (f rtNode) ExportStore(_ context.Context, folder string, paths []string, w io.Writer) error {
+	f.rec("ExportStore", folder, paths)
+	_, err := io.WriteString(w, rtTar)
+	return err
+}
+func (f rtNode) ImportStore(_ context.Context, folder string, r io.Reader) error {
+	data, err := io.ReadAll(r)
+	f.rec("ImportStore", folder, string(data))
+	return err
+}
 func (f rtNode) ListData(_ context.Context, s string, dir int) ([]string, error) {
 	f.rec("ListData", s, dir)
 	return []string{"a", "b/c"}, nil
@@ -769,6 +783,15 @@ func TestRoundTrip(t *testing.T) {
 			[]rtCall{call("LibrarySize", "films")}, int64(4096)},
 		{"ImportLibrary", func() (any, error) { return nil, r.ImportLibrary(ctx, "/srv/my films", strings.NewReader(rtTar)) },
 			[]rtCall{call("ImportLibrary", "/srv/my films", rtTar)}, nil},
+		{"StoreFiles", func() (any, error) { return r.StoreFiles(ctx, "s2") },
+			[]rtCall{call("StoreFiles", "s2")}, []StoreFile{{Path: "lab/config", Size: 155}}},
+		{"ExportStore", func() (any, error) {
+			var buf bytes.Buffer
+			err := r.ExportStore(ctx, "s2", []string{"lab/config", "lab/keys/ab"}, &buf)
+			return buf.String(), err
+		}, []rtCall{call("ExportStore", "s2", []string{"lab/config", "lab/keys/ab"})}, rtTar},
+		{"ImportStore", func() (any, error) { return nil, r.ImportStore(ctx, "s2", strings.NewReader(rtTar)) },
+			[]rtCall{call("ImportStore", "s2", rtTar)}, nil},
 		{"ListData", func() (any, error) { return r.ListData(ctx, "immich", 1) },
 			[]rtCall{call("ListData", "immich", 1)}, []string{"a", "b/c"}},
 		{"PruneData", func() (any, error) { return nil, r.PruneData(ctx, "immich", 1, []string{"a"}) },
@@ -1019,6 +1042,9 @@ func TestRoundTripWithout(t *testing.T) {
 		"ExportLibrary":  func() error { return r.ExportLibrary(ctx, "films", io.Discard) },
 		"LibrarySize":    func() error { _, err := r.LibrarySize(ctx, "films"); return err },
 		"ImportLibrary":  func() error { return r.ImportLibrary(ctx, "/srv/films", strings.NewReader("")) },
+		"StoreFiles":     func() error { _, err := r.StoreFiles(ctx, "s2"); return err },
+		"ExportStore":    func() error { return r.ExportStore(ctx, "s2", nil, io.Discard) },
+		"ImportStore":    func() error { return r.ImportStore(ctx, "s2", strings.NewReader("")) },
 		"ListData":       func() error { _, err := r.ListData(ctx, "immich", 0); return err },
 		"PruneData":      func() error { return r.PruneData(ctx, "immich", 0, nil) },
 		"CommitData":     func() error { _, err := r.CommitData(ctx, "immich", kept.BeforeMove); return err },

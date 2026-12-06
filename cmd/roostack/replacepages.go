@@ -123,6 +123,7 @@ func (r *replacer) ReplaceCheck(ctx context.Context, old, new string, a web.Hand
 	}
 	check.Services, check.Places = facts.Services, facts.Places
 	check.Libraries, check.LibraryBytes = facts.Libraries, facts.LibraryBytes
+	check.Stored = facts.Stored
 	if addrs := c.mgr.ServerHomeAddresses(ctx, old); len(addrs) > 0 {
 		check.OldAddress = addrs[0]
 	}
@@ -160,10 +161,19 @@ func (r *replacer) ReplaceCheck(ctx context.Context, old, new string, a web.Hand
 		add(false, fmt.Sprintf("%s already runs services: choose a server that runs none, or a new computer", n.Name))
 	}
 	data := sizeOr(facts.Needed) + " of " + o.Name + "'s data"
+	var copies []string
 	if facts.LibraryBytes > 0 {
-		data = fmt.Sprintf("%s of %s's services and %s of media libraries to copy", sizeOr(facts.Needed), o.Name, units.Bytes(facts.LibraryBytes))
+		copies = append(copies, units.Bytes(facts.LibraryBytes)+" of media libraries")
 	}
-	switch needed := facts.Needed + facts.LibraryBytes; {
+	if facts.StoredBytes > 0 {
+		copies = append(copies, units.Bytes(facts.StoredBytes)+" of other servers' backups")
+	}
+	if len(copies) > 0 {
+		data = fmt.Sprintf("%s of %s's services and %s to copy", sizeOr(facts.Needed), o.Name, words.And(copies))
+	}
+	check.Free = facts.Free
+	check.Needed = facts.Needed + facts.LibraryBytes + facts.StoredBytes
+	switch needed := check.Needed; {
 	case facts.Free < 0:
 		add(true, fmt.Sprintf("Roostack couldn't find out how much room %s has: %s will move", n.Name, data))
 	case needed > facts.Free:
@@ -295,6 +305,23 @@ func (r *replacer) StartReplace(ctx context.Context, old, new string, s web.Repl
 		}
 		l := check.Libraries[i]
 		p.Libraries = append(p.Libraries, replace.Library{Name: l.Name, Title: l.Title, Size: l.Size})
+	}
+	for _, st := range check.Stored {
+		copied := !slices.Contains(s.Leave, st.ServerID)
+		if st.Own {
+			copied = s.OwnStore
+		}
+		if !copied {
+			continue
+		}
+		if st.Problem != "" {
+			return usererr.New("%s: choose Don't copy them.", words.Capitalise(st.Problem))
+		}
+		p.Stored = append(p.Stored, replace.Stored{Server: st.ServerID, Name: st.Name, Folder: st.Folder, Size: st.Size, Own: st.Own})
+		if st.Own && st.Size > 0 && check.Free >= 0 && check.Needed+st.Size > check.Free {
+			return usererr.New("%s hasn't room for %s's own backups too: it has %s free, and they need %s more.",
+				check.NewName, check.OldName, units.Bytes(check.Free-check.Needed), units.Bytes(st.Size))
+		}
 	}
 	if check.Handover != nil {
 		a := check.Handover.Answers
@@ -458,7 +485,19 @@ func (r *replacer) TakeOverBackups(ctx context.Context, p replace.Plan, say func
 	if err := m.BeginTakeOver(ctx, p.Old, p.New, say); err != nil {
 		return err
 	}
-	places := m.TakeOverPlaces(ctx, p.Old, p.New)
+	// The old server's own backups on its disk, copied before anything
+	// moved: what it backed up since, now that it has stopped.
+	own, hasOwn := p.OwnStore()
+	if hasOwn {
+		size, err := m.SyncStore(ctx, p.Old, p.New, own.Folder)
+		if err != nil {
+			return fmt.Errorf("copying %s's own backups again: %w", p.OldName, err)
+		}
+		if size > 0 {
+			say(fmt.Sprintf("Copied %s of %s's own backups made since", units.Bytes(size), p.OldName))
+		}
+	}
+	places := m.TakeOverPlaces(ctx, p.Old, p.New, hasOwn)
 	for _, pl := range places {
 		if err := m.TakeOver(ctx, p.Old, p.New, pl); err != nil {
 			return fmt.Errorf("carrying on at %s: %w", pl.Title, err)
@@ -619,6 +658,31 @@ func (r *replacer) MoveDNS(ctx context.Context, p replace.Plan) (bool, error) {
 // CopyLibrary copies a media library to the new server, and adds it there.
 func (r *replacer) CopyLibrary(ctx context.Context, p replace.Plan, name string) error {
 	return r.c.mgr.CopyLibrary(ctx, p.Old, p.New, name)
+}
+
+// CopyStored copies the backups kept on the old server's disk that the
+// plan copies, all but what's arrived since an earlier try.
+func (r *replacer) CopyStored(ctx context.Context, p replace.Plan, say func(string)) error {
+	for _, st := range p.Stored {
+		whose := st.Name + "'s backups"
+		if st.Own {
+			whose = p.OldName + "'s own backups"
+		}
+		size, err := r.c.mgr.SyncStore(ctx, p.Old, p.New, st.Folder)
+		if err != nil {
+			return fmt.Errorf("copying %s: %w", whose, err)
+		}
+		if size > 0 {
+			say(fmt.Sprintf("Copied %s of %s", units.Bytes(size), whose))
+		}
+	}
+	return nil
+}
+
+// SwitchStored switches a server's backups kept on the old server's disk
+// over to the new one's.
+func (r *replacer) SwitchStored(ctx context.Context, p replace.Plan, server string, say func(string)) error {
+	return r.c.mgr.SwitchStored(ctx, p.Old, p.New, server, say)
 }
 
 // AddDriveLibrary adds old's library on a drive to new, once the drive is
