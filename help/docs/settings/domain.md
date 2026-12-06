@@ -375,7 +375,7 @@ records first.
 
 **From one roost.ac name to another,** Roostack Cloud will keep the old
 name working for those 30 days too (its records, and its certificate's
-renewals), then let it go, records and all: it will stay kept for your
-account for a year so that nobody else can take it. If the new name can't
+renewals), then delete its records and stop renewing its certificate: the
+name will stay kept for your account for a year so that nobody else can take it. If the new name can't
 be set up, your lab will keep the old one as it was.
 

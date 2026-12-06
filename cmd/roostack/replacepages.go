@@ -344,7 +344,7 @@ func (r *replacer) StartReplace(ctx context.Context, old, new string, s web.Repl
 		default:
 			i := slices.IndexFunc(ed.Others, func(e manager.EdgeServer) bool { return e.ID == s.Edge })
 			if i < 0 {
-				return usererr.New("Choose how visitors will reach public services once %s has gone.", check.OldName)
+				return usererr.New("Choose how visitors will reach public services once %s is out of the lab.", check.OldName)
 			}
 			p.EdgeTo, p.EdgeName = ed.Others[i].ID, ed.Others[i].Name
 			if ed.Manual {

@@ -82,7 +82,7 @@
     </section>
     {{with .OwnID}}
     <section class="card">
-      {{confirm (printf "/monitoring/checks/%s/remove" .) (printf "Remove the check %s? What Roostack kept about it will go too." $.Check.Name) "Remove check" "quiet danger"}}
+      {{confirm (printf "/monitoring/checks/%s/remove" .) (printf "Remove the check %s? Roostack will delete its results and outages too." $.Check.Name) "Remove check" "quiet danger"}}
     </section>
     {{end}}
   </div>
