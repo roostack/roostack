@@ -75,6 +75,10 @@ type BackupCopy struct {
 	KeyHint string `json:"key_hint,omitempty"`
 	// Drive is the drive it's on, if it's one.
 	Drive config.BackupDrive `json:"drive,omitzero"`
+	// RenamedFrom is the name it had: the same repository, copied to
+	// another server's backup store (replacing the server that kept it),
+	// so it keeps its key, key hint, and results.
+	RenamedFrom string `json:"renamed_from,omitempty"`
 }
 
 // BackupDestination is a server's backup repository: where it is, the
@@ -94,6 +98,10 @@ type BackupDestination struct {
 	PrunedByController bool `json:"pruned_by_controller,omitempty"`
 	// Drive is the drive it's on, if it's one (backups check it's there).
 	Drive config.BackupDrive `json:"drive,omitzero"`
+	// MovedFrom is the address the repository had: the same repository,
+	// copied to another server's backup store (replacing the server that
+	// kept it), so its key hint and results follow it.
+	MovedFrom string `json:"moved_from,omitempty"`
 }
 
 // SSHAccess is the current SSH choice and who is connected now.
@@ -173,6 +181,9 @@ type HostSettings struct {
 	// UseSSH applies a new SSH choice without a restart: the firewall is
 	// rebuilt at once (Local.UseSSH). Without it, Roostack restarts.
 	UseSSH func(choice string)
+	// MoveRuns gives a repository's backup results its new address
+	// (store.MoveBackupRuns; optional).
+	MoveRuns func(ctx context.Context, from, to string) error
 
 	// mu guards Lab's SSH choice, which changes while running, and the
 	// last read of the SSH server.
@@ -379,6 +390,7 @@ func (h *HostSettings) SetBackupDestination(ctx context.Context, d BackupDestina
 		}
 	}
 	h.recordKeyHint(d.Repository, backup.KeyFile(h.Lab.Paths), d.KeyHint)
+	h.moved(ctx, d.MovedFrom, d.Repository, backup.KeyFile(h.Lab.Paths))
 	if err := config.Update(h.LabPath, func(l *config.Lab) {
 		l.Backup.Repository, l.Backup.Env, l.Backup.PrunedByController, l.Backup.Cloud = d.Repository, d.Env, d.PrunedByController, d.Cloud
 		l.Backup.Drive = d.Drive
@@ -419,6 +431,10 @@ func (h *HostSettings) SetBackupCopies(ctx context.Context, copies []BackupCopy)
 			return usererr.New("A backup copy needs a name and a repository.")
 		}
 		old, known := have[c.Name]
+		if was, ok := have[c.RenamedFrom]; ok && !known && c.RenamedFrom != "" {
+			old, known = was, true
+			h.moved(ctx, was.Repository, c.Repository, cmp.Or(was.KeyFile, backup.KeyFile(h.Lab.Paths)))
+		}
 		keyFile := old.KeyFile
 		if known && c.Key == "" && len(c.Env) == 0 {
 			c.Env = old.Env // a copy it has keeps its credentials
@@ -453,6 +469,27 @@ func (h *HostSettings) recordKeyHint(repository, keyFile, hint string) {
 	}
 	if err := backup.Hints(h.Lab.Paths).SetFor(repository, keyFile, hint); err != nil {
 		slog.Warn("recording a backup key hint", "repository", repository, "err", err)
+	}
+}
+
+// moved carries a repository's key hint and results over to its new
+// address, when it was copied to another server.
+func (h *HostSettings) moved(ctx context.Context, from, to, keyFile string) {
+	if from == "" || from == to {
+		return
+	}
+	if password, err := os.ReadFile(keyFile); err == nil {
+		hints := backup.Hints(h.Lab.Paths)
+		if id := hints.Get(from, password); id != "" {
+			if err := hints.Set(to, password, id); err != nil {
+				slog.Warn("carrying a backup key hint over", "repository", to, "err", err)
+			}
+		}
+	}
+	if h.MoveRuns != nil {
+		if err := h.MoveRuns(ctx, from, to); err != nil {
+			slog.Warn("carrying backup results over", "from", from, "to", to, "err", err)
+		}
 	}
 }
 

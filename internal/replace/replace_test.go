@@ -79,6 +79,14 @@ func (f *fakeOps) CopyLibrary(_ context.Context, _ Plan, name string) error {
 	return f.step("library " + name)
 }
 
+func (f *fakeOps) CopyStored(context.Context, Plan, func(string)) error {
+	return f.step("copy stored")
+}
+
+func (f *fakeOps) SwitchStored(_ context.Context, _ Plan, server string, _ func(string)) error {
+	return f.step("switch " + server)
+}
+
 func (f *fakeOps) MoveEdge(context.Context, Plan) (bool, error) {
 	return true, f.step("edge")
 }
@@ -132,6 +140,45 @@ func TestRunCopiesLibraries(t *testing.T) {
 		t.Fatalf("trying again\n got %q\nwant %q", ops.did, want)
 	}
 	if p.Now = LibraryStep("music"); p.Status() != "copying the media library Music" {
+		t.Errorf("status: %q", p.Status())
+	}
+}
+
+// Backups kept on the old server's disk: copied after the libraries,
+// then each other server switched over before any service moves; the old
+// server's own are copied but not switched (the take-over carries on in
+// them). A failed switch stops the plan, and Try again carries on there.
+func TestRunCopiesStored(t *testing.T) {
+	ctx := context.Background()
+	s := &memSettings{}
+	ops := &fakeOps{this: "n-0", fail: map[string]error{"switch n-5": errors.New("Roostack can't reach nas-box")}}
+	p := plan()
+	p.Libraries = []Library{{Name: "music", Title: "Music", Size: 1}}
+	p.Stored = []Stored{{Server: "n-4", Name: "pi", Folder: "n-4", Size: 190 << 30}, {Server: "n-5", Name: "nas-box", Folder: "n-5", Size: -1},
+		{Server: "n-0", Name: "nuc", Folder: "n-0", Size: 85 << 30, Own: true}}
+	Save(ctx, s, p)
+	r := &Runner{Settings: s, Ops: ops}
+	r.Run(ctx)
+	if p, _, _ = Load(ctx, s); p.Err != "The replacement stopped while switching nas-box's backups to nuc-2025: Roostack can't reach nas-box" {
+		t.Fatalf("after the failure: %+v", p)
+	}
+	if want := []string{"backups", "library music", "copy stored", "switch n-4", "switch n-5"}; !slices.Equal(ops.did, want) {
+		t.Fatalf("first\n got %q\nwant %q", ops.did, want)
+	}
+	p.Err, ops.did = "", nil
+	Save(ctx, s, p)
+	r.Run(ctx)
+	if want := []string{"switch n-5", "move vault copy", "move mealie copy", "move photos backup", "remove plex", "dns", "vpn", "take-over"}; !slices.Equal(ops.did, want) {
+		t.Fatalf("trying again\n got %q\nwant %q", ops.did, want)
+	}
+	p, _, _ = Load(ctx, s)
+	if !slices.ContainsFunc(p.Log, func(l Line) bool { return l.Text == "pi backs up to nuc-2025 now" }) {
+		t.Errorf("the switch isn't in the log: %+v", p.Log)
+	}
+	if own, ok := p.OwnStore(); !ok || own.Server != "n-0" {
+		t.Errorf("own store: %+v %v", own, ok)
+	}
+	if p.Now = StoredStep("n-4"); p.Status() != "switching pi's backups to nuc-2025" {
 		t.Errorf("status: %q", p.Status())
 	}
 }

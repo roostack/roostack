@@ -23,6 +23,7 @@ import (
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/maintenance"
 	"roostack.cloud/roostack/internal/node"
+	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/usererr"
 	"roostack.cloud/roostack/internal/words"
@@ -430,11 +431,20 @@ func (m *Manager) createRepository(ctx context.Context, act *activity.Log, serve
 	// Carrying on in the folder of the server it replaced: the repository
 	// is there already, with the moved services' history.
 	carryOn := false
-	if folder != serverID {
+	for deadline := time.Now().Add(storeReady); folder != serverID; {
 		ictx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		_, err := admin.Keys(ictx)
 		cancel()
 		carryOn = err == nil
+		// A store that has just started may not answer yet: one copied
+		// there from the server it replaced (replacestore.go) has the
+		// repository already.
+		if carryOn || kind != destination.Server || errors.Is(err, backup.ErrNoRepository) || time.Now().After(deadline) {
+			break
+		}
+		if !sleep.For(ctx, 5*time.Second) {
+			return fail(ctx.Err())
+		}
 	}
 	if carryOn {
 		act.Step("Carrying on in %s's backups there", m.nameOf(folder))

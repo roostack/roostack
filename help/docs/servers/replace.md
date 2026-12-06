@@ -28,6 +28,8 @@ of only one server.
       later. A service that can't move, such as one reading a media
       library that isn't on the new computer yet, can only be removed;
     - the old server's media libraries (below);
+    - other servers' backups kept on the old server's disk, and the old
+      server's own there (below);
     - when the old server runs the lab, the same questions as
       [Make another server the lab controller](controller.md);
     - where the new computer will carry on with the old server's backups
@@ -64,6 +66,27 @@ backup straight away.
 
 Services that have moved won't be backed up again until then, so it's
 best to let the replacement run straight through.
+
+## Backups other servers keep on it
+
+When other servers back up to the old server's disk, Roostack will copy
+their backups to the new computer, so they'll carry on there with all
+their history. It will copy them first, before any service moves, while
+those servers carry on backing up as usual. Then, one server at a time,
+it will wait until that server isn't backing up, copy what's arrived
+since, check every file, and switch the server to the new computer, so no
+server will miss a night's backup.
+
+For a server whose backups you'd rather not copy, choose **Don't copy
+them**. Its backups will stay on the old server's disk, where the lab
+can't reach them once the old server is out. If they were its main
+backup, choose a new place on its Backups page: Roostack will remind you
+under Needs attention.
+
+The old server's own backups on its disk aren't copied unless you tick
+**Copy … own backups too**. Then the new computer will carry on in them
+on its own disk. Backups on the same computer won't help if that computer
+fails, so a place elsewhere matters more.
 
 ## Media libraries
 
@@ -119,8 +142,9 @@ that can't be undone: the old server will stop being part of the lab and
 keep nothing of it. Its disk will still have what it had, so erase it
 before you give it away or recycle it.
 
-The backups the old server made are part of the new computer's now (apart
-from those on its own disk), so you can still restore a service from them.
+The backups the old server made are part of the new computer's now, so
+you can still restore a service from them, apart from those on its own
+disk that you didn't copy: they stay on that disk.
 
 ??? info "Technical details"
     The plan is kept in the controller's database (the setting `replace`),
@@ -151,6 +175,18 @@ from those on its own disk), so you can still restore a service from them.
     agent only makes the empty folder for it, under `/mnt`, `/media` or
     `/srv`, and never takes over a folder that's there already.
 
-    Not yet: moving a backup store other servers use, or other labs'
-    backups to the new computer. The plan's
-    checks say when one of those stops it.
+    Backups kept on the old server are in its backup store
+    (`/srv/roostack/backups`, served by restic's rest-server), one folder
+    per server. They're copied file by file, as Roostack's own user, who
+    owns both stores. Restic names every file but a repository's config
+    after its contents' SHA-256 and never changes one, so the new computer
+    checks each file against its name as it arrives, and a second pass
+    copies only what's new. Lock files aren't copied, and the weekly
+    removal of old backups waits while a replacement runs. Before a server
+    is switched, the lab controller runs `restic check` on its copy; if
+    that fails, the server stays on the old store. Switching gives the
+    server a new password for the new store and the new address; its
+    restic key stays the same, and its results follow it.
+
+    Not yet: other labs' backups that the old server keeps. The plan's
+    checks say when they stop it.

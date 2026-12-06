@@ -67,6 +67,14 @@ type Mover interface {
 	LibrarySize(ctx context.Context, name string) (int64, error)
 	ExportLibrary(ctx context.Context, name string, w io.Writer) error
 	ImportLibrary(ctx context.Context, folder string, r io.Reader) error
+	// StoreFiles lists a server's folder in this server's backup store,
+	// ExportStore writes some of its files as a tar stream, and
+	// ImportStore writes them into that folder here, each checked against
+	// its name (storecopy.go): copying another server's backups when
+	// replacing the server that keeps them.
+	StoreFiles(ctx context.Context, folder string) ([]StoreFile, error)
+	ExportStore(ctx context.Context, folder string, paths []string, w io.Writer) error
+	ImportStore(ctx context.Context, folder string, r io.Reader) error
 	// DataSize is roughly how much data it has, in bytes.
 	DataSize(ctx context.Context, service string) (int64, error)
 	// LoadDumps stops the service, loads its databases from the dumps in

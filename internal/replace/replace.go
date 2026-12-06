@@ -1,6 +1,7 @@
 // Package replace swaps one of the lab's servers for another (SPEC.md
 // §10.1, "Replace this server"; mock-ups in docs/mockups/replace): the old
 // server is backed up first, the media libraries Roostack copies follow,
+// then other servers' backups kept on its disk, copied and switched over,
 // its services move to the new one at a time,
 // smallest first, the lab controller's job follows if the old server had
 // it, then the lab's DNS server, VPN, and way in for public services,
@@ -73,6 +74,11 @@ type Plan struct {
 	// disk that Roostack copies to the same folders on the new one,
 	// first, before any service moves.
 	Libraries []Library `json:"libraries,omitempty"`
+	// Stored are backups kept in the old server's backup store that
+	// Roostack copies to the new server's: other servers', switched over
+	// one at a time once copied, and the old server's own if the Owner
+	// chose, which the new server carries on in at the take-over.
+	Stored []Stored `json:"stored,omitempty"`
 	// Controller: the old server runs the lab, so the job moves too, with
 	// the hand-over's answers.
 	Controller bool     `json:"controller,omitempty"`
@@ -123,6 +129,27 @@ type Library struct {
 	Size int64 `json:"size"`
 }
 
+// Stored is one server's backups in the old server's backup store.
+type Stored struct {
+	Server string `json:"server"`
+	Name   string `json:"name"`
+	// Folder is its folder in the store; Size its files in bytes (-1 if
+	// unknown). Own: the old server's.
+	Folder string `json:"folder"`
+	Size   int64  `json:"size"`
+	Own    bool   `json:"own,omitempty"`
+}
+
+// OwnStore is the old server's own backups on its disk, if Roostack
+// copies them.
+func (p Plan) OwnStore() (Stored, bool) {
+	i := slices.IndexFunc(p.Stored, func(s Stored) bool { return s.Own })
+	if i < 0 {
+		return Stored{}, false
+	}
+	return p.Stored[i], true
+}
+
 // Handover is what the hand-over needs from the Owner (web.HandoverAnswers
 // with RouterOK).
 type Handover struct {
@@ -143,6 +170,7 @@ type Line struct {
 // Steps other than services'.
 const (
 	StepBackups  = "backups" // backing the old server up first
+	StepStore    = "store"   // copying backups kept on its disk
 	StepHandover = "handover"
 	StepOldDrive = "old-drive"
 	StepDNS      = "dns"
@@ -153,6 +181,10 @@ const (
 
 // LibraryStep is the step copying a media library.
 func LibraryStep(name string) string { return "library:" + name }
+
+// StoredStep is the step switching a server's backups kept on the old
+// server's disk over to the new one.
+func StoredStep(server string) string { return "stored:" + server }
 
 // ServiceStep is the step moving (or removing) a service.
 func ServiceStep(name string) string { return "service:" + name }
@@ -174,6 +206,13 @@ func (p Plan) Status() string {
 		return "handing " + p.OldName + "'s backups to " + p.NewName
 	case p.Now == StepHandover:
 		return "making " + p.NewName + " the lab controller"
+	case p.Now == StepStore:
+		return "copying backups kept on " + p.OldName + " to " + p.NewName
+	}
+	for _, st := range p.Stored {
+		if p.Now == StoredStep(st.Server) {
+			return "switching " + st.Name + "'s backups to " + p.NewName
+		}
 	}
 	for _, l := range p.Libraries {
 		if p.Now == LibraryStep(l.Name) {
@@ -302,6 +341,13 @@ type Ops interface {
 	// CopyLibrary copies a media library in a folder on the old server's
 	// disk to the same folder on the new one, and adds it there.
 	CopyLibrary(ctx context.Context, p Plan, name string) error
+	// CopyStored copies the backups in p.Stored to the new server's
+	// backup store, all but what's arrived since an earlier try, and says
+	// how much it copied.
+	CopyStored(ctx context.Context, p Plan, say func(string)) error
+	// SwitchStored switches a server's backups in the old server's store
+	// over to the new one's (manager.SwitchStored).
+	SwitchStored(ctx context.Context, p Plan, server string, say func(string)) error
 	// MoveService moves a service to the new server, and waits.
 	MoveService(ctx context.Context, name, to, way string) error
 	// RemoveService takes a service out of the lab, its backups kept.
@@ -463,6 +509,26 @@ func (r *Runner) Run(ctx context.Context) {
 			return
 		}
 		done(step, l.Title+" copied")
+	}
+	if len(p.Stored) > 0 && !p.Did(StepStore) {
+		start(StepStore, fmt.Sprintf("Copying backups kept on %s to %s while they carry on as usual", p.OldName, p.NewName))
+		if err := r.Ops.CopyStored(ctx, p, say); err != nil {
+			fail("copying backups kept on "+p.OldName, err)
+			return
+		}
+		done(StepStore, "Backups kept on "+p.OldName+" copied")
+	}
+	for _, st := range p.Stored {
+		step := StoredStep(st.Server)
+		if st.Own || p.Did(step) {
+			continue
+		}
+		start(step, fmt.Sprintf("Switching %s's backups to %s", st.Name, p.NewName))
+		if err := r.Ops.SwitchStored(ctx, p, st.Server, say); err != nil {
+			fail("switching "+st.Name+"'s backups to "+p.NewName, err)
+			return
+		}
+		done(step, fmt.Sprintf("%s backs up to %s now", st.Name, p.NewName))
 	}
 	for _, it := range p.Services {
 		step := ServiceStep(it.Name)

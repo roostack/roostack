@@ -238,6 +238,29 @@ func TestBackupRuns(t *testing.T) {
 	}
 }
 
+// TestMoveBackupRuns: a repository copied to another server keeps its
+// results at its new address; other repositories' stay.
+func TestMoveBackupRuns(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	now := time.Now()
+	from, to := "rest:http://100.96.0.2:8000/s2/lab", "rest:http://100.96.0.3:8000/s2/lab"
+	s.RecordBackup(ctx, BackupRun{Started: now, Finished: now, OK: true, SnapshotID: "aaa", Repository: from})
+	s.RecordBackup(ctx, BackupRun{Started: now, Finished: now, OK: true, SnapshotID: "bbb", Repository: "/mnt/a"})
+	if err := s.MoveBackupRuns(ctx, from, to); err != nil {
+		t.Fatal(err)
+	}
+	if last, _, _ := s.LastBackup(ctx, to); last == nil || last.SnapshotID != "aaa" {
+		t.Errorf("at the new address: %+v", last)
+	}
+	if last, _, _ := s.LastBackup(ctx, from); last != nil {
+		t.Errorf("still at the old address: %+v", last)
+	}
+	if last, _, _ := s.LastBackup(ctx, "/mnt/a"); last == nil || last.SnapshotID != "bbb" {
+		t.Errorf("another repository: %+v", last)
+	}
+}
+
 // TestAdoptBackupRuns: runs recorded by role before repositories were
 // (destination "" the main backup, else a copy's name) get the repository
 // that role has in lab.yaml, once, so nothing shown before is lost.

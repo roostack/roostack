@@ -79,7 +79,8 @@ func newLocal(ctx context.Context, lab config.Lab, labPath string, id nodeid.Ide
 					time.Local = loc
 				}
 			},
-			Restart: restart,
+			Restart:  restart,
+			MoveRuns: st.MoveBackupRuns,
 		},
 	}
 	// A new SSH choice rebuilds the firewall at once, without a restart.

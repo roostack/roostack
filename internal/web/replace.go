@@ -15,6 +15,7 @@ import (
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/replace"
 	"roostack.cloud/roostack/internal/usererr"
+	"roostack.cloud/roostack/internal/words"
 )
 
 // Replacing one of the lab's servers with another (SPEC.md §10.1,
@@ -76,6 +77,13 @@ type ReplaceCheck struct {
 	Libraries    []manager.ReplaceLibrary
 	LibraryBytes int64
 	OldAddress   string
+	// Stored are the backups kept in the old server's backup store:
+	// other servers', which Roostack will copy unless the Owner leaves
+	// them, and the old server's own, copied if the Owner chooses.
+	Stored []manager.ReplaceStored
+	// Free is the new server's free space (-1 if unknown), and Needed
+	// what the plan will copy there before the old server's own backups.
+	Free, Needed int64
 	// Todo is what the Owner will need to do, and Reminders the same for
 	// the last page, once everything has moved.
 	Todo      []HandoverStay
@@ -107,6 +115,34 @@ func (c ReplaceCheck) Ready() bool {
 	return c.Handover == nil || c.Handover.Ready()
 }
 
+// StoredSize is the size of the backups kept on the old server that
+// Roostack will copy unless the Owner leaves them (0 if unknown).
+func (c ReplaceCheck) StoredSize() int64 {
+	var n int64
+	for _, st := range c.Stored {
+		if !st.Own && st.Problem == "" && st.Size > 0 {
+			n += st.Size
+		}
+	}
+	return n
+}
+
+// StoredOthers are the other servers backing up to the old server's disk.
+func (c ReplaceCheck) StoredOthers() []string {
+	var out []string
+	for _, st := range c.Stored {
+		if !st.Own {
+			out = append(out, st.Name)
+		}
+	}
+	return out
+}
+
+// OwnStored reports whether the old server backs up to its own disk.
+func (c ReplaceCheck) OwnStored() bool {
+	return slices.ContainsFunc(c.Stored, func(st manager.ReplaceStored) bool { return st.Own })
+}
+
 // ChecksPass reports whether every check passed (the hand-over's
 // addresses are the form's to require).
 func (c ReplaceCheck) ChecksPass() bool {
@@ -127,7 +163,11 @@ type ReplaceStart struct {
 	// Copy are the libraries in folders on the old server's disk that
 	// Roostack will copy (their names).
 	Copy []string
-	By   string
+	// Leave are the servers whose backups on the old server's disk
+	// Roostack won't copy; OwnStore: it will copy the old server's own.
+	Leave    []string
+	OwnStore bool
+	By       string
 }
 
 // ReplaceDone is what the last page says before the old server goes.
@@ -295,6 +335,8 @@ func (s *Server) renderReplacePlan(w http.ResponseWriter, r *http.Request, statu
 	data["Removing"] = r.Form["remove"]
 	data["EdgeChoice"] = r.FormValue("edge")
 	data["LibraryChoice"] = func(name string) string { return r.FormValue("lib-" + name) }
+	data["StoreChoice"] = func(server string) string { return r.FormValue("store-" + server) }
+	data["OwnStoreChoice"] = r.FormValue("own-store") != ""
 	data["StepUp"] = stepUpView{Ask: true, Code: currentUser(r) != nil && currentUser(r).TOTPSecret != ""}
 	if status != http.StatusOK {
 		w.WriteHeader(status)
@@ -325,6 +367,17 @@ func (s *Server) replacePlanSubmit(w http.ResponseWriter, r *http.Request) {
 		again(http.StatusBadRequest, problem)
 		return
 	}
+	var leave []string
+	for _, st := range c.Stored {
+		switch {
+		case st.Own:
+		case r.FormValue("store-"+st.ServerID) == "leave":
+			leave = append(leave, st.ServerID)
+		case st.Problem != "":
+			again(http.StatusBadRequest, words.Capitalise(st.Problem)+": choose Don't copy them.")
+			return
+		}
+	}
 	if !c.Ready() {
 		again(http.StatusBadRequest, "Roostack can't replace "+c.OldName+" yet: see the checks.")
 		return
@@ -338,7 +391,8 @@ func (s *Server) replacePlanSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	start := ReplaceStart{RouterOK: routerOK, DriveMove: r.FormValue("drive") != "", Remove: remove, Edge: r.FormValue("edge"), Copy: copyLibs, By: u.Username}
+	start := ReplaceStart{RouterOK: routerOK, DriveMove: r.FormValue("drive") != "", Remove: remove, Edge: r.FormValue("edge"), Copy: copyLibs,
+		Leave: leave, OwnStore: r.FormValue("own-store") != "", By: u.Username}
 	if c.Handover != nil {
 		start.HandoverAnswers = c.Handover.Answers
 	}
@@ -443,6 +497,14 @@ func replaceSteps(p replace.Plan) []replaceStep {
 	add(replace.StepBackups, "Backing "+p.OldName+" up first", p.OldName+"'s backup before the move (the log below says how it went)")
 	for _, l := range p.Libraries {
 		add(replace.LibraryStep(l.Name), "Copying the media library "+l.Title, l.Title+" copied")
+	}
+	if len(p.Stored) > 0 {
+		add(replace.StepStore, "Copying backups kept on "+p.OldName+" to "+p.NewName, "Backups kept on "+p.OldName+" copied")
+	}
+	for _, st := range p.Stored {
+		if !st.Own {
+			add(replace.StoredStep(st.Server), "Switching "+st.Name+"'s backups to "+p.NewName, st.Name+" backs up to "+p.NewName)
+		}
 	}
 	for _, it := range p.Services {
 		if it.Way == replace.Remove {

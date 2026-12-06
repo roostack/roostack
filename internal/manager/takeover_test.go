@@ -87,7 +87,7 @@ func TestTakeOverBackups(t *testing.T) {
 	if m.BackupFolder(ctx, newID) != oldID || !old.settings.stopped {
 		t.Fatalf("folder %q, the old server stopped: %v", m.BackupFolder(ctx, newID), old.settings.stopped)
 	}
-	places := m.TakeOverPlaces(ctx, oldID, newID)
+	places := m.TakeOverPlaces(ctx, oldID, newID, false)
 	if len(places) != 2 || !places[0].Main || places[0].Ref != "server:n-0000000001" || places[1].Ref != destination.Cloud {
 		t.Fatalf("places: %+v", places)
 	}
@@ -144,10 +144,10 @@ func TestTakeOverBackups(t *testing.T) {
 		t.Errorf("the old server's password won while both records were there")
 	}
 	nw.settings.dest = nil
-	if left := m.TakeOverPlaces(ctx, oldID, newID); len(left) != 1 || !left[0].Main {
+	if left := m.TakeOverPlaces(ctx, oldID, newID, false); len(left) != 1 || !left[0].Main {
 		t.Fatalf("left halfway: %+v", left)
 	}
-	if err := m.TakeOver(ctx, oldID, newID, m.TakeOverPlaces(ctx, oldID, newID)[0]); err != nil {
+	if err := m.TakeOver(ctx, oldID, newID, m.TakeOverPlaces(ctx, oldID, newID, false)[0]); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, ok := m.BackupTargetOf(ctx, oldID); ok || nw.settings.dest != nil {
@@ -158,7 +158,7 @@ func TestTakeOverBackups(t *testing.T) {
 	}
 
 	// Done: nothing left to take over, and beginning again changes nothing.
-	if left := m.TakeOverPlaces(ctx, oldID, newID); len(left) != 0 {
+	if left := m.TakeOverPlaces(ctx, oldID, newID, false); len(left) != 0 {
 		t.Errorf("left: %+v", left)
 	}
 	old.settings.stopped = false
