@@ -319,6 +319,51 @@ func Become(ctx context.Context, stateDir, selfID string, ag WireGuardAgent) err
 	return ClearPending(stateDir)
 }
 
+// Promote makes this server the lab's controller from a replica whose
+// state it has installed (SPEC.md §10.1, "Promotion"): a controller's
+// certificate in epoch from the lab's certificate authority (now here),
+// and the controller's membership, keeping its own address. The caller
+// restarts Roostack, which then runs the hub, with the controller's
+// address beside its own (Hub.SyncPeers).
+func Promote(stateDir, selfID, labName string, epoch int) error {
+	m, inLab, err := LoadMembership(stateDir)
+	if err != nil {
+		return err
+	}
+	if !inLab || m.Role != config.RoleNode {
+		return errors.New("only one of the lab's servers can take over from the controller")
+	}
+	if epoch <= m.Epoch {
+		return fmt.Errorf("the lab is in epoch %d already", m.Epoch)
+	}
+	if _, err := os.Stat(filepath.Join(CADir(stateDir), "ca.key")); err != nil {
+		return fmt.Errorf("the lab's certificate authority isn't here: %w", err)
+	}
+	ca, err := LoadOrCreateCA(CADir(stateDir), labName)
+	if err != nil {
+		return err
+	}
+	id := Identity{Dir: IdentityDir(stateDir)}
+	csr, err := id.CSR(selfID)
+	if err != nil {
+		return err
+	}
+	cert, _, err := ca.IssueController(csr, selfID, epoch, m.Addr)
+	if err != nil {
+		return err
+	}
+	if err := id.Save(cert, CertPEM(ca.Cert)); err != nil {
+		return err
+	}
+	next := Membership{Role: config.RoleController, Addr: m.Addr, PrefixBits: m.PrefixBits, Epoch: epoch}
+	if err := next.Save(stateDir); err != nil {
+		return err
+	}
+	os.Remove(filepath.Join(IdentityDir(stateDir), "assignment.json"))
+	ClearPending(stateDir)
+	return ClearFallback(stateDir)
+}
+
 // PlanOptions are how a hand-over reaches the next controller.
 type PlanOptions struct {
 	// Endpoint is where the servers that dial the hub will reach next

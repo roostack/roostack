@@ -41,6 +41,7 @@ import (
 
 const controllerUsage = `Usage:
   roostack controller hand-over <server> [-endpoint host:port] [-dial host:port]
+  roostack controller promote    (roostack controller promote -h says more)
 
 Hands the lab's controller's job to another server in the lab
 (docs/CONTROLLER-HANDOVER-PLAN.md): it will run Roostack's pages, keep the
@@ -60,6 +61,9 @@ while the lab's state is copied; services keep running on every server.
 `
 
 func controllerCmd(args []string) error {
+	if len(args) > 0 && args[0] == "promote" {
+		return promoteCmd(args[1:])
+	}
 	if len(args) < 2 || args[0] != "hand-over" {
 		fmt.Print(controllerUsage)
 		return errors.New("controller: say hand-over and the server")

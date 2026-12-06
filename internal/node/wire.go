@@ -39,6 +39,8 @@ type WireAssignment struct {
 	GuestAddr string                  `json:"guest_addr,omitempty"`
 	// Links are its direct links to other servers (nil: unchanged).
 	Links *agent.Links `json:"links,omitempty"`
+	// Successors are where it would look for a promoted controller.
+	Successors []Successor `json:"successors,omitempty"`
 	// Edge makes it the lab's edge (SPEC.md §10.5).
 	Edge *caddy.EdgeConfig `json:"edge,omitempty"`
 	// PortForwards are the public ports it sends on to another server
@@ -142,7 +144,7 @@ type WireProxied struct {
 // from the lab's own copy (SPEC.md §8.3.1).
 func Encode(lab config.Lab, a Assignment, version int64) (WireAssignment, error) {
 	w := WireAssignment{Version: version, Lab: a.Lab,
-		Secrets: a.Secrets, SetUp: a.SetUp, Storage: a.Storage, Guests: a.Guests, GuestAddr: a.GuestAddr, Links: a.Links, Edge: a.Edge,
+		Secrets: a.Secrets, SetUp: a.SetUp, Storage: a.Storage, Guests: a.Guests, GuestAddr: a.GuestAddr, Links: a.Links, Successors: a.Successors, Edge: a.Edge,
 		PortForwards: a.PortForwards, Tunnels: a.Tunnels, Libraries: a.Libraries, People: a.People, Relay: a.Relay, Glances: a.Glances, Reason: a.Reason}
 	enc := func(s state.Service) (WireService, error) {
 		in, err := s.Instance.Marshal()
@@ -175,7 +177,7 @@ func Encode(lab config.Lab, a Assignment, version int64) (WireAssignment, error)
 // Decode turns a wire assignment back into one, checking every file.
 func Decode(w WireAssignment) (Assignment, error) {
 	a := Assignment{Lab: w.Lab, Secrets: w.Secrets, SetUp: w.SetUp, Storage: w.Storage, Guests: w.Guests, GuestAddr: w.GuestAddr,
-		Links: w.Links, Edge: w.Edge, PortForwards: w.PortForwards, Tunnels: w.Tunnels, Libraries: w.Libraries, People: w.People, Relay: w.Relay, Glances: w.Glances, Reason: w.Reason}
+		Links: w.Links, Successors: w.Successors, Edge: w.Edge, PortForwards: w.PortForwards, Tunnels: w.Tunnels, Libraries: w.Libraries, People: w.People, Relay: w.Relay, Glances: w.Glances, Reason: w.Reason}
 	dec := func(ws WireService) (state.Service, error) {
 		p, err := pkgspec.Parse(ws.Package)
 		if err != nil {

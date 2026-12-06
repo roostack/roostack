@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -171,4 +172,38 @@ func (s *Server) replicaRoutes(mux *http.ServeMux, handle handleFunc) {
 		info, has, err := k.ReplicaInfo(r.Context())
 		return replicaReply{info, has}, err
 	})
+}
+
+// Successor is one of the lab's other servers, as a server would look for
+// a controller promoted from a replica: its ID and name, its key on
+// Roostack's network, and where this server can reach it (host:port; it
+// listens there once it runs the lab).
+type Successor struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Key      string `json:"key"`
+	Endpoint string `json:"endpoint"`
+}
+
+// Successors are the lab's other servers this one would look for a
+// promoted controller among, from its latest assignment.
+func (n *Local) Successors() []Successor {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return slices.Clone(n.assignment.Successors)
+}
+
+// LinkKeys are the keys of this server's direct links to other servers,
+// from its latest assignment: peers on its link that aren't the hub.
+func (n *Local) LinkKeys() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.assignment.Links == nil {
+		return nil
+	}
+	var out []string
+	for _, p := range n.assignment.Links.Peers {
+		out = append(out, p.PublicKey)
+	}
+	return out
 }

@@ -179,7 +179,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 			log.Info("the new controller never answered, so this server is following the old one again")
 			restart()
 		}
-	}, log)
+	}, func() { seekController(context.Background(), lab, local, ag, restart, log) }, log)
 	// Offering storage for other labs: their requests go to the controller.
 	go serveGuestAPI(ctx, local, m, labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}, log)
 	// Its Caddy's walls, serving directly, ask the controller's sign-in
@@ -221,6 +221,28 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 	return nil
 }
 
+// seekController looks for a controller promoted from a replica among the
+// lab's other servers (labnet.Seek), and follows it, restarting Roostack.
+func seekController(ctx context.Context, lab config.Lab, local *node.Local, ag *agent.Client, restart func(), log *slog.Logger) {
+	var candidates []labnet.Candidate
+	for _, s := range local.Successors() {
+		candidates = append(candidates, labnet.Candidate{ID: s.ID, Key: s.Key, Endpoint: s.Endpoint})
+	}
+	if len(candidates) == 0 {
+		return
+	}
+	log.Info("the controller has been silent, so this server is looking for one promoted from a replica")
+	ok, err := labnet.Seek(ctx, lab.Paths.StateDir, ag, candidates, local.LinkKeys(), nil)
+	if err != nil {
+		log.Error("looking for a promoted controller", "err", err)
+		return
+	}
+	if ok {
+		log.Info("following a controller promoted from a replica")
+		restart()
+	}
+}
+
 // followHandover follows a pending hand-over to another controller, then
 // restarts Roostack so that every part of it takes the new one.
 func followHandover(ctx context.Context, lab config.Lab, st *store.Store, ag *agent.Client, restart func(), log *slog.Logger) {
@@ -254,14 +276,14 @@ func later(a, b time.Time) time.Time {
 // pullAssignments fetches the node's assignment from the controller. With
 // a pending hand-over, a controller silent for labnet.FollowSilence means
 // the switch has happened without this server, so it follows (follow).
-func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, api *node.Server, follow, followBack func(), log *slog.Logger) {
+func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, api *node.Server, follow, followBack, seek func(), log *slog.Logger) {
 	tlsConf, err := labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}.ClientTLS(m.ControllerID)
 	if err != nil {
 		log.Error("reaching the controller", "err", err)
 		return
 	}
 	client := &http.Client{Timeout: time.Minute, Transport: &http.Transport{TLSClientConfig: tlsConf}}
-	heard := time.Now()
+	heard, sought := time.Now(), time.Time{}
 	for {
 		wait := pullEvery
 		if err := pull(ctx, client, m, api); err != nil {
@@ -275,6 +297,11 @@ func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, a
 				// silent since: it never took over, and the old one has
 				// taken the job back.
 				followBack()
+			} else if silent && time.Since(later(heard, api.Heard())) > labnet.SeekSilence && time.Since(sought) > labnet.SeekSilence {
+				// No hand-over: the controller may be gone, and another
+				// server promoted from its replica.
+				sought = time.Now()
+				seek()
 			}
 		} else {
 			heard = time.Now()
