@@ -53,3 +53,45 @@ Its own backups will stay where they are.
     secrets saved in it, to the new server. "Remove and delete its backups"
     runs `restic forget --prune` on every snapshot tagged
     `service=<name>`, in every repository the recovery key opens.
+
+## When the server that runs the lab is gone
+
+The lab's controller, the server that runs Roostack's pages and keeps the
+lab's settings and people, can be gone for good too. Every other server
+keeps a copy of the lab for this, sealed with your recovery key, so you
+can run the lab from one of them instead:
+
+1. Wait at least 10 minutes after the controller stopped answering. A
+   server that's only switched off will come back by itself.
+2. Open another server's own page at `https://<its address>:8443`, from
+   your home network (or from anywhere, for a cloud server). Your browser
+   will warn about its certificate once, as it did during setup.
+3. It says when its copy of the lab was made: changes after that won't
+   be there. Enter the lab's **recovery key**, an Owner's username,
+   password, and code, tick that the old controller won't come back, and
+   choose **Run the lab from *server***.
+
+That server will run the lab a minute later, and the other servers will
+find it by themselves within about 20 minutes. If visitors come in through
+your router's port forward, change it to forward ports 443 and 80 to the
+new server: until then, your public services and Roostack's pages from
+outside won't be reachable.
+Sign in with the same username, password, and code. Then restore the
+services that ran on the old controller onto another server, as above.
+
+If the old controller comes back, turn it off or wipe it: it may not
+notice that another server has taken over, and two servers must never
+both run the lab.
+
+??? info "Technical details"
+    Every hour the controller sends each server its state (settings,
+    people, the lab's certificate authority, and secrets), sealed with the
+    recovery key, which only the controller keeps. Taking over opens it,
+    checks the sign-in against the people in it, and makes the server the
+    controller in the next epoch. A server that hasn't heard from its
+    controller for 10 minutes tries each of the lab's other servers, and
+    follows only one whose certificate the lab's authority signed for a
+    newer epoch. The new controller also marks the old one's backups, so
+    that it stands down at its next backup if it can reach them. The same
+    is `sudo roostack controller promote` on the server.
+

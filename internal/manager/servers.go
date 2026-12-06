@@ -310,7 +310,7 @@ func (m *Manager) startApply(reason string, caddyFirst bool) {
 	refused := m.cloudRefused(services)
 	m.refused.Store(&refused)
 	m.sendCloudPublic()
-	lab := node.LabContext{Domain: m.Lab.Domain, Email: m.Lab.Email, Name: m.labNow().Name, TestAddress: m.Lab.TestAddress(), NoSharing: pub.NoSharing || !pub.SharingAsked,
+	lab := node.LabContext{Domain: m.Lab.Domain, Email: m.Lab.Email, Name: m.labNow().Name, ControllerName: m.nameOf(m.Lab.NodeID), TestAddress: m.Lab.TestAddress(), NoSharing: pub.NoSharing || !pub.SharingAsked,
 		StatusPage: m.StatusPageOn(), Pause: pause, Refused: refused, DomainItself: m.labNow().DomainItself}
 	devices, people := m.vpnDevices(context.Background(), services)
 	lab.Devices = devices
