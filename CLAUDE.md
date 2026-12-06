@@ -63,6 +63,7 @@ CONTRIBUTING.md's "Writing" applies to everything you write: British English, sh
 - **Habits and standing facts stay in the present simple** (2026-10-23): a routine that always runs ("Every minute, Roostack checks that each service answers at its address"), what Roostack is ("Roostack runs useful services on a computer you own"), and a fact that always holds ("Codes change every 30 seconds"). Field help takes the future, since it says what will happen once a package uses the field: "Roostack will create a random value".
 - **Commas where grammar needs them, not for a pause** (2026-10-23). There's no comma before a clause of purpose ("once the current job has finished so that it isn't interrupted") or before "because" after the main clause. Keep one after an opening clause, before "so" when it means "and so", around a "which" that adds detail, and wherever leaving it out would let the sentence be misread.
 - **The Oxford comma** (2026-10-23): a list of three or more takes a comma before its last "and" or "or": "Roostack will stop the service, turn its addresses off, and say so on its page, under Needs attention, and by email."
+- **Say what actually happens** (2026-12-06): no vague verbs such as "go" for an outcome. Not "pi's backups on nuc will go with nuc" but "pi's backups will stay on nuc's disk, where the lab can't reach them once nuc is out" (or "will be deleted", whichever is true).
 
 Examples the user approved (2026-10-23; all 37 are in [docs/wording-examples.md](docs/wording-examples.md), which the wave 4 batches follow):
 
