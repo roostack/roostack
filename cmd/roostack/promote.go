@@ -20,6 +20,7 @@ import (
 	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/podman"
 	"roostack.cloud/roostack/internal/store"
+	"roostack.cloud/roostack/internal/usererr"
 )
 
 const promoteUsage = `Usage:
@@ -129,20 +130,31 @@ func stty(arg string) error {
 }
 
 // promote makes this server the lab's controller from its replica, with
-// Roostack stopped here (handover.StageReplica, CheckOwner,
-// PreparePromotion, Install, labnet.Promote).
+// Roostack stopped here, from the command line.
 func promote(ctx context.Context, labPath string, a promoteAnswers, say func(string, ...any)) error {
 	lab, err := config.Load(labPath)
 	if err != nil {
 		return err
 	}
+	st, err := store.Open(lab.Paths.DatabaseFile())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	return promoteWith(ctx, lab, labPath, st, a, say)
+}
+
+// promoteWith makes this server the lab's controller from its replica
+// (handover.StageReplica, CheckOwner, PreparePromotion, Install,
+// labnet.Promote), with its database st; the caller restarts Roostack.
+func promoteWith(ctx context.Context, lab config.Lab, labPath string, st *store.Store, a promoteAnswers, say func(string, ...any)) error {
 	stateDir := lab.Paths.StateDir
 	m, inLab, err := labnet.LoadMembership(stateDir)
 	if err != nil {
 		return err
 	}
 	if !inLab || m.Role != config.RoleNode {
-		return errors.New("this server runs the lab already, or isn't in one")
+		return usererr.New("This server runs the lab already, or isn't in one.")
 	}
 	self, err := nodeid.LoadOrCreate(stateDir)
 	if err != nil {
@@ -151,7 +163,7 @@ func promote(ctx context.Context, labPath string, a promoteAnswers, say func(str
 	file, _ := node.ReplicaFiles(stateDir)
 	info, has, err := (&node.Local{Lab: lab}).ReplicaInfo(ctx)
 	if err != nil || !has {
-		return errors.Join(errors.New("this server has no copy of the lab"), err)
+		return errors.Join(usererr.New("This server has no copy of the lab."), err)
 	}
 	sealed, err := os.ReadFile(file)
 	if err != nil {
@@ -165,10 +177,15 @@ func promote(ctx context.Context, labPath string, a promoteAnswers, say func(str
 	dir := filepath.Join(staged, "lab")
 	say("Opening this server's copy of the lab")
 	old, err := handover.StageReplica(sealed, a.RecoveryKey, dir)
+	if errors.Is(err, handover.ErrReplicaKey) {
+		return usererr.New("That isn't this lab's recovery key (or this server's copy of the lab is damaged).")
+	}
 	if err != nil {
 		return err
 	}
-	if err := handover.CheckOwner(ctx, dir, a.Username, a.Password, a.Code, time.Now()); err != nil {
+	if err := handover.CheckOwner(ctx, dir, a.Username, a.Password, a.Code, time.Now()); errors.Is(err, handover.ErrNotOwner) {
+		return usererr.New("That isn't an Owner's username, password, and code in this lab.")
+	} else if err != nil {
 		return err
 	}
 	say("Taking over from %s, as it was at %s", old.Name, info.Made.Local().Format("Mon 2 Jan 15:04"))
@@ -176,11 +193,6 @@ func promote(ctx context.Context, labPath string, a promoteAnswers, say func(str
 	if err := handover.PreparePromotion(ctx, dir, self.ID, old, note); err != nil {
 		return err
 	}
-	st, err := store.Open(lab.Paths.DatabaseFile())
-	if err != nil {
-		return err
-	}
-	defer st.Close()
 	if err := handover.Install(ctx, dir, lab.Paths, labPath, st, podman.NewSecrets()); err != nil {
 		return fmt.Errorf("putting the lab's state in place: %w", err)
 	}

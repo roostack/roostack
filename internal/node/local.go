@@ -770,6 +770,9 @@ func (n *Local) applyOnce(ctx context.Context) (err error) {
 	n.mu.Lock()
 	servers := n.labServers
 	roles.SetupPort = n.setupPort
+	if n.Lab.IsNode() {
+		roles.ServerPage = config.SetupPort
+	}
 	n.mu.Unlock()
 	if lab := n.lab(a); servers != nil && n.Firewall != nil && lab.OverlayAddr != "" && !lab.IsNode() && lab.Firewall.SSH != "" {
 		members, err := servers(ctx)

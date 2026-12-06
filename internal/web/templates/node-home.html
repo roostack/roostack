@@ -2,6 +2,12 @@
 {{define "content"}}
 <section class="card narrow">
   <h1>{{.Name}}</h1>
+  {{if .Promoted}}
+  {{notice "ok" (printf "%s runs %s now. Roostack is starting again here as the lab's controller, which takes a minute." .Name (or .Lab "the lab"))}}
+  <p>Sign in with the same username, password, and code. The other servers will find {{.Name}} by themselves within about 20 minutes.
+    If visitors come in through your router's port forward, change it to forward ports 443 and 80 to {{.Name}}.</p>
+  {{with .UI}}<p><a class="button" href="{{.}}">Open the lab</a></p>{{end}}
+  {{else}}
   {{with .Fenced}}
   {{if eq .Reason "removed"}}
   {{notice "error" "This server was removed from its lab (it couldn't be reached at the time), and its services were restored elsewhere. It's no longer backing up into the lab's storage. Switch it off or wipe it and add it to the lab again."}}
@@ -9,8 +15,42 @@
   {{notice "error" (printf "%s. Switch this copy off or wipe it and add it to the restored lab." .Message)}}
   {{end}}
   {{end}}
+  {{$p := .Promote}}
+  {{if and $p.Silent (not $p.Replica.IsZero)}}
+  <div class="notice notice-warn" role="status"><p><strong>{{.Name}} can't reach {{or $p.Controller "the server that runs the lab"}}, which runs
+    {{or .Lab "the lab"}}, since {{when $p.Since}}.</strong> Its services are still running, but the lab's pages, backups' schedule, and
+    updates are on {{or $p.Controller "that server"}}.</p></div>
+  <p>If {{or $p.Controller "it"}} is only switched off or has lost its network, wait: everything will carry on once it's back. If it's gone
+    for good (a dead disk, a cancelled cloud server), you can run the lab from {{.Name}} instead.</p>
+  <h2>Run the lab from {{.Name}}</h2>
+  <p>{{.Name}} has a copy of the lab from <strong>{{when $p.Replica}}</strong>: changes made after that, such as a new person or a changed
+    setting, won't be there. Services that ran on {{or $p.Controller "the old server"}} can be restored on another server from their
+    backups afterwards.</p>
+  {{with .Error}}{{notice "error" .}}{{end}}
+  <form method="post" action="/promote" class="stack">
+    <label>The lab's recovery key <input type="password" name="recovery_key" autocomplete="off" required
+      placeholder="The key you wrote down when you set up backups"></label>
+    <div class="field-row">
+      <label>An Owner's username <input name="username" value="{{.Username}}" autocomplete="username" autocapitalize="off" required></label>
+      <label>Their password <input type="password" name="password" autocomplete="current-password" required></label>
+    </div>
+    <label>Code from their authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code"></label>
+    <label class="check"><input type="checkbox" name="gone" value="1" required>
+      <span>{{or $p.Controller "The server that ran the lab"}} won't come back, or I've turned it off<small>If it comes back, turn it off or
+        wipe it: it may not notice that {{.Name}} has taken over, and two servers must never both run the lab.</small></span></label>
+    <div class="actions-row"><button type="submit">Run the lab from {{.Name}}</button></div>
+  </form>
+  <details class="technical"><summary>Technical details</summary>
+    <p>{{.Name}}'s copy is sealed with the recovery key, which only the lab's controller kept: the key opens it here, and nothing else
+      can. The username, password, and code are checked against the people in the copy. {{.Name}} then runs the lab in the next epoch,
+      and the lab's other servers find it by themselves within about 20 minutes. It's the same as
+      <code>sudo roostack controller promote</code> on {{.Name}}.</p>
+  </details>
+  {{else}}
   <p>This server is part of <strong>{{or .Lab "a Roostack lab"}}</strong>. Everything about it, its services, backups and
     settings, is managed from the lab{{with .UI}}: <a href="{{.}}">{{.}}</a> → <strong>Settings → Servers</strong>{{end}}.</p>
   {{with .UI}}<p><a class="button" href="{{.}}/servers">Open your lab</a></p>{{end}}
+  {{end}}
+  {{end}}
 </section>
 {{end}}

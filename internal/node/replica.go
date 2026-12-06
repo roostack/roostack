@@ -207,3 +207,11 @@ func (n *Local) LinkKeys() []string {
 	}
 	return out
 }
+
+// ControllerName is the name of the server that runs the lab, from this
+// server's latest assignment ("" if unknown).
+func (n *Local) ControllerName() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.assignment.Lab.ControllerName
+}

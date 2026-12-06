@@ -44,6 +44,10 @@ type Roles struct {
 	// SetupPort is the first-run setup pages' port while setup lasts, for
 	// the home network only (SPEC.md §6.3.2); 0 otherwise.
 	SetupPort int
+	// ServerPage is a node's own page's port (config.SetupPort), where the
+	// Owner can run the lab from it once its controller is gone (SPEC.md
+	// §10.1, "Promotion"); 0 for none.
+	ServerPage int
 	// VPN: the lab's VPN's devices connect to this server (SPEC.md
 	// §10.11), and their traffic may go on from here.
 	VPN bool
@@ -80,6 +84,12 @@ func Desired(lab config.Lab, services []*generate.Output, roles Roles) (fw agent
 	fw = agent.DefaultFirewall()
 	fw.SetupPort = roles.SetupPort
 	fw.Relayed = roles.Relayed && lab.IsNode()
+	if roles.ServerPage != 0 && lab.IsNode() {
+		// From anywhere: at home, the router keeps the internet out; a
+		// cloud server's Owner reaches it from wherever they are (the
+		// maintainer, 2026-12-07). Taking over needs the recovery key.
+		fw.Allow = append(fw.Allow, agent.Rule{Port: roles.ServerPage, Proto: "tcp", For: trust.Anyone, Reason: "this server's page"})
+	}
 	defer func() { fw = WithClosed(fw, lab.Public.Pause.Closed != nil) }()
 	fw.SSHFrom = map[string]string{config.SSHFromLAN: agent.FromLAN, config.SSHFromAny: agent.FromAny,
 		config.SSHOff: agent.FromOff}[ssh]

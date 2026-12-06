@@ -523,3 +523,24 @@ func TestDesiredLabDNS(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A node's own page, for taking the lab over, is open from anywhere; the
+// controller has no such page.
+func TestDesiredServerPage(t *testing.T) {
+	node := config.Default()
+	node.Role = config.RoleNode
+	page := func(fw agent.Firewall) bool {
+		return slices.ContainsFunc(fw.Allow, func(r agent.Rule) bool {
+			return r.Port == config.SetupPort && r.Proto == "tcp" && r.For == trust.Anyone
+		})
+	}
+	fw, _ := Desired(node, nil, Roles{ServerPage: config.SetupPort})
+	if !page(fw) || fw.Validate() != nil {
+		t.Errorf("a node's page: %+v %v", fw.Allow, fw.Validate())
+	}
+	ctl := config.Default()
+	ctl.Firewall.SSH = config.SSHFromLAN
+	if fw, _ := Desired(ctl, nil, Roles{ServerPage: config.SetupPort}); page(fw) {
+		t.Error("the controller opened a server page")
+	}
+}

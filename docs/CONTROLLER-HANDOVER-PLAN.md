@@ -80,7 +80,7 @@ The Owner only, with a second factor, as for other changes that touch the whole 
 
 ## Promotion, afterwards
 
-**Decided (2026-12-06), the maintainer:** the Owner takes over from a page on the server itself (`https://<its address>:8443`), shown only while it can't reach its controller, or with a command over SSH; the recovery key opens the replica and an Owner's username, password, and code are checked against the people in it; the other servers look for the new controller (each keeps a list of the others' addresses and, after 10 minutes without hearing from its controller, follows one that proves it's the controller for a higher epoch); replicas go out at most hourly when the lab's state has changed. **Built (2026-12-06): the replicas** (SPEC.md §10.1).
+**Decided (2026-12-06), the maintainer:** the Owner takes over from a page on the server itself (`https://<its address>:8443`), shown only while it can't reach its controller, or with a command over SSH; the recovery key opens the replica and an Owner's username, password, and code are checked against the people in it; the other servers look for the new controller (each keeps a list of the others' addresses and, after 10 minutes without hearing from its controller, follows one that proves it's the controller for a higher epoch); replicas go out at most hourly when the lab's state has changed. **Built (2026-12-06 and 07): the replicas, taking over (the command and the page), the other servers looking for the new controller, and the old one standing down when it can reach its backups** (SPEC.md §10.1). An old controller that can't reach them won't notice: an accepted limit (the maintainer, 2026-12-07).
 
 Once the hand-over works, promotion needs three more things:
 

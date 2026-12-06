@@ -69,6 +69,9 @@ type LabContext struct {
 	// Name is the lab's name (config.Lab), for an app's "Sign in with …"
 	// button (single sign-on).
 	Name string `json:"name,omitempty"`
+	// ControllerName is the name of the server that runs the lab, for a
+	// server's own page when it can't reach it.
+	ControllerName string `json:"controller_name,omitempty"`
 	// TestAddress: the domain is a test address (config.Lab), whose
 	// certificates come from Caddy's own authority, for a server serving
 	// directly.

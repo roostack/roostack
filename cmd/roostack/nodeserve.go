@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -53,6 +54,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 		data, _ := json.Marshal(w)
 		fsutil.WritePrivate(saved, data)
 	}}
+	contact := &controllerContact{api: api, heard: time.Now()}
 	// Removed from the lab: after replying (the reply needs WireGuard),
 	// drop the network and restart as a lab of its own.
 	api.Leave = func() {
@@ -165,7 +167,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 			}
 		}
 	}
-	go pullAssignments(ctx, lab, m, api, func() { followHandover(context.Background(), lab, st, ag, restart, log) }, func() {
+	go pullAssignments(ctx, lab, m, api, contact, func() { followHandover(context.Background(), lab, st, ag, restart, log) }, func() {
 		h, _, _ := labnet.LoadFallback(lab.Paths.StateDir)
 		ok, err := labnet.FollowBack(context.Background(), lab.Paths.StateDir, ag)
 		if err != nil {
@@ -200,7 +202,16 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 		v, _ := local.State.Setting(context.Background(), backup.FenceKey)
 		return backup.ParseFence(v)
 	}
-	if page, err := web.NodePage(local.ID.Name, m.LabName, m.UI, fenced); err == nil {
+	promoter := &pagePromoter{lab: lab, labPath: labPath, st: st, local: local, contact: contact, restart: restart, log: log}
+	if page, err := web.NodePage(local.ID.Name, m.LabName, m.UI, fenced, promoter); err == nil {
+		// Over HTTPS from other computers too, for taking the lab over.
+		var addrs []netip.Addr
+		for _, a := range labnet.HomeAddresses() {
+			if ip, err := netip.ParseAddr(a.IP); err == nil {
+				addrs = append(addrs, ip)
+			}
+		}
+		go serveServerPage(ctx, lab, page, addrs, log)
 		ui := &http.Server{Addr: fmt.Sprintf("%s:%d", lab.UIBind, lab.UIPort), Handler: page, ReadHeaderTimeout: 10 * time.Second}
 		go func() {
 			<-ctx.Done()
@@ -276,7 +287,8 @@ func later(a, b time.Time) time.Time {
 // pullAssignments fetches the node's assignment from the controller. With
 // a pending hand-over, a controller silent for labnet.FollowSilence means
 // the switch has happened without this server, so it follows (follow).
-func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, api *node.Server, follow, followBack, seek func(), log *slog.Logger) {
+func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, api *node.Server, contact *controllerContact,
+	follow, followBack, seek func(), log *slog.Logger) {
 	tlsConf, err := labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}.ClientTLS(m.ControllerID)
 	if err != nil {
 		log.Error("reaching the controller", "err", err)
@@ -305,6 +317,7 @@ func pullAssignments(ctx context.Context, lab config.Lab, m labnet.Membership, a
 			}
 		} else {
 			heard = time.Now()
+			contact.Heard()
 		}
 		if !sleep.For(ctx, wait) {
 			return

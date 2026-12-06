@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -109,7 +110,21 @@ const setupCertLife = 397 * 24 * time.Hour
 // addresses on the home network, named in the certificate (browsers warn
 // about a self-signed one anyway, but not about its name as well).
 func SetupCert(paths config.Paths, addrs []netip.Addr, now time.Time) (tls.Certificate, string, error) {
-	cert, err := tls.LoadX509KeyPair(paths.SetupCertFile(), paths.SetupKeyFile())
+	return selfSigned(paths.SetupCertFile(), paths.SetupKeyFile(), "Roostack setup", addrs, now)
+}
+
+// ServerPageCert is a server's own page's certificate (NodePage, on
+// config.SetupPort once the server is in a lab), made like the setup
+// pages' but kept apart from them, which go once setup is done.
+func ServerPageCert(paths config.Paths, addrs []netip.Addr, now time.Time) (tls.Certificate, string, error) {
+	return selfSigned(filepath.Join(paths.StateDir, "server-page.crt"), filepath.Join(paths.StateDir, "server-page.key"),
+		"Roostack server", addrs, now)
+}
+
+// selfSigned loads a self-signed certificate from certFile and keyFile,
+// or makes one named what (with the host's name) for addrs.
+func selfSigned(certFile, keyFile, what string, addrs []netip.Addr, now time.Time) (tls.Certificate, string, error) {
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err == nil && cert.Leaf != nil && now.Before(cert.Leaf.NotAfter) {
 		return cert, Fingerprint(cert.Leaf.Raw), nil
 	}
@@ -120,7 +135,7 @@ func SetupCert(paths config.Paths, addrs []netip.Addr, now time.Time) (tls.Certi
 	name, _ := os.Hostname()
 	// No SerialNumber: x509.CreateCertificate makes a random one.
 	tmpl := &x509.Certificate{
-		Subject:     pkix.Name{CommonName: "Roostack setup (" + name + ")"},
+		Subject:     pkix.Name{CommonName: what + " (" + name + ")"},
 		NotBefore:   now.Add(-time.Hour),
 		NotAfter:    now.Add(setupCertLife),
 		KeyUsage:    x509.KeyUsageDigitalSignature,
@@ -141,16 +156,16 @@ func SetupCert(paths config.Paths, addrs []netip.Addr, now time.Time) (tls.Certi
 		return tls.Certificate{}, "", err
 	}
 	// The key first, so a certificate on disk always has its key.
-	if err := fsutil.WritePrivate(paths.SetupKeyFile(), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})); err != nil {
+	if err := fsutil.WritePrivate(keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})); err != nil {
 		return tls.Certificate{}, "", err
 	}
 	// The certificate is public: the installer's message reads it for its
 	// fingerprint. fsutil writes through a new file, never through a
 	// symlink someone put there.
-	if err := fsutil.WriteFile(paths.SetupCertFile(), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
+	if err := fsutil.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
 		return tls.Certificate{}, "", err
 	}
-	cert, err = tls.LoadX509KeyPair(paths.SetupCertFile(), paths.SetupKeyFile())
+	cert, err = tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
 		return tls.Certificate{}, "", err
 	}

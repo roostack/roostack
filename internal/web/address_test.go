@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/dnsrecords"
 	"roostack.cloud/roostack/internal/labnet"
+	"roostack.cloud/roostack/internal/usererr"
 )
 
 // fakeNetwork makes join codes and remembers their addresses.
@@ -163,7 +165,7 @@ func TestSetupJoin(t *testing.T) {
 // manage it.
 func TestNodePage(t *testing.T) {
 	var fence *backup.Fence
-	h, err := NodePage("nas", "The Smiths' lab", "https://roost.lab.example.com", func() *backup.Fence { return fence })
+	h, err := NodePage("nas", "The Smiths' lab", "https://roost.lab.example.com", func() *backup.Fence { return fence }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,5 +192,63 @@ func TestNodePage(t *testing.T) {
 	resp.Body.Close()
 	if !strings.Contains(string(body), "This server was removed from its lab") {
 		t.Error("a removed server's page should say so")
+	}
+}
+
+// fakePromoter is a server's side of taking the lab over.
+type fakePromoter struct {
+	st   PromoteState
+	err  error
+	reqs []PromoteRequest
+}
+
+func (f *fakePromoter) PromoteState(context.Context) PromoteState { return f.st }
+func (f *fakePromoter) Promote(_ context.Context, r PromoteRequest) error {
+	f.reqs = append(f.reqs, r)
+	return f.err
+}
+
+// A server's page offers to run the lab from it only while its controller
+// has been silent and it has a replica; taking over needs the tick, and
+// says what went wrong.
+func TestNodePagePromote(t *testing.T) {
+	p := &fakePromoter{st: PromoteState{Controller: "nuc", Replica: time.Now().Add(-time.Hour)}}
+	h, err := NodePage("pi", "Smiths' lab", "https://home.smith.example", nil, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		return rec.Body.String()
+	}
+	post := func(v url.Values) (int, string) {
+		req := httptest.NewRequest(http.MethodPost, "/promote", strings.NewReader(v.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	if body := get(); strings.Contains(body, "Run the lab from pi") || !strings.Contains(body, "Open your lab") {
+		t.Error("offered to take over while the controller answers")
+	}
+	p.st.Silent, p.st.Since = true, time.Now().Add(-15*time.Minute)
+	if body := get(); !strings.Contains(body, "pi can't reach nuc") || !strings.Contains(body, `action="/promote"`) {
+		t.Errorf("silent: %s", body)
+	}
+	form := url.Values{"recovery_key": {"k"}, "username": {"alice"}, "password": {"pw"}, "code": {"123456"}}
+	if code, body := post(form); code != http.StatusBadRequest || !strings.Contains(body, "Tick that") || len(p.reqs) != 0 {
+		t.Errorf("without the tick: %d %v", code, p.reqs)
+	}
+	form.Set("gone", "1")
+	p.err = usererr.New("That isn't this lab's recovery key.")
+	if code, body := post(form); code != http.StatusBadRequest || !strings.Contains(body, "That isn&#39;t this lab&#39;s recovery key.") ||
+		!strings.Contains(body, `value="alice"`) {
+		t.Errorf("a wrong key: %d", code)
+	}
+	p.err = nil
+	if code, body := post(form); code != http.StatusOK || !strings.Contains(body, "pi runs Smiths&#39; lab now") ||
+		p.reqs[len(p.reqs)-1] != (PromoteRequest{RecoveryKey: "k", Username: "alice", Password: "pw", Code: "123456"}) {
+		t.Errorf("taking over: %d %+v", code, p.reqs)
 	}
 }

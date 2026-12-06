@@ -1,0 +1,99 @@
+<!doctype html><html lang="en" data-palette="teal">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <title>pi · Roostack (mock-up)</title>
+  <link rel="icon" href="../../../internal/web/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../../../internal/web/static/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="apple-touch-icon" href="../../../internal/web/static/apple-touch-icon.png">
+  <link rel="preload" href="../../../internal/web/static/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../../internal/web/static/css/tokens.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/teal.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/ocean.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/catppuccin.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/gruvbox.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/nord.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/solarized.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/everforest.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/rose-pine.css">
+  <link rel="stylesheet" href="../../../internal/web/static/css/themes/tokyo-night.css">
+  
+  <link rel="stylesheet" href="../../../internal/web/static/css/app.css">
+  <script src="../../../internal/web/static/alpine-3.17.4.min.js" defer></script>
+  
+  <link rel="stylesheet" href="mock.css">
+</head>
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+  <main class="page">
+
+<section class="card mock-note section narrow">
+  <h2>Mock-up: the page on each server</h2>
+  <p>At <code>https://&lt;the server's address&gt;:8443</code>, from your home network (or the server's public address, for a cloud
+    server). Three states of pi's page, a server in Smiths' lab whose controller, nuc, has stopped answering.</p>
+</section>
+
+<h2 class="mock-label">1. As now: the controller answers</h2>
+<section class="card narrow">
+  <h1>pi</h1>
+  <p>This server is part of <strong>Smiths' lab</strong>. Everything about it, its services, backups and settings, is managed from the
+    lab: <a href="#">https://home.smith.example</a> → <strong>Settings → Servers</strong>.</p>
+  <p><a class="button" href="#">Open your lab</a></p>
+</section>
+
+<h2 class="mock-label">2. The controller hasn't answered for 10 minutes</h2>
+<section class="card narrow mock-new">
+  <h1>pi</h1>
+  <div class="notice notice-warn" role="status"><p><strong>pi can't reach nuc, which runs Smiths' lab, since today at 22:11.</strong>
+    Its services are still running, but the lab's pages, backups' schedule, and updates are on nuc.</p></div>
+  <p>If nuc is only switched off or has lost its network, wait: everything will carry on once it's back. If it's gone for good (a dead
+    disk, a cancelled cloud server), you can run the lab from pi instead.</p>
+
+  <h2>Run the lab from pi</h2>
+  <p>pi has a copy of the lab from <strong>today at 22:09</strong>: changes made after that, such as a new person or a changed setting,
+    won't be there. Services that ran on nuc can be restored on another server from their backups afterwards.</p>
+  <form class="stack">
+    <label>The lab's recovery key <input type="password" autocomplete="off" placeholder="The key you wrote down when you set up backups"></label>
+    <div class="field-row">
+      <label>An Owner's username <input autocomplete="username"></label>
+      <label>Their password <input type="password" autocomplete="current-password"></label>
+    </div>
+    <label>Code from their authenticator app <input inputmode="numeric" autocomplete="one-time-code"></label>
+    <label class="check"><input type="checkbox" required>
+      <span>nuc won't come back, or I've turned it off<small>If it comes back, turn it off or wipe it: it may not notice that pi
+        has taken over, and two servers must never both run the lab.</small></span></label>
+    <div class="actions-row"><button type="submit">Run the lab from pi</button></div>
+  </form>
+  <details class="technical"><summary>Technical details</summary>
+    <p>pi's copy is sealed with the recovery key, which only nuc kept: the key opens it here, and nothing else can. The username,
+      password, and code are checked against the people in the copy. pi then runs the lab in the next epoch, and the lab's other
+      servers find it by themselves within about 20 minutes. It's the same as <code>sudo roostack controller promote</code> on pi.</p>
+  </details>
+</section>
+
+<h2 class="mock-label">3. After taking over</h2>
+<section class="card narrow mock-new">
+  <h1>pi</h1>
+  <div class="notice notice-ok" role="status"><p><strong>pi runs Smiths' lab now.</strong> Roostack is starting again here as the lab's
+    controller, and this page will open the lab's pages by itself in a moment.</p></div>
+  <p>Sign in with the same username, password, and code. The other servers will find pi by themselves within about 20 minutes.</p>
+  <p><a class="button" href="#">Open the lab</a></p>
+</section>
+
+<section class="card mock-note section narrow">
+  <h2>How it works</h2>
+  <ul class="mock-list">
+    <li>Today a server's page is only on <code>127.0.0.1</code>. It would be on port 8443 too, over HTTPS with the server's own
+      certificate (the browser will warn once, as for setup), so the Owner can reach it from another computer.</li>
+    <li>The form is there only while pi has had no word from its controller for 10 minutes, and has a copy of the lab. Otherwise
+      the page is as now, and a request to take over is refused.</li>
+    <li>The recovery key is checked first: without it, nothing else is looked at, and wrong tries are slowed down (as sign-in is).</li>
+    <li>The take-over runs as the command does: Roostack stops here, takes over, and starts again as the controller.</li>
+  </ul>
+</section>
+
+  </main>
+</body>
+</html>
