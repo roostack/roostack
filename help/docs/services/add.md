@@ -177,7 +177,7 @@ Name
     rest: lowercase letters, digits, and dashes, such as `work`. It will be
     filled in from the title as you type. It can't change later.
 
-It also needs a web address of its own, which will follow the name (such as
+It also needs a web address of its own, which Roostack will make from the name (such as
 `git-work`) unless you change it.
 
 Every install asks for a title, and has a name under **Its name for folders

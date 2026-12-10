@@ -106,7 +106,8 @@ Roostack Cloud's emails, not confirmed yet (and when Roostack Cloud emailed
 the link), turned down, or past the 25 it keeps. **Settings → Email** says
 the same under each person. **Details** says when your lab last told
 Roostack Cloud. Someone who stops getting Problems emails or removes their
-address will drop off at the next day's report.
+address will be taken off Roostack Cloud's list with the next day's
+report.
 
 ## When Roostack Cloud holds something back
 
@@ -132,8 +133,8 @@ instead of once a day, so it will show the answer soon after.
 **Unlink from Roostack Cloud** will tell Roostack Cloud and delete the
 lab's key. If your lab's address is a roost.ac name, it will stop working
 at once, and your lab will go back to having no address, so your services
-can't be reached until you give it another. The name will be kept for your
-account for a year. If public visitors come in through Roostack Cloud's
+can't be reached until you give it another. Roostack Cloud will reserve the
+name for your account for a year so that nobody else can take it. If public visitors come in through Roostack Cloud's
 relay, the relay will be turned off too: your public services can then be
 reached only if your router sends visitors to your server (see Public
 access). If Roostack Cloud can't be reached at the time, the lab will be

@@ -60,7 +60,7 @@
         {{with .Edge}}<tr><td>The way in for public services</td><td></td><td class="wrap">{{if .New}}Moved to {{$.Check.NewName}} last{{else}}Moved last, as you choose below{{end}}</td><td></td></tr>{{end}}
       </tbody>
     </table></div>
-    <p class="hint">One at a time, smallest first, so most of the lab has moved early. Each service is away only for its last copy. A service
+    <p class="hint">One at a time, smallest first, so most of the lab has moved early. Each service is stopped only for its last copy. A service
       you remove will keep its backups, so you can restore it later.</p>
   </section>
 
@@ -84,7 +84,7 @@
       <legend class="sr-only">What happens to {{.Title}}</legend>
       <label class="check"><input type="radio" name="lib-{{.Name}}" value="copy" {{if ne (call $.LibraryChoice .Name) "self"}}checked{{end}}>
         <span>Copy it to {{$.Check.NewName}}<small>Roostack will copy it to <code>{{.Folder}}</code> on {{$.Check.NewName}} first, before any service
-          moves. The copy will belong to Roostack there, and files Roostack can't read won't come along. {{$.Check.OldName}}'s copy will stay
+          moves. The copy will belong to Roostack there, and files Roostack can't read won't be copied. {{$.Check.OldName}}'s copy will stay
           until you take {{$.Check.OldName}} out.</small></span></label>
       <label class="check"><input type="radio" name="lib-{{.Name}}" value="self" {{if eq (call $.LibraryChoice .Name) "self"}}checked{{end}}>
         <span>I'll put it on {{$.Check.NewName}} myself<small>For a lot of data, or to keep who owns each file: copy it, for example with
@@ -114,7 +114,7 @@
   <section class="card section" id="stored">
     <h2>Backups kept on {{$.Check.OldName}}</h2>
     {{with $.Check.StoredOthers}}<p>{{joinAnd .}} back{{if eq (len .) 1}}s{{end}} up to {{$.Check.OldName}}'s disk. Roostack can copy
-      {{if eq (len .) 1}}its{{else}}their{{end}} backups to {{$.Check.NewName}} so that they'll carry on there with all their history, and each
+      {{if eq (len .) 1}}its{{else}}their{{end}} backups to {{$.Check.NewName}} so that they'll keep backing up there, with all their history, and each
       server will keep backing up as usual while the copy runs.</p>{{end}}
     {{range .}}
     <h3>{{if .Own}}{{$.Check.OldName}}'s own backups{{else}}{{.Name}}{{end}}{{if ge .Size 0}} <span class="hint">· {{size .Size}}</span>{{end}}</h3>
@@ -124,9 +124,9 @@
     </dl>
     {{if .Own}}
     <label class="check"><input type="checkbox" name="own-store" value="1" {{if $.OwnStoreChoice}}checked{{end}}>
-      <span>Copy {{$.Check.OldName}}'s own backups too<small>{{$.Check.NewName}} will carry on in them on its own disk, so each service
+      <span>Copy {{$.Check.OldName}}'s own backups too<small>{{$.Check.NewName}} will keep adding to them on its own disk, so each service
         keeps its history there. Otherwise they'll stay on {{$.Check.OldName}}'s disk, where the lab can't reach them once {{$.Check.OldName}}
-        is out. Backups on the same computer won't help if it fails, so a place elsewhere matters more.</small></span></label>
+        is out. Backups on the same computer won't help if it fails, so a backup away from it, such as online storage or a friend's lab, matters more.</small></span></label>
     {{else}}
     {{if .Problem}}<p class="hint">{{.Problem}}.</p>{{end}}
     <fieldset>
@@ -177,18 +177,18 @@
 
   <section class="card section">
     <h2>{{.NewName}}'s backups</h2>
-    {{if .NewPlaces}}<p>Roostack will back {{.OldName}} up before anything moves. Once everything has moved, {{.NewName}} will carry on in
+    {{if .NewPlaces}}<p>Roostack will back {{.OldName}} up before anything moves. Once everything has moved, {{.NewName}} will keep adding to
       {{.OldName}}'s backups at {{joinAnd .NewPlaces}}, so each service keeps its history there and nothing is stored twice, and {{.OldName}}
       will stop backing up.</p>
     <p class="hint">Services that have moved won't be backed up again until then, so it's best to let the replacement run straight through.</p>
     {{else}}<p>{{.OldName}} has no backups that {{.NewName}} can use too, so {{.NewName}} won't have any until you choose a place on its
       Backups page, and Roostack will say so under Needs attention.</p>{{end}}
-    {{if .OwnStored}}<p class="hint">If you copy {{.OldName}}'s own backups above, {{.NewName}} will also carry on in them on its own disk.</p>{{end}}
+    {{if .OwnStored}}<p class="hint">If you copy {{.OldName}}'s own backups above, {{.NewName}} will also keep adding to them on its own disk.</p>{{end}}
     {{with .Drive}}
     <p>{{.Title}} is plugged into {{$.Check.OldName}}, so {{$.Check.NewName}} can't use it from there.</p>
     <label class="check"><input type="checkbox" name="drive" value="1" checked> I'll move it to {{$.Check.NewName}}
       <small>Once everything has moved, plug it into {{$.Check.NewName}} and Roostack will offer it as {{$.Check.NewName}}'s main backup,
-        carrying on in {{$.Check.OldName}}'s backups on it.</small></label>
+        adding to {{$.Check.OldName}}'s backups on it.</small></label>
     {{end}}
     <p class="hint">The backups {{.OldName}} made will stay part of each service's history, so you can still restore one from them once
       {{.OldName}} is out of the lab{{if .OwnStored}}, except those on {{.OldName}}'s own disk unless you copy them above: they'll stay on

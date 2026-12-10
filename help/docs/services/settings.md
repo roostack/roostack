@@ -134,7 +134,7 @@ server was off, or the service stopped) will run the next night instead.
 such as a backup or an update.
 
 A task that runs for longer than its package allows will be stopped by
-restarting the container it runs in, which takes the service away for a
+restarting the container it runs in, which stops the service for a
 moment, and it counts as not working.
 
 If a task doesn't work twice in a row, it will show under **Needs

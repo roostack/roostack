@@ -130,7 +130,7 @@ The domain page shows what each one needs and where to get it.
 Cloudflare's is free. The domain will stay where you bought it; only the
 records will move. Cloudflare will copy your existing records when you add
 the domain, then show two name servers to set at the company you bought it
-from. Check your email and any other records came across before you
+from. Check your email and any other records were copied before you
 switch.
 
 ## Where your lab is
@@ -355,8 +355,8 @@ When you've updated everything, **Stop the old addresses now** will end it
 early. Otherwise it will end by itself after 30 days.
 
 **The old domain's DNS records.** During the 30 days, the records Roostack
-set under the old domain will follow your home's addresses as the new
-domain's do. A service you make private will lose its old record too. When
+set under the old domain will keep being updated with your home's
+addresses, as the new domain's are. A service you make private will lose its old record too. When
 the old address stops, Roostack will delete those records using the old DNS
 provider's login it kept, and then delete that login. It will delete only
 the records it set, and only those nobody has changed since: one you've
@@ -375,7 +375,7 @@ records first.
 
 **From one roost.ac name to another,** Roostack Cloud will keep the old
 name working for those 30 days too (its records, and its certificate's
-renewals), then delete its records and stop renewing its certificate: the
-name will stay kept for your account for a year so that nobody else can take it. If the new name can't
+renewals), then delete its records, stop renewing its certificate, and
+reserve the name for your account for a year so that nobody else can take it. If the new name can't
 be set up, your lab will keep the old one as it was.
 

@@ -754,7 +754,7 @@ Image: {{.Image}}</code></pre>
   {{if .On}}<strong>{{if .OwnSignIn}}Protecting {{.Title}}…{{else}}Turning on single sign-on…{{end}}</strong>
     {{if .Wall}}Roostack is putting {{.Title}} behind the lab's sign-in page.{{else}}Roostack is giving {{.Title}} its settings for the lab's sign-in page, then {{.Title}} will restart.{{end}}
   {{else}}<strong>{{if .OwnSignIn}}Removing the protection…{{else}}Turning off single sign-on…{{end}}</strong>
-    {{if .Wall}}Roostack is taking {{.Title}} out from behind the lab's sign-in page.{{else}}Roostack is taking {{.Title}}'s settings for the lab's sign-in page away, then {{.Title}} will restart.{{end}}{{end}}</p>
+    {{if .Wall}}Roostack is taking {{.Title}} out from behind the lab's sign-in page.{{else}}Roostack is removing {{.Title}}'s settings for the lab's sign-in page, then {{.Title}} will restart.{{end}}{{end}}</p>
 {{else if eq $p "failed"}}
 <div id="sso-hook" class="notice notice-error" role="alert" hx-get="/services/{{.Name}}" hx-trigger="every 3s [document.visibilityState === 'visible']" hx-select="#sso-hook" hx-swap="outerHTML">
   <p><strong>{{if .OwnSignIn}}The lab's sign-in page isn't {{else}}Single sign-on isn't {{end}}{{if .On}}on{{else}}off{{end}} for {{.Title}} yet:</strong> Roostack couldn't apply the change, and will try again with the next one.</p>

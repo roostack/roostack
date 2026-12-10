@@ -33,8 +33,8 @@ day, after the nightly backup). From there:
 An Owner can also tick **Delete its data too** when removing a service:
 Roostack will delete it once the service has stopped.
 
-Backups made before then will still contain its data until they're tidied
-away (after six months at most), and the Delete dialog will say how many
+Backups made before then will still contain its data until they're
+deleted (after six months at most), and the Delete dialog will say how many
 there are and when the oldest is from.
 
 ??? note "For technical users"

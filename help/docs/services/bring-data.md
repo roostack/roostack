@@ -26,7 +26,7 @@ the old machine. Only the Owner can bring data in.
 
 1. **Install it with "I'll bring its data".** On the install page, under
    *Its data*. It will be installed and left stopped; it won't make a new
-   administrator, as its accounts come with its data. (For a service already
+   administrator, as its accounts are in its data. (For a service already
    running, choose **Bring in data from elsewhere…** on its page, in the
    Backups card.)
 2. **Your files.** Copy the old service's folders onto a USB drive, into a

@@ -150,7 +150,7 @@
     {{with .Fields}}
     <hr class="form-rule">
     <h2 class="form-section">{{$.Package.Title}}'s settings</h2>
-    {{if $.IsOwner}}<p class="hint" x-show="bring" x-cloak>What {{$.Package.Title}} needs only for its first start isn't asked for: its accounts will come with
+    {{if $.IsOwner}}<p class="hint" x-show="bring" x-cloak>What {{$.Package.Title}} needs only for its first start isn't asked for: its accounts are in
       its data.</p>{{end}}
     {{range .}}{{if .KeepsFirst}}<p class="hint">With its data from before, leave these empty: {{$.Package.Title}} will keep what it has,
       its accounts too. Filled in, its first-time setup will run again with them.</p>{{end}}{{end}}

@@ -16,8 +16,8 @@ come back on another server, from their backups.
    **Not connected**.
 2. Choose ***server* is gone: restore its services…**
 3. Tick the services to restore now. Each one says which backup it comes
-   from (the newest that can still be read: if the server's own drive
-   can't be reached either, a copy elsewhere) and how big it is. All are ticked when they
+   from (the newest that can still be read, which is at another of its
+   backup places if the server's own drive can't be reached either) and how big it is. All are ticked when they
    fit on the server you restore onto.
 4. Choose which server they go onto, tick ***server* isn't coming back**,
    and choose **Continue**.
