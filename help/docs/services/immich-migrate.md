@@ -79,7 +79,7 @@ permission missing: edit the key in Immich to tick it, and check again.
 Roostack will keep the key only until the migration is done, then forget
 it; delete it in Immich afterwards if you like.
 
-## What comes
+## What's migrated
 
 | | |
 |---|---|
@@ -114,7 +114,7 @@ page, and you'll be emailed when it's done. Immich will show the photos as
 they arrive. One migration runs on a server at a time.
 
 **Stop** will stop it. What's in Immich will stay there: **Carry on** will
-run it again and skip what's in, so nothing will come twice. Carrying on
+run it again and skip what's in, so nothing will be migrated twice. Carrying on
 will read the whole export again to check each photo, so for a large one it
 will take a while before new photos arrive.
 
@@ -128,13 +128,13 @@ While it runs, the migration tool keeps a list of every photo in the
 export and in the account, so a large library needs more memory. It may
 use half the server's memory, which is enough for a few hundred thousand
 photos on a server with 4 GB. If a library needs more, it will stop and say
-it ran out of memory: what came will stay in Immich. The Owner can give
+it ran out of memory: what's been migrated will stay in Immich. The Owner can give
 migrations three quarters of the server's memory (**Memory for
 migrations** on Immich's **Migrate photos** card), then **Carry on**.
 While a migration runs, the memory it uses isn't there for other
 services; if the server runs short, the migration will be stopped first.
 
-The summary at the end says what came, what was already there, what was
+The summary at the end says what was migrated, what was already there, what was
 left out and why, and which files couldn't be migrated. Immich will then
 make thumbnails and find faces, which can take a day or two for a big
 library.

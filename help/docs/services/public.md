@@ -574,7 +574,7 @@ you can check that it works first.
 
 When the service registry warns of a problem in Roostack itself, Home will
 say so and ask you to close public access completely: Roostack never closes
-it by itself, since that can take its own pages away. If you close it from
+it by itself, since that can make its own pages unreachable. If you close it from
 that warning, Roostack will open it again by itself once it's updated past
 the problem (a Roostack fix release usually installs itself). Otherwise it
 will stay closed until an Owner opens it again from **Settings → Public

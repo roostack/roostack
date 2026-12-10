@@ -247,8 +247,7 @@ it in your password manager, then confirm you have. See
 ## When you finish
 
 Roostack will restart once to use your new settings: this will take a few
-seconds, and the page will carry on by itself. Then you'll see the home
-page, ready for [your first service](../services/add.md).
+seconds, and then the page will open the home page by itself, ready for [your first service](../services/add.md).
 
 ??? note "For technical users"
 

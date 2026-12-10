@@ -34,12 +34,12 @@
         {{end}}
       </tbody>
     </table></div>
-    {{if $.Kept}}<p class="hint">Kept for going back, so not listed: {{range $i, $k := $.Kept}}{{if $i}}; {{end}}{{$k.What}} until {{date $k.KeptUntil}}{{end}}.</p>{{end}}
+    {{if $.Kept}}<p class="hint">Kept in case Roostack has to undo an update, so not listed: {{range $i, $k := $.Kept}}{{if $i}}; {{end}}{{$k.What}} until {{date $k.KeptUntil}}{{end}}.</p>{{end}}
     <button type="submit" class="outline-danger">Delete the chosen versions</button>
   </form>
   <details class="section"><summary class="hint">What Roostack will run</summary>
     <p class="hint"><code>podman image rm</code> for each, as the <code>roostack</code> user on {{$name}}. Podman refuses to delete an image a container is using, and the page will say so.</p></details>
-  {{else}}<p class="hint">None: every version here is in use{{if $.Kept}}, or kept for going back ({{range $i, $k := $.Kept}}{{if $i}}; {{end}}{{$k.What}} until {{date $k.KeptUntil}}{{end}}){{end}}.</p>{{end}}
+  {{else}}<p class="hint">None: every version here is in use{{if $.Kept}}, or kept in case Roostack has to undo an update ({{range $i, $k := $.Kept}}{{if $i}}; {{end}}{{$k.What}} until {{date $k.KeptUntil}}{{end}}){{end}}.</p>{{end}}
 </section>
 <div class="span-4 grid-column">
   <section class="card" id="removed">

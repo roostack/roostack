@@ -173,7 +173,7 @@
 {{if eq .StatusStage "applying"}}
 <p id="status-progress" class="notice" role="status" hx-get="/monitoring" hx-trigger="every 3s [document.visibilityState === 'visible']" hx-select="#status-progress" hx-swap="outerHTML">
   {{if .StatusOn}}<strong>Turning the page on…</strong> Roostack is adding {{.StatusHost}} to the lab's web addresses: until it has, the address will say
-    nobody roosts there. If another change is still going (a service installing), this one will follow it.
+    nobody roosts there. If another change is still going (a service installing), this one will start once it has finished.
   {{else}}<strong>Turning the page off…</strong> Roostack is taking {{.StatusHost}} out of the lab's web addresses.{{end}}</p>
 {{else if eq .StatusStage "failed"}}
 <div id="status-progress" class="notice notice-error" role="alert" hx-get="/monitoring" hx-trigger="every 3s [document.visibilityState === 'visible']" hx-select="#status-progress" hx-swap="outerHTML">

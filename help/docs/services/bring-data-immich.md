@@ -39,9 +39,9 @@ three hours over gigabit Ethernet); the switch itself is usually minutes.
 
 ## Afterwards
 
-- Sign in with your old account: everyone's accounts and passwords came with
+- Sign in with your old account: everyone's accounts and passwords were in
   the data. Open an album, search for something, upload from a phone.
 - In Administration → Settings, look at the external domain (used in share
   links) and the machine-learning address, if you'd changed them.
 - If you signed in through another identity provider before (Authelia,
-  Authentik), that setting came with the data and still points there.
+  Authentik), that setting was in the data and still points there.

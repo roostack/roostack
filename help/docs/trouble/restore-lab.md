@@ -111,7 +111,7 @@ this copy**. It will back up again, and the other copy will stand down at
 its next backup. Switch the other one off first.
 
 A server your lab removed while it couldn't be reached (its services were
-restored elsewhere) will do the same if it comes back: its own page will
+restored onto other servers) will do the same if it comes back: its own page will
 say it was removed, and it will no longer back up into your lab's storage.
 
 ??? note "For technical users"

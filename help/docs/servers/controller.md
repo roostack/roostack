@@ -55,9 +55,9 @@ any router change.
 
 If the new server doesn't answer within five minutes, the old one will run
 the lab again by itself, as before, and **Servers** will say why. The other
-servers will come back to it once the new one has been silent for ten
-minutes, and the new one will drop what it was given and follow the old one
-again. Nothing in the lab will have changed.
+servers will reconnect to it once the new one has been silent for ten
+minutes, and the new one will delete the copy of the lab's state it was
+given and follow the old one again. Nothing in the lab will have changed.
 
 ## Backups and the recovery key
 

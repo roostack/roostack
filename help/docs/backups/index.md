@@ -116,7 +116,7 @@ and that backup together.
 
 - **Every night at 2 am**, each backup in the plan gets a new copy of what
   changed since the last one. OS updates run after it.
-- **Every Sunday at 3 am**, old backups are tidied away and a sample of the
+- **Every Sunday at 3 am**, old backups the plan no longer keeps are deleted, and a sample of the
   backup is checked to make sure it can still be read. Roostack keeps a
   backup from each of the last 7 days, the last 4 weeks, and the last 6
   months.
