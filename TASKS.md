@@ -127,7 +127,7 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
   - [ ] The old controller's backups on a drive (or a folder outside the store's): refused for now; a store on a drive would need rest-server to serve it
   - [x] Pages (2026-12-01, as the mock-ups with the maintainer's answers): Make <server> the lab controller…, getting ready, moving, the notices, History; tried on VMs (CH3)
   - [ ] The notice afterwards: until a visitor from outside reaches a public service through the new server (only "for a day" is built)
-  - [ ] The old controller drops its copies of services' client secrets and mail passwords for services elsewhere
+  - [x] The old controller deletes the single sign-on client secrets and mail passwords it kept for services on other servers (2026-12-12), keeping its own services'
 - [x] Edge: public service at home routed through a cloud node (TLS passthrough over WireGuard, PROXY protocol; SPEC §10.5, as built 2026-10-11, and ways in 2026-11-24)
 - [ ] Failover: cold standby first
 - [x] Who counts as home on the network (security review of 2026-10-16: H3, H4, M23; SPEC §6.10 item 1)

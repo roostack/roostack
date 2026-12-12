@@ -119,7 +119,9 @@ func TestBundle(t *testing.T) {
 	write(t, filepath.Join(old.paths.StateDir, "mail-password"), "smtp")
 	write(t, filepath.Join(old.paths.StateDir, "backup-key"), "the recovery key")
 	old.sec.m = map[string][]byte{"roostack-caddy-dns-api_token": []byte("dns"), "roostack-immich-sso-client-secret": []byte("sso"),
-		"roostack-immich-mail-password": []byte("mail"), "roostack-immich-db-password": []byte("old's own")}
+		"roostack-immich-mail-password": []byte("mail"), "roostack-immich-db-password": []byte("old's own"),
+		"roostack-forgejo-sso-client-secret": []byte("forgejo's sso"), "roostack-forgejo-mail-password": []byte("forgejo's mail")}
+	write(t, filepath.Join(old.paths.StateDir, "node.json"), `{"id": "n-0000000001", "name": "nuc"}`)
 
 	// The next one, a node: its own SSH setting and backup key.
 	nextLab := config.Default()
@@ -245,8 +247,16 @@ func TestBundle(t *testing.T) {
 	if _, ok := old.sec.m["roostack-caddy-dns-api_token"]; ok {
 		t.Error("the DNS login is still on the old controller")
 	}
-	if _, ok := old.sec.m["roostack-immich-mail-password"]; !ok {
-		t.Error("the old controller's service lost its mail password")
+	for _, kept := range []string{"roostack-immich-mail-password", "roostack-immich-sso-client-secret", "roostack-immich-db-password"} {
+		if _, ok := old.sec.m[kept]; !ok {
+			t.Errorf("the old controller's own service lost %s", kept)
+		}
+	}
+	// Forgejo runs on next, which has its own copies from its assignment.
+	for _, gone := range []string{"roostack-forgejo-sso-client-secret", "roostack-forgejo-mail-password"} {
+		if _, ok := old.sec.m[gone]; ok {
+			t.Errorf("%s, for a service on another server, is still on the old controller", gone)
+		}
 	}
 	if us, _ := old.st.ListUsers(ctx); len(us) != 0 {
 		t.Errorf("people left on the old controller: %+v", us)
