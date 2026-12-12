@@ -12,7 +12,7 @@
 {{/* After a hand-over (handover.go): what it did, for a day. */}}
 {{with .HandoverNote}}{{if .TookBack}}
 <div class="notice notice-warn" role="status"><p><strong>{{.To}} didn't take over the lab, so {{.From}} runs it again, as before.</strong>
-  {{.Why}}, so {{.From}} took the job back {{when .At}}. The other servers will come back to it by themselves, {{.To}} will drop what it was
+  {{.Why}}, so {{.From}} took the job back {{when .At}}. The other servers will reconnect to it by themselves, {{.To}} will delete the copy of the lab's state it was
   given, and nothing in the lab changed. <a href="/settings/history">See what happened</a></p>
   {{with .Detail}}<details class="technical"><summary>Technical details</summary><p><code>{{.}}</code></p></details>{{end}}</div>
 {{else if not .Promoted.IsZero}}

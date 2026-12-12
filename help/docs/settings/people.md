@@ -134,5 +134,5 @@ Roostack's pages, and services with
 [single sign-on](../services/single-sign-on.md).
 There, Members stay signed in for as long as their sign-in lasts; Owners
 and Admins still have the time limit and will then enter their two-factor
-code to carry on
+code to continue
 ([Roostack's own pages](../services/single-sign-on.md#roostacks-own-pages)).

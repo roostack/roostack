@@ -156,7 +156,7 @@ server itself can reach the lab's services, and their certificates come
 from Caddy's own certificate authority, which browsers don't trust unless
 you add it. It's for testing Roostack and packages, such as one that needs
 the lab's own sign-in. It won't replace a lab's real address, and Roostack's
-pages never offer it. `-off` takes it away again.
+pages never offer it. `-off` removes it again.
 
 ## Running Roostack
 

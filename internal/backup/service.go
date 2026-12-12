@@ -83,7 +83,7 @@ func (s *Service) Job() maintenance.Job {
 				return nil // not a failure to retry: there's nothing to do
 			}
 			if ctx.Err() != nil && err != nil {
-				act.Printf("Paused for a restart: the backup will carry on afterwards.")
+				act.Printf("Paused for a restart: the backup will continue afterwards.")
 			}
 			if deps.wants("") {
 				results[""] = err
@@ -105,7 +105,7 @@ func (s *Service) Job() maintenance.Job {
 			}
 			run := RunRecord(deps.Repo.URL, start, sum, err)
 			if err != nil && ctx.Err() != nil {
-				run.Error = "paused for a restart: it will carry on afterwards"
+				run.Error = "paused for a restart: it will continue afterwards"
 			}
 			if rerr := s.Store.RecordBackup(context.WithoutCancel(ctx), run); rerr != nil && err == nil {
 				err = rerr

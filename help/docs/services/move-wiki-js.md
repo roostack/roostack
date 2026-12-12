@@ -15,7 +15,7 @@ side by side while you check the result:
 3. Install **Wiki.js** next to it, at another web address for now.
 4. Import the file in the new wiki's administration area. Wiki.js's own
    [documentation](https://docs.js.wiki) says what the import brings across.
-5. Check your pages. Settings for storage, search, and other modules don't
-   come across, so set them again in the new wiki. Single sign-on is on the
+5. Check your pages. Settings for storage, search, and other modules aren't
+   imported, so set them again in the new wiki. Single sign-on is on the
    service's page in Roostack, as before.
 6. Once you're happy, remove Wiki.js 2 and give the new wiki its address.

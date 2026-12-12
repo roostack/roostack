@@ -218,7 +218,7 @@ func TestLoginComesBack(t *testing.T) {
 	}
 	_, body = h.post("/login", url.Values{"username": {"dad"}, "password": {"temporary password"}, "next": {"/services"}}, h.srv.URL)
 	if !strings.Contains(body, "using a temporary password") || !strings.Contains(strings.ToLower(body), `action="/account/password?next=%2fservices"`) {
-		t.Fatal("choosing a password first should carry on to the page asked for")
+		t.Fatal("choosing a password first should continue to the page asked for")
 	}
 	_, body = h.post("/account/password?next=%2Fservices", url.Values{"current": {"temporary password"},
 		"password": {"my own long password"}, "confirm": {"my own long password"}}, h.srv.URL)

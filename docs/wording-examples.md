@@ -1,6 +1,6 @@
 # Wording examples
 
-Approved by the maintainer (2026-10-23). These before-and-after pairs come from wave 4's sample ([QUALITY-REVIEW-2026-10-21.md](QUALITY-REVIEW-2026-10-21.md), §11), and the wording batches (4a–4g) follow them. The rules themselves are in the "Writing" sections of [CLAUDE.md](../CLAUDE.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
+Approved by the maintainer (2026-10-23). These before-and-after pairs come from wave 4's sample ([QUALITY-REVIEW-2026-10-21.md](QUALITY-REVIEW-2026-10-21.md), §11), and the wording batches (4a–4g) follow them. The rules themselves are in the "Writing" sections of [CLAUDE.md](../CLAUDE.md) and [CONTRIBUTING.md](../CONTRIBUTING.md). Words to use over vaguer ones are in [word-choices.md](word-choices.md).
 
 Each pair is filed under the main rule it shows, and says so when it shows more than one. Names in the examples (server-2, Immich, smith.family) stand for what the code fills in. Paths starting `cloud:` are in Roostack Cloud's repository. Line numbers are as of Roostack 347e4d1 and Cloud 59f9762.
 

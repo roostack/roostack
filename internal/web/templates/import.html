@@ -73,7 +73,7 @@
     settings for anything that names the old machine, such as its own address.</p>
   {{with .V.Kept}}<p class="hint">Its data from before will be kept until you delete it: <a href="/backups/restore/{{$.Name}}">put it back or delete it</a>.</p>{{end}}
   {{with .V.Source}}{{if eq .Kind "drive"}}<p class="hint">Your files are unmounted: unplug the drive whenever you like.</p>
-  {{else if eq .Kind "share"}}<p class="hint">Roostack is no longer reading the share: your copy there can go whenever you like.</p>
+  {{else if eq .Kind "share"}}<p class="hint">Roostack is no longer reading the share: you can delete your copy there whenever you like.</p>
   {{else}}<p class="hint">Your copy in <code>{{.Title}}</code> isn't needed any more: delete it whenever you like.</p>{{end}}{{end}}
   <div class="actions-row"><a class="button" href="/services/{{.Name}}">Go to {{.Title}}</a>
     <form method="post" action="/services/{{.Name}}/import/cancel"><input type="hidden" name="again" value="1">
@@ -271,11 +271,11 @@
       <small>started {{when .Started}}</small></p>
     <div class="progress"><div class="meter"><span data-width="{{$.CopyPercent}}"></span></div>
       <p>{{$.CopyText}}{{with $.CopyLeft}} · <strong>{{.}}</strong>{{end}}</p></div>
-    <p class="hint">You can leave this page: it will carry on even if the server restarts.</p>
+    <p class="hint">You can leave this page: it will continue even if the server restarts.</p>
     <form method="post" action="/services/{{$.Name}}/import/stop"><button type="submit" class="quiet">Stop copying</button></form>
     {{else}}
-    {{if .Err}}<p class="error" role="alert">The copy stopped: {{.Err}}</p>{{else if .Stopped}}<p>Stopped {{when .Finished}}: copy again to carry on from there.</p>
-    {{else}}<p><strong>Copied {{when .Finished}}:</strong> {{size .Bytes}} in {{count .Files}} files{{with .Progress.Removed}}; {{.}} gone since were removed{{end}}.</p>{{end}}
+    {{if .Err}}<p class="error" role="alert">The copy stopped: {{.Err}}</p>{{else if .Stopped}}<p>Stopped {{when .Finished}}: copy again to continue from there.</p>
+    {{else}}<p><strong>Copied {{when .Finished}}:</strong> {{size .Bytes}} in {{count .Files}} files{{with .Progress.Removed}}; {{.}} no longer in your copy were deleted here too{{end}}.</p>{{end}}
     <p class="hint">Your files can change while the old {{$.Title}} runs. <em>Copy again</em> will copy only what changed (files whose size or
       time differ), usually in minutes. Switching will copy once more anyway.</p>
     <form method="post" action="/services/{{$.Name}}/import/copy" class="actions-row"><button type="submit"{{if .Passes}} class="secondary"{{end}}>{{if .Passes}}Copy again{{else}}Copy into {{$.Title}}{{end}}</button></form>

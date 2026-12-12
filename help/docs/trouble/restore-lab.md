@@ -1,8 +1,8 @@
 # Restore a whole lab
 
 If the server that runs your lab dies, is stolen, or is lost in a fire, you
-can rebuild the lab on a new computer from its backups. Your services, their
-data, your settings, and the accounts will all come back.
+can rebuild the lab on a new computer from its backups. Roostack will restore your
+services, their data, your settings, and the accounts.
 
 You need:
 
@@ -83,7 +83,7 @@ will start then, so nobody can use it while it's still empty.
 
 ## If you had more than one server
 
-The lab will come back on the new server, from its latest backup. Your
+Roostack will restore the lab onto the new server from its latest backup. Your
 other servers will reconnect by themselves if they can reach it the way
 they reached the old one: the same address, and UDP port 51820 forwarded to
 it if it's behind a router.
@@ -111,7 +111,7 @@ this copy**. It will back up again, and the other copy will stand down at
 its next backup. Switch the other one off first.
 
 A server your lab removed while it couldn't be reached (its services were
-restored elsewhere) will do the same if it comes back: its own page will
+restored onto other servers) will do the same if it comes back: its own page will
 say it was removed, and it will no longer back up into your lab's storage.
 
 ??? note "For technical users"

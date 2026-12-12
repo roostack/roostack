@@ -250,7 +250,7 @@ ssh -L 8480:127.0.0.1:8480 you@192.168.1.20
 Then open <http://127.0.0.1:8480> in your browser. The installer shows
 this command with the address filled in.
 
-Then carry on with [First-run setup](first-run.md).
+Then continue with [First-run setup](first-run.md).
 
 ??? note "For technical users"
 

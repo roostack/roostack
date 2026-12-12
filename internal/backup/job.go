@@ -476,7 +476,7 @@ func upload(ctx context.Context, d JobDeps, repo *Repo, to string, snaps []snaps
 			},
 			OnNewKeys: func() {
 				lastTen = -1
-				d.Log.Printf("The keys for Roostack Cloud backup ran out during the upload, so Roostack is carrying on with new ones: what was uploaded is kept")
+				d.Log.Printf("The keys for Roostack Cloud backup ran out during the upload, so Roostack is continuing with new ones: what was uploaded is kept")
 			},
 		})
 		if err != nil {

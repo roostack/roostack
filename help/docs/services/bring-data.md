@@ -20,13 +20,13 @@ the old machine. Only the Owner can bring data in.
   its data as it first starts; a newer one usually can't go back.
 - **Keep the address if you can.** If the old service had the same domain,
   give it the same web address in Roostack, and phones and bookmarks will
-  carry on.
+  keep working.
 
 ## The steps
 
 1. **Install it with "I'll bring its data".** On the install page, under
    *Its data*. It will be installed and left stopped; it won't make a new
-   administrator, as its accounts come with its data. (For a service already
+   administrator, as its accounts are in its data. (For a service already
    running, choose **Bring in data from elsewhere…** on its page, in the
    Backups card.)
 2. **Your files.** Copy the old service's folders onto a USB drive, into a
@@ -52,7 +52,7 @@ the old machine. Only the Owner can bring data in.
    database version and extensions, versions and settings that differ, and
    old folder names left in the data.
 6. **Copy.** It will copy while everything keeps running. You can stop and
-   carry on, and **Copy again** will copy only what's changed.
+   continue, and **Copy again** will copy only what's changed.
 7. **Switch.** Stop the old service and keep it stopped (`restart: "no"`),
    take the dump again, then **Switch to this data**. Roostack will stop the
    service, copy what's changed once more, put the copy in place, load the

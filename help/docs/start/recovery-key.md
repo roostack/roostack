@@ -13,7 +13,7 @@ them. The **recovery key** is what unscrambles them.
 
 Roostack will make your recovery key when you set up your first backup (in
 the setup wizard, or later on the **Backups** page) and show it straight
-away. It will ask you to confirm you've saved it before carrying on. Adding
+away. It will ask you to confirm you've saved it before continuing. Adding
 more backups or changing where they go doesn't change the key: it opens all
 of them.
 

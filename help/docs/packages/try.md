@@ -48,13 +48,13 @@ or 50 MB for Redis).
    `sudo roostack backup snapshots` will list a backup of the service,
    tagged with its name.
 2. On the fresh server, [restore the whole lab](../trouble/restore-lab.md)
-   from those backups. Your package will come back with the lab.
+   from those backups. Your package will be restored with the lab.
 3. Open the service on the restored lab, and check everything you added
    is there and works: log in, open what you created.
 
 This is the test that matters most: a folder that should have been
 `critical`, or a database that wasn't declared, will show up here as data
-that didn't come back.
+that wasn't restored.
 
 ## Update it
 

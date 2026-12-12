@@ -196,7 +196,7 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 					item.Text = "Roostack hasn't reached " + mc.Name + " since " + words.When(since) + ". If it's gone for good " +
 						"(reinstalled or switched off for good), "
 					if len(mc.Services) > 0 || len(mc.Waiting) > 0 {
-						item.Text += "its services can come back from their backups on another server."
+						item.Text += "Roostack can restore its services onto another server from their backups."
 						item.Link, item.LinkText = "/settings/servers/"+mc.ID+"/gone", "Restore its services"
 					} else {
 						item.Text += "remove it from the lab."

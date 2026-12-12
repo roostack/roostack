@@ -25,7 +25,7 @@
       can sign in.</p>
     {{else}}
     {{with .Err}}{{notice "warn" .}}{{end}}
-    <p>Until {{if eq $them "it"}}it's{{else}}they're{{end}} gone, backups there will fail. Delete the files marked "not removed" from inside that folder, with the storage's own
+    <p>Until {{if eq $them "it"}}it's{{else}}they're{{end}} deleted, backups there will fail. Delete the files marked "not removed" from inside that folder, with the storage's own
       tools. Only {{call $.OrList .Writers}} could have put {{$them}} there.</p>
     {{end}}
   </div>

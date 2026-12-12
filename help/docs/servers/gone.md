@@ -1,8 +1,8 @@
 # When a server is gone
 
 If one of your lab's servers stops working for good (a dead disk, a
-stolen laptop, a cloud server you stopped paying for), its services can
-come back on another server, from their backups.
+stolen laptop, a cloud server you stopped paying for), Roostack can
+restore its services onto another server from their backups.
 
 !!! tip "Switched off isn't gone"
 
@@ -16,8 +16,8 @@ come back on another server, from their backups.
    **Not connected**.
 2. Choose ***server* is gone: restore its services…**
 3. Tick the services to restore now. Each one says which backup it comes
-   from (the newest that can still be read: if the server's own drive went
-   with it, a copy elsewhere) and how big it is. All are ticked when they
+   from (the newest that can still be read, which is at another of its
+   backup places if the server's own drive can't be reached either) and how big it is. All are ticked when they
    fit on the server you restore onto.
 4. Choose which server they go onto, tick ***server* isn't coming back**,
    and choose **Continue**.

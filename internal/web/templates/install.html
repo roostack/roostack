@@ -150,7 +150,7 @@
     {{with .Fields}}
     <hr class="form-rule">
     <h2 class="form-section">{{$.Package.Title}}'s settings</h2>
-    {{if $.IsOwner}}<p class="hint" x-show="bring" x-cloak>What {{$.Package.Title}} needs only for its first start isn't asked for: its accounts will come with
+    {{if $.IsOwner}}<p class="hint" x-show="bring" x-cloak>What {{$.Package.Title}} needs only for its first start isn't asked for: its accounts are in
       its data.</p>{{end}}
     {{range .}}{{if .KeepsFirst}}<p class="hint">With its data from before, leave these empty: {{$.Package.Title}} will keep what it has,
       its accounts too. Filled in, its first-time setup will run again with them.</p>{{end}}{{end}}
@@ -185,7 +185,7 @@
   </div>{{end}}
   {{with .LeftData}}<div class="notice" role="status">
     <p><strong>{{$.Package.Title}}'s data from before is still on {{$.Server.Name}}</strong>, from when it was installed there and removed.
-      It will start with that data as it was: everything in it will come back, accounts and passwords too.</p>
+      It will start with that data as it was: everything in it will be there, accounts and passwords too.</p>
     <p class="hint">In {{range $i, $d := .}}{{if $i}} and {{end}}<code>{{$d}}</code>{{end}}. To start afresh instead, choose another name.</p>
   </div>{{end}}
   <dl class="facts">
