@@ -371,7 +371,7 @@ func (r *replacer) StartReplace(ctx context.Context, old, new string, s web.Repl
 		default:
 			i := slices.IndexFunc(ed.Others, func(e manager.EdgeServer) bool { return e.ID == s.Edge })
 			if i < 0 {
-				return usererr.New("Choose how visitors will reach public services once %s has gone.", check.OldName)
+				return usererr.New("Choose how visitors will reach public services once %s is out of the lab.", check.OldName)
 			}
 			p.EdgeTo, p.EdgeName = ed.Others[i].ID, ed.Others[i].Name
 			if ed.Manual {
@@ -539,7 +539,7 @@ func (r *replacer) TakeOverBackups(ctx context.Context, p replace.Plan, say func
 	places := m.TakeOverPlaces(ctx, p.Old, p.New, hasOwn)
 	for _, pl := range places {
 		if err := m.TakeOver(ctx, p.Old, p.New, pl); err != nil {
-			return fmt.Errorf("carrying on at %s: %w", pl.Title, err)
+			return fmt.Errorf("continuing at %s: %w", pl.Title, err)
 		}
 		say(fmt.Sprintf("%s took over %s's backups at %s", p.NewName, p.OldName, pl.Title))
 		if err := r.waitReachable(ctx, p.New); err != nil {

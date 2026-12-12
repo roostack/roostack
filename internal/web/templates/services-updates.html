@@ -62,7 +62,7 @@
     </div>
   </div>
   <p class="hint">Roostack will back up each server once, then update its services one at a time and check that each one works.
-    If one doesn't start, Roostack will put its previous version back and carry on with the others.
+    If one doesn't start, Roostack will put its previous version back and continue with the others.
     <strong>Update tonight</strong> will run them after the nightly backup, as automatic updates do.</p>
   </form>
   {{range .Rows}}{{if .Tonight}}<form method="post" action="/updates/cancel" id="cancel-{{.Service.Name}}" hidden><input type="hidden" name="service" value="{{.Service.Name}}"></form>{{end}}{{end}}

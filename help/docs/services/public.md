@@ -128,7 +128,7 @@ reach your lab:
 It's a rough filter: an address's country isn't always known or right, and
 someone turned away gets no message; the site just won't load. Before you
 travel, use **Let everyone in** for a day, a week, two weeks, or a month:
-the limit will come back by itself afterwards.
+Roostack will put the limit back by itself afterwards.
 
 Addresses your lab's CrowdSec bans are turned away by the relay too, for
 your lab only, so an attacker it caught doesn't keep using your bandwidth.
@@ -574,7 +574,7 @@ you can check that it works first.
 
 When the service registry warns of a problem in Roostack itself, Home will
 say so and ask you to close public access completely: Roostack never closes
-it by itself, since that can take its own pages away. If you close it from
+it by itself, since that can make its own pages unreachable. If you close it from
 that warning, Roostack will open it again by itself once it's updated past
 the problem (a Roostack fix release usually installs itself). Otherwise it
 will stay closed until an Owner opens it again from **Settings → Public

@@ -116,7 +116,7 @@ and that backup together.
 
 - **Every night at 2 am**, each backup in the plan gets a new copy of what
   changed since the last one. OS updates run after it.
-- **Every Sunday at 3 am**, old backups are tidied away and a sample of the
+- **Every Sunday at 3 am**, old backups the plan no longer keeps are deleted, and a sample of the
   backup is checked to make sure it can still be read. Roostack keeps a
   backup from each of the last 7 days, the last 4 weeks, and the last 6
   months.
@@ -125,7 +125,7 @@ If a backup fails or is more than two days old, it will show in
 **Needs attention** on the home page, with what to do. If you remove a
 server that held another server's main backup, that server's plan and
 **Needs attention** will say so straight away: choose a new place for its
-main backup (its other backups will carry on meanwhile).
+main backup (its other backups will continue meanwhile).
 
 ??? note "For technical users"
 

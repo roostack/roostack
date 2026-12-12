@@ -1017,7 +1017,7 @@ func waitForNetwork(log *slog.Logger) string {
 			return ip
 		}
 		if i == 60 {
-			log.Warn("no network after a minute; carrying on", "err", err)
+			log.Warn("no network after a minute; continuing", "err", err)
 			return ""
 		}
 		if i == 0 {

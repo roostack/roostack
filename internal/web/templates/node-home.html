@@ -10,7 +10,7 @@
   {{else}}
   {{with .Fenced}}
   {{if eq .Reason "removed"}}
-  {{notice "error" "This server was removed from its lab (it couldn't be reached at the time), and its services were restored elsewhere. It's no longer backing up into the lab's storage. Switch it off or wipe it and add it to the lab again."}}
+  {{notice "error" "This server was removed from its lab (it couldn't be reached at the time), and its services were restored onto other servers in the lab. It's no longer backing up into the lab's storage. Switch it off or wipe it and add it to the lab again."}}
   {{else}}
   {{notice "error" (printf "%s. Switch this copy off or wipe it and add it to the restored lab." .Message)}}
   {{end}}

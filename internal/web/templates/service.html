@@ -138,7 +138,7 @@
       <em>{{firstLine .Error}}</em>. Roostack will keep it stopped until you choose.</p>
     <p><a href="/services/{{$.Service.Name}}/move">See the move's log</a></p>
     {{else if .NoBackup}}
-    <p><strong>{{$t}} is stopped: Roostack found no backup of it when it restored the lab,</strong> so it came back without its files
+    <p><strong>{{$t}} is stopped: Roostack found no backup of it when it restored the lab,</strong> so it was restored without its files
       and database: <em>{{firstLine .Error}}</em>.</p>
     <p>If it started now, {{$t}} would set itself up again as new, and its next backup would keep that. So Roostack will keep it
       stopped until you choose: restore it from a backup you know has it, or start it anyway as new.</p>
@@ -219,7 +219,7 @@
     {{else if slowStep .}}<p><strong>Still {{lowerFirst .Step.Title}}, for {{took .Step.Started .Step.Finished}}.</strong> That's longer than usual,
       {{with took .LogUpdated .Step.Finished}}but it's still going: its log last changed {{.}} ago.{{else}}but it's still going.{{end}}
       A slow or busy connection can do this. If it fails, this page will say what went wrong.</p>
-    {{else}}<p><strong>Installing {{$.Service.Title}}.</strong> This usually takes a few minutes. You can leave this page: it will carry on,
+    {{else}}<p><strong>Installing {{$.Service.Title}}.</strong> This usually takes a few minutes. You can leave this page: it will continue,
       and the Services page shows how far it's got.</p>{{end}}
     {{template "install-steps" .}}
     {{if and $.PublicAfterSetup (not .Failed)}}<p class="hint">Roostack is keeping {{$.Service.Title}} private until setup has finished,
@@ -550,7 +550,7 @@
 <div id="update" class="notice" role="status"
   hx-get="/services/{{.Service.Name}}?updating=1" hx-trigger="every 3s" hx-select="#update" hx-swap="outerHTML">
   {{if $u.Waiting}}<p><strong>{{.Service.Title}} will update to {{appVersion $u.To $u.From}}</strong> once another update has finished.</p>
-  {{else}}<p><strong>Updating {{.Service.Title}} to {{appVersion $u.To $u.From}}.</strong> You can leave this page: it will carry on.</p>{{end}}
+  {{else}}<p><strong>Updating {{.Service.Title}} to {{appVersion $u.To $u.From}}.</strong> You can leave this page: it will continue.</p>{{end}}
   {{template "install-steps" $u.Progress}}
 </div>
 {{with .UpdateActivity}}<details class="activity-details"><summary>Details</summary>{{template "activity-log" .}}</details>{{end}}
@@ -754,7 +754,7 @@ Image: {{.Image}}</code></pre>
   {{if .On}}<strong>{{if .OwnSignIn}}Protecting {{.Title}}…{{else}}Turning on single sign-on…{{end}}</strong>
     {{if .Wall}}Roostack is putting {{.Title}} behind the lab's sign-in page.{{else}}Roostack is giving {{.Title}} its settings for the lab's sign-in page, then {{.Title}} will restart.{{end}}
   {{else}}<strong>{{if .OwnSignIn}}Removing the protection…{{else}}Turning off single sign-on…{{end}}</strong>
-    {{if .Wall}}Roostack is taking {{.Title}} out from behind the lab's sign-in page.{{else}}Roostack is taking {{.Title}}'s settings for the lab's sign-in page away, then {{.Title}} will restart.{{end}}{{end}}</p>
+    {{if .Wall}}Roostack is taking {{.Title}} out from behind the lab's sign-in page.{{else}}Roostack is removing {{.Title}}'s settings for the lab's sign-in page, then {{.Title}} will restart.{{end}}{{end}}</p>
 {{else if eq $p "failed"}}
 <div id="sso-hook" class="notice notice-error" role="alert" hx-get="/services/{{.Name}}" hx-trigger="every 3s [document.visibilityState === 'visible']" hx-select="#sso-hook" hx-swap="outerHTML">
   <p><strong>{{if .OwnSignIn}}The lab's sign-in page isn't {{else}}Single sign-on isn't {{end}}{{if .On}}on{{else}}off{{end}} for {{.Title}} yet:</strong> Roostack couldn't apply the change, and will try again with the next one.</p>

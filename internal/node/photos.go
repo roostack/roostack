@@ -951,7 +951,7 @@ func (x localPhotos) carryOnAfterRestart(ctx context.Context, service, who strin
 		if _, err := x.immichAccount(ctx, service, string(key)); err == nil {
 			break
 		} else if time.Now().After(deadline) {
-			x.n.Log.Warn("Immich isn't answering: not carrying on a photo migration", "service", service, "who", who, "err", err)
+			x.n.Log.Warn("Immich isn't answering: not continuing a photo migration", "service", service, "who", who, "err", err)
 			return false
 		}
 		if !sleep.For(ctx, photoPoll) {
@@ -966,7 +966,7 @@ func (x localPhotos) carryOnAfterRestart(ctx context.Context, service, who strin
 		return nil
 	})
 	if err := x.StartPhotos(ctx, service, who); err != nil {
-		x.n.Log.Warn("carrying on a photo migration after a restart", "service", service, "who", who, "err", err)
+		x.n.Log.Warn("continuing a photo migration after a restart", "service", service, "who", who, "err", err)
 		return false
 	}
 	x.updatePhotos(ctx, service, who, func(st *PhotoState) error {

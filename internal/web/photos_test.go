@@ -256,7 +256,7 @@ func TestPhotoSteps(t *testing.T) {
 	}
 	post("stop", url.Values{})
 	_, body = h.get(base)
-	if !strings.Contains(body, ">Carry on</button>") || !strings.Contains(body, "nothing will come twice") {
+	if !strings.Contains(body, ">Continue</button>") || !strings.Contains(body, "nothing will be migrated twice") {
 		t.Errorf("stopped:\n%s", body)
 	}
 
@@ -436,8 +436,8 @@ func TestPhotoOutOfMemory(t *testing.T) {
 	st.Check = &node.PhotoCheck{Needs: 10, Free: 100}
 	st.Run = &node.PhotoRun{Finished: time.Now(), Err: "the migration tool ran out of memory", OutOfMemory: true, Memory: 4e9}
 	_, body := h.get("/services/immich/photos")
-	for _, want := range []string{"Ran out of memory", "more memory than the 4.0 GB", "What came is in Immich",
-		`Give migrations more memory on <a href="/services/immich#photos">Immich's page</a>`, ">Carry on</button>"} {
+	for _, want := range []string{"Ran out of memory", "more memory than the 4.0 GB", "What's been migrated so far is in Immich",
+		`Give migrations more memory on <a href="/services/immich#photos">Immich's page</a>`, ">Continue</button>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %q", want)
 		}

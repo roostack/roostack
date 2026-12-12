@@ -427,12 +427,12 @@
       <li><strong>2 kinds of storage.</strong> Copies on the same kind of storage can fail the same way. Disks count as one kind, whether
         in the server, plugged into it, or in another server; online storage or a friend's lab is another kind.</li>
       {{if .Internet}}<li><strong>1 away from this server.</strong> A cloud server can be lost with everything on it: a mistake at the
-        provider or a problem with your account. Online storage with another company, or your own or a friend's lab, survives it.</li>
+        provider or a problem with your account. Online storage with another company, or your own or a friend's lab, protects against this.</li>
       {{- else}}<li><strong>1 away from home.</strong> A fire, flood, or burglary takes everything in the house, backups included. Online
-        storage, a friend's lab, or a server somewhere else survives it.</li>{{end}}
+        storage, a friend's lab, or a server somewhere else protects against this.</li>{{end}}
       <li><strong>1 safe from ransomware.</strong> Ransomware, or someone who takes over the server, can delete the backups the server
         can delete. Backups on another server in your lab, at a friend's lab, in Roostack Cloud, or on Backblaze B2 (with a key Roostack
-        makes) can only be added to from here, so they survive it, as do backups in online storage that keeps old versions with a
+        makes) can only be added to from here, so they protect against this, as do backups in online storage that keeps old versions with a
         key that can't erase them.</li>
     </ul>
     <p>Roostack backs up every night to each backup below. Backups are encrypted and readable with your recovery key.
@@ -748,7 +748,7 @@
 {{- if .Waiting}}{{with .Waiting}}
 <div class="cloud-waiting">
   <p class="cloud-waiting-title with-icon">{{icon "clock"}}Waiting for you in Roostack Cloud</p>
-  <p>Roostack Cloud is waiting for you to log in or sign up there, check it shows this code, and confirm. This page will carry on by itself.</p>
+  <p>Roostack Cloud is waiting for you to log in or sign up there, check it shows this code, and confirm. This page will continue by itself once you confirm.</p>
   <p class="cloud-code"><span class="link-code">{{.Code}}</span>
     <small class="hint">{{with .Name}}For <strong>{{.}}.{{$.Suffix}}</strong> · {{end}}the code will expire {{when .Expires}}</small></p>
   {{with .Error}}<p class="hint">Roostack couldn't ask Roostack Cloud just now ({{.}}), so it will keep trying.</p>{{end}}
@@ -799,17 +799,16 @@
   <h2 class="section-title">Unlinking</h2>
   <p>{{if .Address}}Your lab's address, {{.Address}}, will stop working, so
     {{with .Services}}these services can't be reached until you give the lab another address: {{range $i, $s := .}}{{if $i}}, {{end}}{{$s}}{{end}}.{{else}}services can't be reached until you give the lab another address.{{end}}
-    The name will be kept for your account for a year.{{else if not .Relayed}}Nothing on this lab uses Roostack Cloud yet.{{end}}
+    Roostack Cloud will reserve the name for your account for a year so that nobody else can take it.{{else if not .Relayed}}Nothing on this lab uses Roostack Cloud yet.{{end}}
     {{if .Relayed}}Public visitors will stop coming in through Roostack Cloud's relay: it will be turned off here, and public services can be
     reached only if your router sends visitors to this server (see Public access).{{end}}
-    Everything else on this server will carry on as it is.</p>
+    Everything else on this server will continue as it is.</p>
   {{confirm "/settings/cloud/unlink" "Unlink this lab from Roostack Cloud?" "Unlink from Roostack Cloud" "quiet danger"}}
 {{- end}}
 {{- else if not .Setup}}
 <p>Roostack Cloud is an optional online service for Roostack labs. Your lab works without it. Linking the lab to a free
   Roostack Cloud account gives it a <strong>free {{$.Suffix}} address</strong>, so you don't need a domain of your own.</p>
-<p class="hint">An account with Roostack Cloud storage can also keep the lab's backups away from home, encrypted before they leave,
-  and later Roostack Cloud will check your lab from the internet: each one your choice.
+<p class="hint">An account with Roostack Cloud storage can also keep the lab's backups away from home, encrypted before they leave.
   <a href="/help/your-data/#what-roostack-cloud-can-and-cant-see" target="_blank" rel="noopener">What Roostack Cloud can and can't see{{template "new-window"}}</a></p>
 {{with .StartError}}<p class="error" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/settings/cloud/link">
@@ -861,7 +860,7 @@
 {{define "cloud-name-check"}}<small id="name-check" class="name-check" role="status">
   {{- if .Own}}<span class="cloud-linked">✓ {{.Name}}.{{$.Suffix}} is this lab's name</span>
   {{- else if .Free}}<span class="cloud-linked">✓ {{.Name}}.{{$.Suffix}} is free</span>
-  {{- else if .Held}}{{.Name}}.{{$.Suffix}} is kept for the account that had it. If that's yours, you'll get it back once the lab is linked to it.
+  {{- else if .Held}}{{.Name}}.{{$.Suffix}} is reserved for the account that had it. If that's yours, you'll get it back once the lab is linked to it.
   {{- else if .Problem}}<span class="name-taken">{{.Problem}}</span>
   {{- else}}Services at <code>photos.<em>name</em>.{{$.Suffix}}</code>, Roostack itself at <code>roost.<em>name</em>.{{$.Suffix}}</code>.{{end}}</small>{{end}}
 
@@ -971,9 +970,9 @@
   <span class="cta-icon">{{icon "warn"}}</span>
   <div class="cta-text"><h2>{{.Who}}'s migration stopped</h2>
     <p>{{with .Run}}{{if .Interrupted}}When the server restarted{{else if .Err}}With an error{{else}}It was stopped{{end}}, {{when .Finished}}. {{count (add .Migrated .HadBefore)}} are in Immich;
-      carrying on will skip them, so nothing will come twice.{{end}}</p></div>
+      continuing will skip them, so nothing will be migrated twice.{{end}}</p></div>
   <div class="cta-actions"><form method="post" action="/immich-photos/{{$.Name}}/start"><input type="hidden" name="panel" value="1">
-    <input type="hidden" name="who" value="{{.Who}}"><button type="submit">Carry on</button></form></div>
+    <input type="hidden" name="who" value="{{.Who}}"><button type="submit">Continue</button></form></div>
 </section>
 {{end}}{{else if not .Hidden}}
 <section class="card cta" aria-label="Migrating photos">
@@ -1038,7 +1037,7 @@
     <h2 class="form-section">Memory for migrations</h2>
     {{segmented "memory" "Memory for migrations" (or .Settings.Memory "half") (choice "half" (printf "Half this server's · %s" (size .Memory.Half))) (choice "most" (printf "Three quarters · %s" (size .Memory.Most)))}}
     <p class="hint">The migration tool keeps a list of every photo in the export and in the account while it runs, so a large library needs more:
-      half lets it migrate roughly {{count .Memory.Photos}} photos. If one needs more, it will stop and say so; what came will stay in Immich, and it will carry on once it has more.
+      half lets it migrate roughly {{count .Memory.Photos}} photos. If one needs more, it will stop and say so; what's been migrated will stay in Immich, and it will continue once it has more.
       While one runs, what it uses isn't there for your other services.</p>
     <div class="actions-row"><button type="submit">Save</button></div>
   </form>

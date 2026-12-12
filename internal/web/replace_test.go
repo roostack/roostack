@@ -294,7 +294,7 @@ func TestReplacePlanStored(t *testing.T) {
 	for _, want := range []string{"Backups kept on nuc", "pi and nas-box back up to nuc's disk", "204.0 GB", "Last backup", "Copy them to nuc-2025",
 		`name="store-n-4" value="copy" checked`, "nas-box backs up to nuc-2025 already", `name="store-n-5" value="leave" checked`,
 		"nuc's own backups", `name="own-store" value="1" >`, "pi's backups will stay on nuc's disk, where the lab can't reach them",
-		"won't have a main backup until you choose", "Its main backup\n", "will also carry on in them on its own disk"} {
+		"won't have a main backup until you choose", "Its main backup\n", "will also keep adding to them on its own disk"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the plan doesn't say %q", want)
 		}

@@ -11,7 +11,7 @@
   <p class="lede">Everything has moved. {{.OldName}} is still in the lab, running nothing, until you take it out.</p>
   {{else}}
   <h1>Replacing {{.OldName}} with {{.NewName}}</h1>
-  <p class="lede">You can leave this page: the move will carry on, and Servers shows how far it's got.</p>
+  <p class="lede">You can leave this page: the move will continue, and Servers shows how far it's got.</p>
   {{end}}
 </div></div>
 
@@ -45,7 +45,7 @@
     <div class="actions-row"><button type="submit" class="secondary">Make it {{$.Plan.NewName}}'s main backup</button></div>
   </form>
   {{else if and $.Plan.DriveMove (not .DriveUsed)}}<p>Plug {{$.Plan.DriveName}} into {{$.Plan.NewName}}, and Roostack will offer it here as {{$.Plan.NewName}}'s main backup,
-    carrying on in {{$.Plan.OldName}}'s backups on it.</p>{{end}}
+    adding to {{$.Plan.OldName}}'s backups on it.</p>{{end}}
   {{with .Reminders}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
   {{with .Guests}}
   <p>Other labs whose backups moved:</p>
@@ -76,7 +76,7 @@
   <p>Each service moves as <a href="/help/servers/move/" target="_blank" rel="noopener">Move to another server{{template "new-window"}}</a>
     does{{if .Controller}}, and the lab controller's job moves as <a href="/help/servers/controller/" target="_blank" rel="noopener">Make
     … the lab controller{{template "new-window"}}</a> does{{end}}. The plan is kept in the controller's database (the setting
-    <code>replace</code>), so it carries on after a restart{{if .Controller}} and after the hand-over, on {{.NewName}}{{end}}.</p>
+    <code>replace</code>), so it continues after a restart{{if .Controller}} and after the hand-over, on {{.NewName}}{{end}}.</p>
   {{with .Log}}<pre>{{range .}}{{.At.Format "15:04:05"}} {{.Text}}
 {{end}}</pre>{{end}}
 </details>

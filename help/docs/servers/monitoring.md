@@ -137,7 +137,7 @@ nobody roosts there for a minute or two.
 
 **Turn monitoring off**, at the bottom of the page, will stop the checks
 and their emails. Services' own health checks and the rest of "needs
-attention" will carry on.
+attention" will continue.
 
 ## Where things are
 

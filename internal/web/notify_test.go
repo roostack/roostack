@@ -311,7 +311,7 @@ func TestServerGoneForGood(t *testing.T) {
 	}
 	pi.Services = []string{"immich"}
 	fm.servers = []manager.Server{this, pi}
-	if _, body := h.get("/partials/home"); !strings.Contains(body, "its services can come back from their backups") || !strings.Contains(body, `href="/settings/servers/n-pi00000001/gone"`) {
+	if _, body := h.get("/partials/home"); !strings.Contains(body, "Roostack can restore its services onto another server from their backups") || !strings.Contains(body, `href="/settings/servers/n-pi00000001/gone"`) {
 		t.Error("four days, with services: restore them")
 	}
 	pi.Services = nil

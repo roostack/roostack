@@ -134,7 +134,7 @@ server was off, or the service stopped) will run the next night instead.
 such as a backup or an update.
 
 A task that runs for longer than its package allows will be stopped by
-restarting the container it runs in, which takes the service away for a
+restarting the container it runs in, which stops the service for a
 moment, and it counts as not working.
 
 If a task doesn't work twice in a row, it will show under **Needs
@@ -266,7 +266,7 @@ sideways.
 **Update now** will ask first, listing what will update on each server.
 Roostack will back up each server once, then update its services one at a
 time and check each one, as above. If one doesn't start, Roostack will put
-its previous version back and carry on with the others. The page will show
+its previous version back and continue with the others. The page will show
 how they're going, and you can leave it meanwhile.
 
 **Update tonight** will leave them for the night: after each server's
@@ -274,8 +274,8 @@ nightly backup, Roostack will update them as it does automatic updates,
 whatever each service's own choice below says. Until then, the page and
 each service's page will say so, with **Cancel**. If a server's nightly
 backup doesn't finish, Roostack will try its updates again the next night,
-and if a newer version comes meanwhile, the choice will go: have a look at
-the new one first. A server without backups set up has no nightly backup to
+and if a newer version comes meanwhile, Roostack will cancel the choice:
+have a look at the new one first. A server without backups set up has no nightly backup to
 wait for, so its services can only update now.
 
 ### Updating by itself
@@ -288,8 +288,8 @@ Tell me
     and you'll apply them.
 
 Fixes
-:   Fix releases and improved Roostack packages for the same version will go
-    on by themselves.
+:   Roostack will install fix releases and improved Roostack packages for
+    the same version by itself.
 
 Fixes and features
 :   Not new major versions, which can change how the app works.
@@ -329,7 +329,7 @@ are three kinds:
 
 Notice
 :   Something to know, such as a step to take after updating. The service
-    will carry on as before.
+    will continue as before.
 
 Warning
 :   The version shouldn't be used. The service will keep running, but that
@@ -369,7 +369,7 @@ registry.
     containers' unit files and its Caddy site are removed. Its folders,
     secrets, and Podman network stay. A database on Roostack's own image
     (Postgres, MySQL, MariaDB, or Redis, when the package names no image)
-    keeps running, so backups carry on as before. A database on an image the
+    keeps running, so backups continue as before. A database on an image the
     package sets runs until one more backup of the server has finished
     (Roostack starts one straight away), then stops too. Later backups keep
     that last dump.

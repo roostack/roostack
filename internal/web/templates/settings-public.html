@@ -83,7 +83,7 @@
 {{with .NotDeleted}}
 <section class="card section" id="not-deleted">
   <h2>Records Roostack couldn't delete</h2>
-  <p>These addresses aren't public any more, but their DNS records are still there. Until they're gone, they still lead to
+  <p>These addresses aren't public any more, but their DNS records are still there. Until they're deleted, they'll still lead to
     where public visitors come in, though Roostack is no longer letting visitors from the internet through to them.</p>
   <table class="records">
     <thead><tr><th>Address</th><th>DNS record</th></tr></thead>
@@ -116,7 +116,7 @@
   {{end}}
   {{with .RelayDomain}}
   {{if and .Verified (not .Missing)}}<p class="notice notice-ok" role="status">Roostack Cloud has checked that {{.Domain}} is this lab's: its public addresses are coming through the relay.</p>
-  {{else if .Verified}}<p class="notice notice-error" role="alert"><strong>The record proving {{.Domain}} is this lab's has gone.</strong> Public services will stop coming through the relay a day after it went. Put it back: <code>{{.ProofName}}</code> TXT <code>{{.ProofValue}}</code>.</p>
+  {{else if .Verified}}<p class="notice notice-error" role="alert"><strong>Roostack Cloud can't find the record proving {{.Domain}} is this lab's any more.</strong> Public services will stop coming through the relay a day after Roostack Cloud found it missing. Put it back: <code>{{.ProofName}}</code> TXT <code>{{.ProofValue}}</code>.</p>
   {{else}}<div class="notice notice-warn" role="status"><p><strong>Waiting for the record proving {{.Domain}} is this lab's.</strong> Until Roostack Cloud finds it, public addresses won't come through the relay.
     {{if $.DNSManaged}}Roostack will add it at your DNS provider by itself.{{else}}Add it at your DNS provider:{{end}}</p>
     <p><code>{{.ProofName}}</code> TXT <code>{{.ProofValue}}</code></p>
@@ -207,7 +207,7 @@
       <option value="1">a day</option><option value="7">a week</option><option value="14" selected>two weeks</option><option value="30">a month</option>
     </select>
     <button type="submit" class="secondary">Let everyone in</button>
-    <p class="hint">The limit will come back by itself afterwards so that it isn't left open by mistake.</p>
+    <p class="hint">Roostack will put the limit back by itself afterwards so that it isn't left open by mistake.</p>
   </form>
   {{end}}
   <details>

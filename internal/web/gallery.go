@@ -414,8 +414,8 @@ Network=roostack-immich.network</code></pre>
 </section>
 <section class="card cta cta-warn">
   <span class="cta-icon">{{icon "warn"}}</span>
-  <div class="cta-text"><h2>Anna's migration stopped</h2><p>When the server restarted. 16,210 are in Immich; carrying on skips them.</p></div>
-  <div class="cta-actions"><button type="button">Carry on</button></div>
+  <div class="cta-text"><h2>Anna's migration stopped</h2><p>When the server restarted. 16,210 are in Immich; continuing skips them.</p></div>
+  <div class="cta-actions"><button type="button">Continue</button></div>
 </section>`},
 			{"An empty list's note", "p.locations-empty: a dashed box where a list will be, saying there's nothing yet and how to add one (the Owner's words, 2026-10-21). .locations holds the list once there is one: folder choices with Remove.", `
 <p class="locations-empty">You haven't defined any additional locations that people can migrate photos from. Press <strong>Add a location</strong> below to add one.</p>
