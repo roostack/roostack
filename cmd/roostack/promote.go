@@ -34,8 +34,9 @@ and two-factor code. Changes made since the copy (it says how old it is)
 won't be there. The lab's other servers will find this server by
 themselves within about 20 minutes.
 
-Only do this if the controller won't come back, or once it's turned off:
-if it comes back, it will stand down.
+Only do this if the controller won't come back, or once it's turned off.
+If it comes back, turn it off or wipe it: it may not notice that this
+server has taken over, and two servers must never both run the lab.
 
 Run it on the server taking over, as root.
 `
