@@ -1,8 +1,8 @@
 # When a server is gone
 
 If one of your lab's servers stops working for good (a dead disk, a
-stolen laptop, a cloud server you stopped paying for), its services can
-come back on another server, from their backups.
+stolen laptop, a cloud server you stopped paying for), Roostack can
+restore its services onto another server from their backups.
 
 !!! tip "Switched off isn't gone"
 

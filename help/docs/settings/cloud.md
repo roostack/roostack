@@ -5,8 +5,7 @@ works without it. Linking the lab to a free Roostack Cloud account gives it
 a **free roost.ac address** (such as `smiths.roost.ac`), so you don't need a
 domain of your own. An account with Roostack Cloud storage (in the pilot,
 for now) can also keep your backups away from home, encrypted before they
-leave, and later Roostack Cloud will check your lab from the internet:
-each one your choice.
+leave.
 
 You'll find it under **Settings → Roostack Cloud**, or in the setup
 wizard's address step.
@@ -122,7 +121,7 @@ Roostack Cloud** and Home show it:
   another name for that service.
 - **A name or the whole account suspended,** after an abuse report: with
   the reason. A suspended name is out of DNS; a suspended account's names
-  don't work and the relay is off, though your lab itself will carry on and
+  don't work and the relay is off, though your lab itself will continue and
   stay linked. Roostack Cloud will email the account's Owner how to appeal.
 
 While something is waiting on Roostack Cloud, your lab checks every hour

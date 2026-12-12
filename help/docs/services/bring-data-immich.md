@@ -31,7 +31,7 @@ what's particular to Immich.
 ## Switching
 
 Stop the server and machine learning, and keep them stopped, or phones will
-carry on uploading to the old one:
+continue uploading to the old one:
 `docker compose stop immich-server immich-machine-learning`, and
 `restart: "no"` for both in its Compose file. Take the dump again, then
 switch. A large library takes a while to copy the first time (1 TB is about

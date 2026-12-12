@@ -17,7 +17,7 @@ make in Immich. Roostack never asks for an Immich password.
   page of its own, at your lab's address followed by `/immich-photos`.
 
 The steps keep your place. You can close the page at any point, even for
-days while you wait for Google, and carry on where you left off.
+days while you wait for Google, and continue where you left off.
 
 ## Getting your photos from Google {#google}
 
@@ -113,14 +113,14 @@ Before anything is sent, the check will look in your export and at Immich:
 page, and you'll be emailed when it's done. Immich will show the photos as
 they arrive. One migration runs on a server at a time.
 
-**Stop** will stop it. What's in Immich will stay there: **Carry on** will
-run it again and skip what's in, so nothing will be migrated twice. Carrying on
+**Stop** will stop it. What's in Immich will stay there: **Continue** will
+run it again and skip what's in, so nothing will be migrated twice. Continuing
 will read the whole export again to check each photo, so for a large one it
 will take a while before new photos arrive.
 
-If the server restarts (a power cut, say), the migration will carry on by
+If the server restarts (a power cut, say), the migration will continue by
 itself once the server is back and the export is there; if the drive isn't
-plugged in, the page will wait for **Carry on**.
+plugged in, the page will wait for **Continue**.
 
 ### Large libraries and memory {#memory}
 
@@ -130,7 +130,7 @@ use half the server's memory, which is enough for a few hundred thousand
 photos on a server with 4 GB. If a library needs more, it will stop and say
 it ran out of memory: what's been migrated will stay in Immich. The Owner can give
 migrations three quarters of the server's memory (**Memory for
-migrations** on Immich's **Migrate photos** card), then **Carry on**.
+migrations** on Immich's **Migrate photos** card), then **Continue**.
 While a migration runs, the memory it uses isn't there for other
 services; if the server runs short, the migration will be stopped first.
 
@@ -161,7 +161,7 @@ On Immich's page, the **Migrate photos** card:
   photos; no service reads them.
 
 You're emailed when someone starts and ends a migration, and you can stop
-or carry on anyone's from the card.
+or continue anyone's from the card.
 
 ## What runs it
 

@@ -500,7 +500,7 @@ func (r *replacer) TakeOverBackups(ctx context.Context, p replace.Plan, say func
 	places := m.TakeOverPlaces(ctx, p.Old, p.New, hasOwn)
 	for _, pl := range places {
 		if err := m.TakeOver(ctx, p.Old, p.New, pl); err != nil {
-			return fmt.Errorf("carrying on at %s: %w", pl.Title, err)
+			return fmt.Errorf("continuing at %s: %w", pl.Title, err)
 		}
 		say(fmt.Sprintf("%s took over %s's backups at %s", p.NewName, p.OldName, pl.Title))
 		if err := r.waitReachable(ctx, p.New); err != nil {

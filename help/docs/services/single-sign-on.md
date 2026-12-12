@@ -177,7 +177,7 @@ services.
   the time chosen under **Settings → People → Signing in to Roostack** without using
   them (30 minutes unless you change it), since those pages can change the
   whole lab. They'll then enter their **two-factor code** on the sign-in
-  page (an Admin without two-factor, their password) and carry on; their
+  page (an Admin without two-factor, their password) and continue; their
   services will stay signed in meanwhile.
 - **Signing out** of Roostack's pages will sign you out of the sign-in page
   too, and the other way round.

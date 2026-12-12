@@ -447,7 +447,7 @@ func (m *Manager) createRepository(ctx context.Context, act *activity.Log, serve
 		}
 	}
 	if carryOn {
-		act.Step("Carrying on in %s's backups there", m.nameOf(folder))
+		act.Step("Adding to %s's backups there", m.nameOf(folder))
 	} else {
 		act.Step("Creating the backup repository")
 	}

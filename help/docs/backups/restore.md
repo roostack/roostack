@@ -36,7 +36,7 @@ stopped rather than start it on half a restore.
 
 The list has every backup of the service your lab can read: those of the
 server it runs on, its extra copies, and those of any server it ran on
-before. So a service can come back on any server, even if the server that
+before. So a service can be restored onto any server, even if the server that
 backed it up has stopped working. If some backups couldn't be read (a
 server that's switched off, say), the page will say so under the list.
 

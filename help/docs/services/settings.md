@@ -266,7 +266,7 @@ sideways.
 **Update now** will ask first, listing what will update on each server.
 Roostack will back up each server once, then update its services one at a
 time and check each one, as above. If one doesn't start, Roostack will put
-its previous version back and carry on with the others. The page will show
+its previous version back and continue with the others. The page will show
 how they're going, and you can leave it meanwhile.
 
 **Update tonight** will leave them for the night: after each server's
@@ -329,7 +329,7 @@ are three kinds:
 
 Notice
 :   Something to know, such as a step to take after updating. The service
-    will carry on as before.
+    will continue as before.
 
 Warning
 :   The version shouldn't be used. The service will keep running, but that
@@ -369,7 +369,7 @@ registry.
     containers' unit files and its Caddy site are removed. Its folders,
     secrets, and Podman network stay. A database on Roostack's own image
     (Postgres, MySQL, MariaDB, or Redis, when the package names no image)
-    keeps running, so backups carry on as before. A database on an image the
+    keeps running, so backups continue as before. A database on an image the
     package sets runs until one more backup of the server has finished
     (Roostack starts one straight away), then stops too. Later backups keep
     that last dump.

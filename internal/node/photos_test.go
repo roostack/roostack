@@ -328,7 +328,7 @@ func TestPhotoMigration(t *testing.T) {
 	}
 	st = waitPhotos(t, n, func(s *PhotoState) bool { return s.Run != nil && !s.Run.Running })
 	if r := st.Run; r.Passes != 2 || r.Earlier != 2 || r.Migrated() != 3 || r.HadBefore() != 0 || r.FirstStarted.IsZero() {
-		t.Errorf("carried on: passes %d, earlier %d, migrated %d, had before %d", r.Passes, r.Earlier, r.Migrated(), r.HadBefore())
+		t.Errorf("continued: passes %d, earlier %d, migrated %d, had before %d", r.Passes, r.Earlier, r.Migrated(), r.HadBefore())
 	}
 
 	// With its export there, a run the restart stopped carries on by
@@ -342,7 +342,7 @@ func TestPhotoMigration(t *testing.T) {
 	}
 	st = waitPhotos(t, n, func(s *PhotoState) bool { return s.Run != nil && !s.Run.Running && s.Run.Passes == 2 })
 	if r := st.Run; !r.Auto || r.Interrupted || r.Err != "" || r.Migrated() != 2 {
-		t.Errorf("carried on by itself: %+v", r)
+		t.Errorf("continued by itself: %+v", r)
 	}
 
 	// Killed for memory (Podman's 137), it says so, with its limit: half

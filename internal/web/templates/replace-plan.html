@@ -45,7 +45,7 @@
         {{range .Services}}<tr>
           <td>{{.Title}}</td>
           <td>{{if ge .Size 0}}{{size .Size}}{{end}}</td>
-          <td class="wrap">{{if .Problem}}{{.Problem}}{{else if eq .Way "backup"}}Through a backup: quicker for this much, and it can carry on after a break{{else}}Copied directly{{end}}</td>
+          <td class="wrap">{{if .Problem}}{{.Problem}}{{else if eq .Way "backup"}}Through a backup: quicker for this much, and it can continue after a break{{else}}Copied directly{{end}}</td>
           <td><label class="sr-only" for="way-{{.Name}}">What happens to {{.Title}}</label>
             <select id="way-{{.Name}}" name="remove">
               {{if not .Problem}}<option value="">Move</option>{{end}}

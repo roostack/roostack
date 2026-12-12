@@ -75,7 +75,7 @@ func (p *RollbackPlan) lines() []string {
 	}
 	var out []string
 	for _, k := range []struct{ kind, since, then string }{
-		{rollUnhide, "hidden since then", "will come back"},
+		{rollUnhide, "hidden since then", "will be restored"},
 		{rollPutBack, "overwritten since then", "will be put back as they were"},
 		{rollHide, "added since then", "will be hidden"},
 	} {

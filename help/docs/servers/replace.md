@@ -43,7 +43,7 @@ of only one server.
 4. Enter your password and a code from your authenticator app, and choose
    **Start moving**.
 
-You can leave the page: the move will carry on, after a restart too, and
+You can leave the page: the move will continue, after a restart too, and
 **Servers** shows how far it's got. Until it has finished, installs,
 updates, and other changes to the lab will wait, and every page will say
 so, so that nothing lands on the old server as it empties. That includes
@@ -72,7 +72,7 @@ best to let the replacement run straight through.
 When other servers back up to the old server's disk, Roostack will copy
 their backups to the new computer, so those servers will keep backing up
 there, with all their history. It will copy them first, before any service moves, while
-those servers carry on backing up as usual. Then, one server at a time,
+those servers continue backing up as usual. Then, one server at a time,
 it will wait until that server isn't backing up, copy what's arrived
 since, check every file, and switch the server to the new computer, so no
 server will miss a night's backup.
@@ -129,7 +129,7 @@ point them at your DNS provider.
 ## If a step fails
 
 The move will stop there and say why. A service that didn't finish moving
-will be running on the old server again. Choose **Try again** to carry on
+will be running on the old server again. Choose **Try again** to continue
 from that step, or **Stop replacing** to leave things as they are: nothing
 that has moved will move back, so the lab will keep both servers, with some
 services on each.
@@ -149,7 +149,7 @@ disk that you didn't copy: they stay on that disk.
 
 ??? info "Technical details"
     The plan is kept in the controller's database (the setting `replace`),
-    so it carries on after a restart, and after the hand-over on the new
+    so it continues after a restart, and after the hand-over on the new
     controller, which receives it with the lab's state. Each service moves
     as [Move to another server](move.md) does, and the hand-over is the
     same as `roostack controller hand-over`, except that the old server's

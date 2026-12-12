@@ -153,7 +153,7 @@ Also sent to Roostack Cloud, but not through the request log:
 With Roostack Cloud turned off (`cloud: { disabled: true }`, see
 [Roostack Cloud](settings/cloud.md#turning-roostack-cloud-off)), none of
 the Roostack Cloud list will happen. The registry and Roostack's updates
-are separate services and will carry on.
+are separate services and will continue.
 
 ## What Roostack Cloud can and can't see { #what-roostack-cloud-can-and-cant-see }
 
