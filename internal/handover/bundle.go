@@ -33,6 +33,7 @@ import (
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/labnet"
+	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/store"
 )
 
@@ -540,11 +541,19 @@ func OwnKey(paths config.Paths) string {
 
 // Drop removes the lab's state from the old controller once the next one
 // has it, keeping what's this server's own: its database's own records and
-// settings, lab.yaml's server settings, and its services' secrets (the
-// DNS provider's login goes). ownKey replaces the recovery key as its
-// backup key: a key of its own, already added to its repositories
-// ("" for a server without backups, whose recovery key just goes).
+// settings, lab.yaml's server settings, and its own services' secrets.
+// The DNS provider's login is deleted, and so are the single sign-on
+// client secrets and mail passwords it kept for services on other servers
+// (elsewhere), which only the server running the lab checks. ownKey
+// replaces the recovery key as its backup key: a key of its own, already
+// added to its repositories ("" for a server without backups, whose
+// recovery key is deleted).
 func Drop(ctx context.Context, paths config.Paths, labFile string, st *store.Store, sec Secrets, ownKey string, move *StoreMove) error {
+	// Read before the services' folder is deleted below.
+	others, err := elsewhere(paths)
+	if err != nil {
+		return err
+	}
 	if ownKey != "" {
 		if err := fsutil.WritePrivate(backup.KeyFile(paths), []byte(ownKey+"\n")); err != nil {
 			return err
@@ -583,13 +592,48 @@ func Drop(ctx context.Context, paths config.Paths, labFile string, st *store.Sto
 		return err
 	}
 	for name := range names {
-		if dnsSecret(name) {
+		if dnsSecret(name) || others[name] {
 			if err := sec.Remove(ctx, name); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// elsewhere is the names of the single sign-on client secrets and mail
+// passwords for services that don't run on this server: placed on another
+// one, or waiting to be restored. A service with no host yet runs on the
+// controller, so its secrets are kept, as is any secret for a service the
+// lab doesn't list (the server's assignment will say).
+func elsewhere(paths config.Paths) (map[string]bool, error) {
+	self, err := nodeid.LoadOrCreate(paths.StateDir)
+	if err != nil {
+		return nil, err
+	}
+	dir := paths.InstancesDir()
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
+			continue
+		}
+		in, err := instance.Load(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		if in.Waiting || in.Host != "" && in.Host != self.ID {
+			out[generate.SSOSecretName(in.ID())] = true
+			out[generate.MailSecretName(in.ID())] = true
+		}
+	}
+	return out, nil
 }
 
 // StoreMove turns the old controller's backups on its own disk into a
