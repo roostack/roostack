@@ -19,7 +19,7 @@ restore its services onto another server from their backups.
    from (the newest that can still be read, which is at another of its
    backup places if the server's own drive can't be reached either) and how big it is. All are ticked when they
    fit on the server you restore onto.
-4. Choose which server they go onto, tick ***server* isn't coming back**,
+4. Choose which server to restore them onto, tick ***server* isn't coming back**,
    and choose **Continue**.
 
 The services will be restored one after another, and the page will show how
@@ -62,7 +62,8 @@ keeps a copy of the lab for this, sealed with your recovery key, so you
 can run the lab from one of them instead:
 
 1. Wait at least 10 minutes after the controller stopped answering. A
-   server that's only switched off will come back by itself.
+   server that's only switched off or offline will reconnect by itself
+   once it's on again.
 2. Open another server's own page at `https://<its address>:8443`, from
    your home network (or from anywhere, for a cloud server). Your browser
    will warn about its certificate once, as it did during setup.

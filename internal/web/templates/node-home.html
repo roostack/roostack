@@ -20,7 +20,7 @@
   <div class="notice notice-warn" role="status"><p><strong>{{.Name}} can't reach {{or $p.Controller "the server that runs the lab"}}, which runs
     {{or .Lab "the lab"}}, since {{when $p.Since}}.</strong> Its services are still running, but the lab's pages, backups' schedule, and
     updates are on {{or $p.Controller "that server"}}.</p></div>
-  <p>If {{or $p.Controller "it"}} is only switched off or has lost its network, wait: everything will carry on once it's back. If it's gone
+  <p>If {{or $p.Controller "it"}} is only switched off or has lost its network, wait: everything will continue once it's back. If it's gone
     for good (a dead disk, a cancelled cloud server), you can run the lab from {{.Name}} instead.</p>
   <h2>Run the lab from {{.Name}}</h2>
   <p>{{.Name}} has a copy of the lab from <strong>{{when $p.Replica}}</strong>: changes made after that, such as a new person or a changed
