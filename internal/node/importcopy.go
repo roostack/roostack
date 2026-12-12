@@ -81,7 +81,7 @@ func (x localImports) runImportCopy(ctx context.Context, s state.Service) error 
 	switch {
 	case errors.Is(err, context.Canceled):
 		cp.Stopped, cp.Err = true, ""
-		act.Printf("Stopped: copy again to carry on from here.")
+		act.Printf("Stopped: copy again to continue from here.")
 	case err != nil:
 		cp.Err = err.Error()
 	default:
@@ -436,7 +436,7 @@ func (x localImports) resumeImports(ctx context.Context) {
 	for _, s := range services {
 		st := x.loadImport(ctx, s.Name())
 		if st.Copy != nil && st.Copy.Running {
-			x.n.Log.Info("carrying on bringing data in", "service", s.Name())
+			x.n.Log.Info("continuing bringing data in", "service", s.Name())
 			x.startImportRun(s.Name(), func(ctx context.Context) { x.runImportCopy(ctx, s) })
 		}
 		if st.Checking {

@@ -111,7 +111,7 @@ func TestOwnerNeedsEmail(t *testing.T) {
 		t.Errorf("an Owner giving none: %d", code)
 	}
 	if _, body := h.post("/account?next=%2F", url.Values{"email": {"u@example.com"}}, h.srv.URL); !strings.Contains(body, "<title>Home · Roostack</title>") {
-		t.Error("with an address, the Owner carries on to Home")
+		t.Error("with an address, the Owner continues to Home")
 	}
 	// Clearing it later is refused too.
 	if code, _ := h.post("/account", url.Values{"email": {""}}, h.srv.URL); code != http.StatusBadRequest {

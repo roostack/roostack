@@ -17,7 +17,7 @@ settings, people, and records: each service keeps running where it is.
 2. The page checks what it needs:
     - every server can be reached and runs the same release of Roostack;
     - no job, such as a backup, is running;
-    - the old server's backups can carry on: backups on its own disk become
+    - the old server's backups can continue: backups on its own disk become
       a backup store on it, but a drive or another folder has to be swapped
       for another place first, in its backup plan.
 3. It asks **where the new server is**, at home or on the internet,
@@ -64,7 +64,7 @@ given and follow the old one again. Nothing in the lab will have changed.
 Roostack will move the recovery key to the new server running the lab and
 delete it from the old one: the server running the lab is the only one
 that has it. The old server will get a backup key of its own, added to
-its backups before the switch, so its backups carry on, with the backups
+its backups before the switch, so its backups continue, with the backups
 made before still there.
 
 ??? info "Technical details"

@@ -36,7 +36,7 @@ your lab's address if you gave it one (step 5), otherwise through SSH.
 
 Once your account exists, the page will ask you to log in if you come back
 to it later, and it will close **24 hours** after your account was made,
-finished or not, to keep your server safe. If that happens, carry on
+finished or not, to keep your server safe. If that happens, continue
 through SSH ([Not on the same network?](install.md#not-on-the-same-network)):
 setup will continue where you left it.
 
@@ -53,7 +53,7 @@ A new lab
     characters. Roostack will email you there when the lab needs you, once
     email is set up (see [Email](../settings/email.md)). You can
     also give your lab a name, like "The Smiths' lab". This account is the
-    **Owner**: the one person who can change everything. Carry on below.
+    **Owner**: the one person who can change everything. Continue below.
 
 Add it to a lab you already have
 :   For a second server: paste a join code from your lab, and this server
@@ -219,7 +219,7 @@ certificate. Choose one of:
 
 - **A free roost.ac address**: type a name, such as `smiths`, and choose
   **Continue to Roostack Cloud**. Sign up or log in there and confirm; it
-  will bring you back, and setup will carry on by itself. Services are at
+  will bring you back, and setup will continue by itself. Services are at
   `photos.smiths.roost.ac`.
 - **Your own domain**, such as `smith.family`: Roostack needs to prove to
   the certificate company that the domain is yours, so it will ask for a

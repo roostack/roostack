@@ -429,7 +429,7 @@ func (r *Runner) TryAgain(ctx context.Context) error {
 		return err
 	}
 	if !ok || p.Phase != Moving {
-		return errors.New("there's no replacement to carry on with")
+		return errors.New("there's no replacement to continue with")
 	}
 	p.Err = ""
 	p.Log = append(p.Log, Line{At: r.now(), Text: "Trying again"})
@@ -511,7 +511,7 @@ func (r *Runner) Run(ctx context.Context) {
 		done(step, l.Title+" copied")
 	}
 	if len(p.Stored) > 0 && !p.Did(StepStore) {
-		start(StepStore, fmt.Sprintf("Copying backups kept on %s to %s while they carry on as usual", p.OldName, p.NewName))
+		start(StepStore, fmt.Sprintf("Copying backups kept on %s to %s while they continue backing up as usual", p.OldName, p.NewName))
 		if err := r.Ops.CopyStored(ctx, p, say); err != nil {
 			fail("copying backups kept on "+p.OldName, err)
 			return

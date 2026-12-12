@@ -2,7 +2,7 @@
 {{define "content"}}
 <section class="card narrow" data-passkey-area>
   <h1>Log in</h1>
-  {{with .Expired}}{{notice "info" (printf "You were signed out after %d minutes without activity. Log in again to carry on." .)}}{{end}}
+  {{with .Expired}}{{notice "info" (printf "You were signed out after %d minutes without activity. Log in again to continue." .)}}{{end}}
   {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
   {{if .PasskeysWork}}
   <p class="error" role="alert" data-passkey-error hidden></p>

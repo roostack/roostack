@@ -545,7 +545,7 @@ func libraryPlacementText(at []string, title string) string {
 		}
 	}
 	if parent != "/" && !slices.Contains([]string{"/app", "/opt", "/srv", "/var"}, parent) {
-		return fmt.Sprintf("%s's media folder will go at %s, with each library in it under the name it had. A drive unplugged and plugged back in will come back by itself.", title, parent)
+		return fmt.Sprintf("%s's media folder will go at %s, with each library in it under the name it had. If the drive is unplugged and plugged back in, Roostack will mount it again by itself.", title, parent)
 	}
 	return fmt.Sprintf("These aren't in one folder, so each library will be shown at its own place. If a library's drive is unplugged, %s won't be able to see it again until it restarts: Roostack will restart %s by itself once the drive is back, which will take a few seconds.", title, title)
 }

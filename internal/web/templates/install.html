@@ -185,7 +185,7 @@
   </div>{{end}}
   {{with .LeftData}}<div class="notice" role="status">
     <p><strong>{{$.Package.Title}}'s data from before is still on {{$.Server.Name}}</strong>, from when it was installed there and removed.
-      It will start with that data as it was: everything in it will come back, accounts and passwords too.</p>
+      It will start with that data as it was: everything in it will be there, accounts and passwords too.</p>
     <p class="hint">In {{range $i, $d := .}}{{if $i}} and {{end}}<code>{{$d}}</code>{{end}}. To start afresh instead, choose another name.</p>
   </div>{{end}}
   <dl class="facts">

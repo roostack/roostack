@@ -207,7 +207,7 @@ func (s *Service) Job() maintenance.Job {
 				// the run's output, but the run carries on (SPEC.md §7). It's
 				// followed to its end here, or, if this process is restarted
 				// too, by the next one (Resume).
-				act.Printf("Roostack's agent restarted (upgrading Roostack restarts it), and the run is carrying on: " +
+				act.Printf("Roostack's agent restarted (upgrading Roostack restarts it), and the run is continuing: " +
 					"following it until it ends.")
 				if res, err = s.follow(ctx, mark); err != nil {
 					handOver(act)
@@ -295,7 +295,7 @@ func runResult(run agent.UpdatesRun, mark runMark, now time.Time) Result {
 	switch {
 	case run.Ended.IsZero() || run.Ended.Before(mark.Started.Add(-time.Second)):
 		res.Summary = "The OS updates started " + mark.Started.Local().Format("2 January 15:04") +
-			" didn't finish: they were stopped, probably by the server restarting. The next run will carry on."
+			" didn't finish: they were stopped, probably by the server restarting. The next run will continue."
 		res.Output = ""
 	case run.Status != 0:
 		res.Summary = "Updating didn't finish: exit status " + strconv.Itoa(run.Status)

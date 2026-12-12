@@ -274,7 +274,7 @@ func (m *Manager) TakeOver(ctx context.Context, old, new string, p TakeOverPlace
 	mine, main := m.recordAt(ctx, new, p.Ref)
 	switch {
 	case mine.ServerID != "":
-		act.Step("%s carries on there already", capital(m.nameOf(new)))
+		act.Step("%s already backs up there", capital(m.nameOf(new)))
 	default:
 		_, _, hasMain := m.BackupTargetOf(ctx, new)
 		main = !hasMain

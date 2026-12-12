@@ -15,7 +15,7 @@ func CheckDrive(mount, uuid, name string) error {
 	name = cmp.Or(name, "the backup drive")
 	dev, err := os.Stat(filepath.Join(DiskByUUID, uuid))
 	if err != nil {
-		return fmt.Errorf("%s isn't connected: plug it in (backups carry on as soon as it's back)", name)
+		return fmt.Errorf("%s isn't connected: plug it in (backups will continue as soon as it's back)", name)
 	}
 	// Looking inside mounts it if it's mounted on use (x-systemd.automount).
 	os.ReadDir(mount)

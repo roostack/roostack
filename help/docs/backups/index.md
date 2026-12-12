@@ -125,7 +125,7 @@ If a backup fails or is more than two days old, it will show in
 **Needs attention** on the home page, with what to do. If you remove a
 server that held another server's main backup, that server's plan and
 **Needs attention** will say so straight away: choose a new place for its
-main backup (its other backups will carry on meanwhile).
+main backup (its other backups will continue meanwhile).
 
 ??? note "For technical users"
 

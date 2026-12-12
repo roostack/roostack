@@ -417,7 +417,7 @@ func TestTemporaryPasswordMustBeChanged(t *testing.T) {
 	_, body := h.post("/account/password", url.Values{"current": {"temporary password"},
 		"password": {"my own long password"}, "confirm": {"my own long password"}}, h.srv.URL)
 	if !strings.Contains(body, "<title>Your services · ") {
-		t.Error("after choosing a password, a Member should carry on to Your account")
+		t.Error("after choosing a password, a Member should continue to Your account")
 	}
 	if u, _ := h.store.UserByUsername(context.Background(), "dad"); u.MustChangePassword {
 		t.Error("flag not cleared")

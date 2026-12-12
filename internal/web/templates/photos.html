@@ -233,7 +233,7 @@
   {{if not .Problems}}
   <form method="post" action="{{.Post}}/start">{{if .Panel}}<input type="hidden" name="panel" value="1">{{end}}
     <div class="actions-row"><button type="submit"{{if $v.Busy}} disabled{{end}}>Migrate them</button></div></form>
-  <p class="hint">{{if $v.Busy}}Once {{$v.Busy.Who}}'s migration is done.{{else}}You can close this page: it will carry on, and you'll be emailed when it's done{{if not $v.Ready}}. The first time, Roostack will get its migration tool ready first (a minute or two){{end}}.{{end}}</p>
+  <p class="hint">{{if $v.Busy}}Once {{$v.Busy.Who}}'s migration is done.{{else}}You can close this page: it will continue, and you'll be emailed when it's done{{if not $v.Ready}}. The first time, Roostack will get its migration tool ready first (a minute or two){{end}}.{{end}}</p>
   {{end}}
   {{end}}
 </section>
@@ -255,8 +255,8 @@
     {{else if .OutOfMemory}}<p class="activity-status failed">Ran out of memory {{when .Finished}}</p>
     <p class="error" role="alert">This library needs more memory than the {{size .Memory}} the migration tool may use on this server: it keeps a list of every photo in the export and in the account while it runs. What's been migrated so far is in Immich.</p>
     <p class="hint">{{if $p.MostMemory}}Migrations already use three quarters of this server's memory: a library this large needs a server with more.
-      {{- else if $p.IsOwner}}Give migrations more memory on <a href="/services/{{$p.Name}}#photos">{{$p.Title}}'s page</a> (Memory for migrations), then Carry on.
-      {{- else}}Ask {{$p.Owner}} to give migrations more memory, then Carry on.{{end}}</p>
+      {{- else if $p.IsOwner}}Give migrations more memory on <a href="/services/{{$p.Name}}#photos">{{$p.Title}}'s page</a> (Memory for migrations), then Continue.
+      {{- else}}Ask {{$p.Owner}} to give migrations more memory, then Continue.{{end}}</p>
     {{else if .Err}}<p class="activity-status failed">Stopped with an error {{when .Finished}}</p><p class="error" role="alert">{{.Err}}.</p>
     {{else if .Interrupted}}<p class="activity-status">Stopped {{when .Finished}} <small>the server restarted</small></p>
     {{else}}<p class="activity-status">Stopped {{when .Finished}}</p>{{end}}
@@ -266,11 +266,11 @@
   </div>
   {{if .Running}}
   <form method="post" action="{{$p.Post}}/stop">{{if $p.Panel}}<input type="hidden" name="panel" value="1">{{end}}{{if $p.Watching}}<input type="hidden" name="who" value="{{$v.Who}}">{{end}}<div class="actions-row"><button type="submit" class="secondary">Stop</button></div></form>
-  <p class="hint">You can close this page: it will carry on, and you'll be emailed when it's done. Immich will show the photos as they arrive.</p>
+  <p class="hint">You can close this page: it will continue, and you'll be emailed when it's done. Immich will show the photos as they arrive.</p>
   {{else}}
   <form method="post" action="{{$p.Post}}/start">{{if $p.Panel}}<input type="hidden" name="panel" value="1">{{end}}{{if $p.Watching}}<input type="hidden" name="who" value="{{$v.Who}}">{{end}}
-    <div class="actions-row"><button type="submit"{{if $v.Busy}} disabled{{end}}>Carry on</button></div></form>
-  <p class="hint">Nothing is lost: what's in Immich will stay there, and carrying on will skip it, so nothing will be migrated twice.</p>
+    <div class="actions-row"><button type="submit"{{if $v.Busy}} disabled{{end}}>Continue</button></div></form>
+  <p class="hint">Nothing is lost: what's in Immich will stay there, and continuing will skip it, so nothing will be migrated twice.</p>
   {{end}}
 </section>
 {{else}}

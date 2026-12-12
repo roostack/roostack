@@ -19,7 +19,7 @@
   {{else}}
   {{back "/setup" "Set up a new lab instead"}}
   <h1>Restore a lab from its backups</h1>
-  <p>Rebuild a lab on this server: its services and their data, settings, and accounts will come back from a backup.
+  <p>Rebuild a lab on this server: Roostack will restore its services and their data, settings, and accounts from a backup.
     You need the <strong>recovery key</strong> you saved when you set the lab up, and to know where its backups are.</p>
   {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
   {{if .Unfinished}}{{notice "warn" "A restore onto this server started and didn't finish. Start it again below: it will put everything back from the backup again, over what the last one restored."}}{{end}}
@@ -48,14 +48,14 @@
         in {{if eq $f.Folder $f.ServerID}}its own folder{{else if $f.Folder}}server {{$f.Folder}}'s folder{{else}}a folder not named after a server{{end}},
         <code>{{shownRepo $f.Repository}}</code></small>
       {{if $f.Controller}}
-      <br>{{confirm "/setup/restore/start" (printf "Restore %s onto this server? Its services, settings, and accounts will come back from the backup of %s." (or $f.Name $f.Domain "this lab") (date $f.Snapshot.Time)) "Restore this lab" "" (printf "backup=%d" $f.Index)}}
+      <br>{{confirm "/setup/restore/start" (printf "Restore %s onto this server? Roostack will restore its services, settings, and accounts from the backup of %s." (or $f.Name $f.Domain "this lab") (date $f.Snapshot.Time)) "Restore this lab" "" (printf "backup=%d" $f.Index)}}
       {{end}}
     </li>
     {{end}}
   </ul>
   {{end}}
   {{end}}
-  <p class="hint">The lab's controller will come back on this server from its latest backup. Its other servers (if any) will reconnect by
+  <p class="hint">Roostack will restore the lab's controller onto this server from its latest backup. Its other servers (if any) will reconnect by
     themselves if they can reach this one the way they reached the old one: the same address, and UDP port 51820
     forwarded to it if it's behind a router.</p>
   {{else}}
@@ -155,7 +155,7 @@
 <div class="notice" role="status">
   <p><strong>This setup page will close as Roostack restarts as your lab.</strong>
     {{if .Address}}In a minute or two, open your lab at <a href="{{.Address}}">{{.Address}}</a> and log in with your account
-    from the lab.{{else}}Your lab has no address that opens from here, so carry on through an SSH connection from your
+    from the lab.{{else}}Your lab has no address that opens from here, so continue through an SSH connection from your
     computer.{{end}}</p>
   <p>{{if .Address}}If it doesn't open from here, connect through SSH from your computer instead: run{{else}}Run{{end}}
     this in a terminal and leave it open:</p>

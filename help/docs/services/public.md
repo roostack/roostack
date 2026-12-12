@@ -128,7 +128,7 @@ reach your lab:
 It's a rough filter: an address's country isn't always known or right, and
 someone turned away gets no message; the site just won't load. Before you
 travel, use **Let everyone in** for a day, a week, two weeks, or a month:
-the limit will come back by itself afterwards.
+Roostack will put the limit back by itself afterwards.
 
 Addresses your lab's CrowdSec bans are turned away by the relay too, for
 your lab only, so an attacker it caught doesn't keep using your bandwidth.

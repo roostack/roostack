@@ -440,7 +440,7 @@ func handOverWith(ctx context.Context, lab config.Lab, labPath string, st *store
 		handover.SaveNote(ctx, st, handover.Note{From: self.Name, To: next.Name, At: time.Now(), TookBack: true,
 			Why: fmt.Sprintf("%s didn't answer as the lab controller within %s", next.Name, handoverWait.Round(time.Minute)), Detail: err.Error()})
 		return switched, fmt.Errorf("%s didn't take over the lab within %s (%w), so this server runs it again, as before. The other servers "+
-			"will come back to it once %s has been silent for %s, and %s will stand down by itself",
+			"will reconnect to it once %s has been silent for %s, and %s will stand down by itself",
 			next.Name, handoverWait.Round(time.Minute), err, next.Name, labnet.FollowSilence, next.Name)
 	}
 	if err := handover.Drop(ctx, lab.Paths, labPath, st, podman.NewSecrets(), ownKey, move); err != nil {
