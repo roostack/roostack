@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -302,7 +303,20 @@ func TestRemote(t *testing.T) {
 	if !again(Assignment{Services: svcs, Lab: LabContext{Domain: "new.example.com"}}) {
 		t.Error("a changed assignment must be sent")
 	}
-	if !again(Assignment{Services: svcs, Lab: LabContext{Domain: "new.example.com"}, SetUp: []string{"vaultwarden"}}) {
+	r.Apply(Assignment{Services: svcs, Lab: LabContext{Domain: "new.example.com"}, SetUp: []string{"vaultwarden"}})
+	select {
+	case a := <-fn.applied:
+		if !slices.Equal(a.SetUp, []string{"vaultwarden"}) {
+			t.Errorf("set-ups applied = %v", a.SetUp)
+		}
+		// Taken again after a restart, the saved copy mustn't start the
+		// service's setup again: the node's own database keeps its
+		// progress (hookKey).
+		if w := <-saved; w.SetUp != nil {
+			t.Errorf("saved set-ups = %v", w.SetUp)
+		}
+		pushed()
+	case <-time.After(300 * time.Millisecond):
 		t.Error("set-ups to hand over must be sent")
 	}
 	paused := LabContext{Domain: "new.example.com", Pause: config.PublicPause{All: &config.Pause{Since: time.Unix(1, 0)}}}

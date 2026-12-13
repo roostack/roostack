@@ -250,7 +250,7 @@ func TestNodePagePromote(t *testing.T) {
 	}
 	p.err = nil
 	if code, body := post(form); code != http.StatusOK || !strings.Contains(body, "pi runs Smiths&#39; lab now") ||
-		p.reqs[len(p.reqs)-1] != (PromoteRequest{RecoveryKey: "k", Username: "alice", Password: "pw", Code: "123456"}) {
+		p.reqs[len(p.reqs)-1] != (PromoteRequest{RecoveryKey: "k", Username: "alice", Password: "pw", Code: "123456", From: "192.0.2.1"}) {
 		t.Errorf("taking over: %d %+v", code, p.reqs)
 	}
 }

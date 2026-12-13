@@ -85,6 +85,10 @@ func (p *pagePromoter) Promote(ctx context.Context, req web.PromoteRequest) erro
 	}
 	if p.busy || len(p.failed) >= promoteTries {
 		p.mu.Unlock()
+		if !p.busy {
+			p.log.Warn("a try at taking the lab over from this server's page was refused: too many wrong tries this hour",
+				"from", req.From)
+		}
 		if p.busy {
 			return usererr.New("This server is taking over already.")
 		}
@@ -102,10 +106,15 @@ func (p *pagePromoter) Promote(ctx context.Context, req web.PromoteRequest) erro
 		p.log.Info(fmt.Sprintf(format, args...))
 	})
 	if err != nil {
-		if _, ok := usererr.Message(err); ok {
+		if msg, ok := usererr.Message(err); ok {
 			p.mu.Lock()
 			p.failed = append(p.failed, time.Now())
+			tries := len(p.failed)
 			p.mu.Unlock()
+			// What was typed stays out of the log; the reason and where
+			// the try came from show the Owner if someone is guessing.
+			p.log.Warn("a try at taking the lab over from this server's page was refused", "reason", msg, "from", req.From,
+				"tries_this_hour", tries, "allowed", promoteTries)
 			time.Sleep(2 * time.Second) // slowed down, as signing in is
 		}
 		return err
