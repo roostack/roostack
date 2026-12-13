@@ -237,6 +237,14 @@ func (wg WireGuard) Config(privateKey string) string {
 		// This interface only, not the whole machine (and again at boot).
 		b.WriteString(forwardUp + "\n")
 	}
+	// The second address is the controller's, so what this server sends
+	// on Roostack's network comes from it, as the other servers' firewalls
+	// expect of the controller: otherwise Linux would send from the first
+	// address, the server's own (found on VMs, 2026-12-13: Caddy's
+	// requests to services on other servers were refused).
+	if src := wg.extraSource(); src != "" {
+		fmt.Fprintf(&b, "PostUp = ip -4 route replace %s\n", src)
+	}
 	for _, p := range wg.Peers {
 		fmt.Fprintf(&b, "\n[Peer]\nPublicKey = %s\nAllowedIPs = %s\n", p.PublicKey, strings.Join(p.AllowedIPs, ", "))
 		if p.Endpoint != "" {
@@ -736,6 +744,18 @@ func sameInterface(iface, publicKey string, addresses []string) bool {
 	// controller's, as a hand-over moves it) needs the interface
 	// restarted, which wg syncconf doesn't do.
 	return maps.Equal(have, want)
+}
+
+// extraSource is the route for Roostack's network from the second
+// address ("dev %i proto kernel scope link src <it>"), or "" without one.
+// Validate has checked both addresses.
+func (wg WireGuard) extraSource() string {
+	own, err1 := netip.ParsePrefix(wg.Address)
+	extra, err2 := netip.ParsePrefix(wg.Extra)
+	if wg.Extra == "" || err1 != nil || err2 != nil {
+		return ""
+	}
+	return fmt.Sprintf("%s dev %%i proto kernel scope link src %s", own.Masked(), extra.Addr())
 }
 
 // addresses are the interface's addresses, its own and any second one.

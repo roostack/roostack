@@ -43,14 +43,16 @@ func TestWireGuardValidate(t *testing.T) {
 		t.Error("reading the config back")
 	}
 	// The controller's address as a second one, on a server that took the
-	// job over: both in the file, its own read back first.
+	// job over: both in the file, its own read back first, and the
+	// controller's the source of what it sends on Roostack's network.
 	hub := good
 	hub.Extra = "100.96.0.1/24"
 	if err := hub.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	if conf := hub.Config("yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk="); !strings.Contains(conf, "Address = 100.96.0.2/24, 100.96.0.1/24") ||
-		confAddress(conf) != "100.96.0.2/24" {
+		confAddress(conf) != "100.96.0.2/24" ||
+		!strings.Contains(conf, "PostUp = ip -4 route replace 100.96.0.0/24 dev %i proto kernel scope link src 100.96.0.1\n") {
 		t.Errorf("with a second address:\n%s", conf)
 	}
 	for name, bad := range map[string]func(*WireGuard){
