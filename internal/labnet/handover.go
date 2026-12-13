@@ -225,16 +225,16 @@ func Follow(ctx context.Context, stateDir string, ag WireGuardAgent) (ok bool, e
 	if err := next.Save(stateDir); err != nil {
 		return false, err
 	}
-	if err := followStore(stateDir, h.Moved, h.Returned); err != nil {
+	if err := FollowStore(stateDir, h.Moved, h.Returned); err != nil {
 		return false, err
 	}
 	return true, ClearPending(stateDir)
 }
 
-// followStore points this server's backups at the old controller's store
+// FollowStore points this server's backups at the old controller's store
 // at its new address, moved (zero: it didn't move): a URL naming
 // ControllerAddr's store (rest:http://100.96.0.1:…) names it there.
-func followStore(stateDir string, moved, returned netip.Addr) error {
+func FollowStore(stateDir string, moved, returned netip.Addr) error {
 	if !moved.IsValid() && !returned.IsValid() {
 		return nil
 	}
@@ -308,6 +308,11 @@ func Become(ctx context.Context, stateDir, selfID string, ag WireGuardAgent) err
 	}
 	// Its assignment as a node isn't needed any more.
 	os.Remove(filepath.Join(IdentityDir(stateDir), "assignment.json"))
+	// Its own backups at the old controller's store follow it too, as
+	// the other servers' do (Follow): this server has ControllerAddr now.
+	if err := FollowStore(stateDir, h.Moved, h.Returned); err != nil {
+		return err
+	}
 	// Unless the old controller confirms it within TakeBackAfter, it will
 	// stand down and follow the old one again, which will have taken the
 	// job back: never two controllers.

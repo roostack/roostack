@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -191,11 +192,17 @@ func promoteWith(ctx context.Context, lab config.Lab, labPath string, st *store.
 	}
 	say("Taking over from %s, as it was at %s", old.Name, info.Made.Local().Format("Mon 2 Jan 15:04"))
 	note := handover.Note{From: old.Name, To: self.Name, At: time.Now(), Promoted: info.Made, Old: old.ID}
-	if err := handover.PreparePromotion(ctx, dir, self.ID, old, note); err != nil {
+	moved, err := handover.PreparePromotion(ctx, dir, self.ID, old, note)
+	if err != nil {
 		return err
 	}
 	if err := handover.Install(ctx, dir, lab.Paths, labPath, st, podman.NewSecrets()); err != nil {
 		return fmt.Errorf("putting the lab's state in place: %w", err)
+	}
+	// Its own backups at the old controller's store (named by the address
+	// this server takes) follow it, as the lab's records did.
+	if err := labnet.FollowStore(stateDir, moved, netip.Addr{}); err != nil {
+		return err
 	}
 	staged2, err := config.Load(labPath)
 	if err != nil {

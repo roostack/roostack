@@ -3,6 +3,7 @@ package handover
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"path/filepath"
 	"testing"
 	"time"
@@ -67,8 +68,13 @@ func TestPromote(t *testing.T) {
 	}
 
 	note := Note{From: "nuc", To: "pi", At: now, Promoted: now.Add(-time.Hour)}
-	if err := PreparePromotion(ctx, dir, "n-0000000002", got, note); err != nil {
+	moved, err := PreparePromotion(ctx, dir, "n-0000000002", got, note)
+	if err != nil {
 		t.Fatal(err)
+	}
+	// So that pi's own backups at nuc's store follow it (labnet.FollowStore).
+	if moved != netip.MustParseAddr("100.96.0.4") {
+		t.Errorf("moved to %v", moved)
 	}
 	cp, err := store.Open(filepath.Join(dir, dbEntry))
 	if err != nil {

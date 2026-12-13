@@ -349,7 +349,8 @@ type printReporter struct{ last int }
 func (*printReporter) SetInterruptible(bool) {}
 
 func (p *printReporter) SetProgress(pct int) {
-	if pct != p.last {
+	// Below zero is "not known yet" (backup.Run, before an upload reports).
+	if pct >= 0 && pct != p.last {
 		fmt.Printf("\rBacking up: %3d%%", pct)
 		p.last = pct
 	}
