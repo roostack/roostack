@@ -233,11 +233,13 @@ func TestNodePagePromote(t *testing.T) {
 		t.Error("offered to take over while the controller answers")
 	}
 	p.st.Silent, p.st.Since = true, time.Now().Add(-15*time.Minute)
-	if body := get(); !strings.Contains(body, "pi can't reach nuc") || !strings.Contains(body, `action="/promote"`) {
+	if body := get(); !strings.Contains(body, "pi hasn't heard from nuc for 15 minutes") ||
+		!strings.Contains(body, `action="/promote"`) || strings.Contains(body, "<details class=\"promote\" open>") {
 		t.Errorf("silent: %s", body)
 	}
 	form := url.Values{"recovery_key": {"k"}, "username": {"alice"}, "password": {"pw"}, "code": {"123456"}}
-	if code, body := post(form); code != http.StatusBadRequest || !strings.Contains(body, "Tick that") || len(p.reqs) != 0 {
+	if code, body := post(form); code != http.StatusBadRequest || !strings.Contains(body, "Tick that") || len(p.reqs) != 0 ||
+		!strings.Contains(body, "<details class=\"promote\" open>") {
 		t.Errorf("without the tick: %d %v", code, p.reqs)
 	}
 	form.Set("gone", "1")

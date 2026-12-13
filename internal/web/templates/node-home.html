@@ -17,34 +17,44 @@
   {{end}}
   {{$p := .Promote}}
   {{if and $p.Silent (not $p.Replica.IsZero)}}
-  <div class="notice notice-warn" role="status"><p><strong>{{.Name}} can't reach {{or $p.Controller "the server that runs the lab"}}, which runs
-    {{or .Lab "the lab"}}, since {{when $p.Since}}.</strong> Its services are still running, but the lab's pages, backups' schedule, and
-    updates are on {{or $p.Controller "that server"}}.</p></div>
-  <p>If {{or $p.Controller "it"}} is only switched off or has lost its network, wait: everything will continue once it's back. If it's gone
-    for good (a dead disk, a cancelled cloud server), you can run the lab from {{.Name}} instead.</p>
-  <h2>Run the lab from {{.Name}}</h2>
-  <p>{{.Name}} has a copy of the lab from <strong>{{when $p.Replica}}</strong>: changes made after that, such as a new person or a changed
-    setting, won't be there. Services that ran on {{or $p.Controller "the old server"}} can be restored on another server from their
-    backups afterwards.</p>
-  {{with .Error}}{{notice "error" .}}{{end}}
-  <form method="post" action="/promote" class="stack">
-    <label>The lab's recovery key <input type="password" name="recovery_key" autocomplete="off" required
-      placeholder="The key you wrote down when you set up backups"></label>
-    <div class="field-row">
-      <label>An Owner's username <input name="username" value="{{.Username}}" autocomplete="username" autocapitalize="off" required></label>
-      <label>Their password <input type="password" name="password" autocomplete="current-password" required></label>
-    </div>
-    <label>Code from their authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code"></label>
-    <label class="check"><input type="checkbox" name="gone" value="1" required>
-      <span>{{or $p.Controller "The server that ran the lab"}} won't come back, or I've turned it off<small>If it comes back, turn it off or
-        wipe it: it may not notice that {{.Name}} has taken over, and two servers must never both run the lab.</small></span></label>
-    <div class="actions-row"><button type="submit">Run the lab from {{.Name}}</button></div>
-  </form>
-  <details class="technical"><summary>Technical details</summary>
-    <p>{{.Name}}'s copy is sealed with the recovery key, which only the lab's controller kept: the key opens it here, and nothing else
-      can. The username, password, and code are checked against the people in the copy. {{.Name}} then runs the lab in the next epoch,
-      and the lab's other servers find it by themselves within about 20 minutes. It's the same as
-      <code>sudo roostack controller promote</code> on {{.Name}}.</p>
+  {{$c := or $p.Controller "the server that runs the lab"}}
+  <div class="notice notice-warn" role="status"><p><strong>{{.Name}} hasn't heard from {{$c}} for {{roughDuration $p.Since .Now}}.</strong>
+    {{.Name}}'s services are still running, but {{$c}} runs {{or .Lab "the lab"}}'s pages, backups' schedule, and updates.</p></div>
+  <p>Most of the time this is short: {{$c}} has been switched off, has lost its network, or the router is restarting. Check
+    {{$c}} first. Everything will continue by itself once it's back, and nothing will be lost by waiting.</p>
+  <details class="promote"{{if or .Error .Username}} open{{end}}>
+    <summary>{{or $p.Controller "The server that runs the lab"}} is gone for good (a dead disk, a cancelled cloud server)</summary>
+    <h2>Run the lab from {{.Name}} instead</h2>
+    <p>Taking over can't be undone:</p>
+    <ul>
+      <li>changes made after <strong>{{when $p.Replica}}</strong>, when {{.Name}}'s copy of the lab was made, such as a new person or
+        a changed setting, will be lost</li>
+      <li>services that ran on {{or $p.Controller "the old server"}} will stay down until you restore them from their backups onto
+        another server</li>
+      <li>if visitors come in through your router's port forward, you'll need to change it to forward ports 443 and 80 to
+        {{.Name}}</li>
+      <li>{{or $p.Controller "the old server"}} must stay off or be wiped: if it comes back as it is, it may not notice that
+        {{.Name}} has taken over, and two servers will both try to run the lab</li>
+    </ul>
+    {{with .Error}}{{notice "error" .}}{{end}}
+    <form method="post" action="/promote" class="stack">
+      <label>The lab's recovery key <input type="password" name="recovery_key" autocomplete="off" required
+        placeholder="The key you wrote down when you set up backups"></label>
+      <div class="field-row">
+        <label>An Owner's username <input name="username" value="{{.Username}}" autocomplete="username" autocapitalize="off" required></label>
+        <label>Their password <input type="password" name="password" autocomplete="current-password" required></label>
+      </div>
+      <label>Code from their authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code"></label>
+      <label class="check"><input type="checkbox" name="gone" value="1" required>
+        <span>{{or $p.Controller "The server that ran the lab"}} won't come back, or I've turned it off</span></label>
+      <div class="actions-row"><button type="submit" class="danger">Run the lab from {{.Name}}{{with $p.Controller}} instead of {{.}}{{end}}</button></div>
+    </form>
+    <details class="technical"><summary>Technical details</summary>
+      <p>{{.Name}}'s copy is sealed with the recovery key, which only the lab's controller kept: the key opens it here, and nothing else
+        can. The username, password, and code are checked against the people in the copy. {{.Name}} then runs the lab in the next epoch,
+        and the lab's other servers find it by themselves within about 20 minutes. It's the same as
+        <code>sudo roostack controller promote</code> on {{.Name}}.</p>
+    </details>
   </details>
   {{else}}
   <p>This server is part of <strong>{{or .Lab "a Roostack lab"}}</strong>. Everything about it, its services, backups and

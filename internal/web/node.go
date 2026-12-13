@@ -29,7 +29,7 @@ func NodePage(name, labName, ui string, fenced func() *backup.Fence, p NodePromo
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler(static)))
 	render := func(w http.ResponseWriter, r *http.Request, status int, extra map[string]any) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		data := map[string]any{"Name": name, "Lab": labName, "UI": ui}
+		data := map[string]any{"Name": name, "Lab": labName, "UI": ui, "Now": time.Now()}
 		if fenced != nil {
 			data["Fenced"] = fenced()
 		}
