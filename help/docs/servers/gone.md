@@ -70,7 +70,7 @@ can run the lab from one of them instead:
    anywhere, for a cloud server). Your browser will warn about its
    certificate once, as it did during setup. After the controller has
    been silent for 10 minutes, the page will offer to run the lab from
-   that server under ***controller* is gone for good**.
+   that server: choose **Run the lab from *server* instead…**.
 3. It lists what taking over will mean, which can't be undone: changes
    made after its copy of the lab will be lost, the old controller's
    services will stay down until you restore them, and the old

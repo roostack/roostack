@@ -18,13 +18,13 @@
   {{$p := .Promote}}
   {{if and $p.Silent (not $p.Replica.IsZero)}}
   {{$c := or $p.Controller "the server that runs the lab"}}
-  <div class="notice notice-warn" role="status"><p><strong>{{.Name}} hasn't heard from {{$c}} for {{roughDuration $p.Since .Now}}.</strong>
+  <div class="notice notice-warn" role="status"><p><strong>{{.Name}} hasn't heard from {{$c}} for {{roughDuration $p.Since .Now}} (since {{when $p.Since}}).</strong>
     {{.Name}}'s services are still running, but {{$c}} runs {{or .Lab "the lab"}}'s pages, backups' schedule, and updates.</p></div>
   <p>Most of the time this is short: {{$c}} has been switched off, has lost its network, or the router is restarting. Check
     {{$c}} first. Everything will continue by itself once it's back, and nothing will be lost by waiting.</p>
+  <p>Only if {{$c}} is gone for good, with a dead disk or a cancelled cloud server, can {{.Name}} run the lab instead:</p>
   <details class="promote"{{if or .Error .Username}} open{{end}}>
-    <summary>{{or $p.Controller "The server that runs the lab"}} is gone for good (a dead disk, a cancelled cloud server)</summary>
-    <h2>Run the lab from {{.Name}} instead</h2>
+    <summary class="button secondary">Run the lab from {{.Name}} instead…</summary>
     <p>Taking over can't be undone:</p>
     <ul>
       <li>changes made after <strong>{{when $p.Replica}}</strong>, when {{.Name}}'s copy of the lab was made, such as a new person or
