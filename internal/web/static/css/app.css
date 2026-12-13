@@ -1300,9 +1300,9 @@ button.wide { width: 100%; }
 .acct-run-row > div { flex: 1 1 260px; }
 .acct-run-row h2 { margin: 0 0 var(--space-1); }
 .acct-run .logo-tile { width: 44px; height: 44px; padding: 3px; }
-.acct-change > summary { list-style: none; display: inline-block; }
-.acct-change > summary::-webkit-details-marker { display: none; }
-.acct-change[open] > summary { margin-bottom: var(--space-3); }
+.acct-change > summary, .promote > summary { list-style: none; display: inline-block; }
+.acct-change > summary::-webkit-details-marker, .promote > summary::-webkit-details-marker { display: none; }
+.acct-change[open] > summary, .promote[open] > summary { margin-bottom: var(--space-3); }
 .acct-foot { text-align: center; }
 .acct-foot summary { cursor: pointer; }
 .acct-foot details p { max-width: 460px; margin-inline: auto; }
