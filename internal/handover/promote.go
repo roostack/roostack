@@ -86,28 +86,31 @@ func CheckOwner(ctx context.Context, dir, username, password, code string, now t
 // old is, at an address of its own if it had the controller's (the lab's
 // first controller), which backups at its store follow, as in a hand-over
 // (labnet.MovedStore); the Servers page will say what happened (note).
-func PreparePromotion(ctx context.Context, dir, self string, old store.Server, note Note) error {
+// moved is that new address, for this server's own backups to follow
+// (labnet.FollowStore), or zero.
+func PreparePromotion(ctx context.Context, dir, self string, old store.Server, note Note) (moved netip.Addr, err error) {
 	cp, err := store.Open(filepath.Join(dir, dbEntry))
 	if err != nil {
-		return err
+		return netip.Addr{}, err
 	}
 	defer cp.Close()
 	if a, err := netip.ParseAddr(old.Addr); err != nil || a == labnet.ControllerAddr {
 		free, err := freeAddr(ctx, cp, self)
 		if err != nil {
-			return err
+			return netip.Addr{}, err
 		}
 		old.Addr = free.String()
 		if a == labnet.ControllerAddr {
 			if err := cp.RewriteRepositories(ctx, func(repo string) string { return labnet.MovedStore(repo, free) }); err != nil {
-				return err
+				return netip.Addr{}, err
 			}
+			moved = free
 		}
 	}
 	if err := cp.HandOverServers(ctx, self, old); err != nil {
-		return err
+		return netip.Addr{}, err
 	}
-	return SaveNote(ctx, cp, note)
+	return moved, SaveNote(ctx, cp, note)
 }
 
 // freeAddr is an address on Roostack's network no server has, other than

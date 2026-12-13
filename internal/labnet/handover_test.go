@@ -277,8 +277,17 @@ func TestBecome(t *testing.T) {
 		ControllerAddr: ControllerAddr}).Save(dir); err != nil {
 		t.Fatal(err)
 	}
-	h := Handover{Epoch: 1, ControllerID: "n-0000000003", Addr: netip.MustParseAddr("100.96.0.3"), PrefixBits: 24, LabName: "home", Become: true}
+	// Its backups are at the first controller's store, which moves to
+	// 100.96.0.4 (found on two VMs, 2026-12-13: it backed up to itself).
+	h := Handover{Epoch: 1, ControllerID: "n-0000000003", Addr: netip.MustParseAddr("100.96.0.3"), PrefixBits: 24, LabName: "home", Become: true,
+		Moved: netip.MustParseAddr("100.96.0.4")}
 	if err := h.SavePending(dir); err != nil {
+		t.Fatal(err)
+	}
+	lab := config.Default()
+	lab.Backup.Repository = "rest:http://100.96.0.1:8000/n-0000000003/lab-1"
+	lab.Backup.Copies = []config.BackupCopy{{Repository: "rest:http://100.96.0.2:8000/n-0000000003/lab-2"}}
+	if err := lab.Save(filepath.Join(dir, "lab.yaml")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Follow(context.Background(), dir, &fakeAgent{}); err == nil {
@@ -307,6 +316,11 @@ func TestBecome(t *testing.T) {
 	}
 	if _, ok, _ := LoadPending(dir); ok {
 		t.Error("the hand-over is still pending")
+	}
+	got, _ := config.Load(filepath.Join(dir, "lab.yaml"))
+	if got.Backup.Repository != "rest:http://100.96.0.4:8000/n-0000000003/lab-1" ||
+		got.Backup.Copies[0].Repository != "rest:http://100.96.0.2:8000/n-0000000003/lab-2" {
+		t.Errorf("backups after taking over: %s, copy %s", got.Backup.Repository, got.Backup.Copies[0].Repository)
 	}
 	// Its own address can't be the controller's.
 	bad := h
