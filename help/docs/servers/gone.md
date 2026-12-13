@@ -61,16 +61,23 @@ lab's settings and people, can be gone for good too. Every other server
 keeps a copy of the lab for this, sealed with your recovery key, so you
 can run the lab from one of them instead:
 
-1. Wait at least 10 minutes after the controller stopped answering. A
-   server that's only switched off or offline will reconnect by itself
-   once it's on again.
-2. Open another server's own page at `https://<its address>:8443`, from
-   your home network (or from anywhere, for a cloud server). Your browser
-   will warn about its certificate once, as it did during setup.
-3. It says when its copy of the lab was made: changes after that won't
-   be there. Enter the lab's **recovery key**, an Owner's username,
-   password, and code, tick that the old controller won't come back, and
-   choose **Run the lab from *server***.
+1. Check the controller first: whether it's switched on, its network
+   cable is in, and the router is up. A server that's only switched off
+   or offline will reconnect by itself once it's on again, and nothing
+   will be lost by waiting.
+2. If it's gone for good, open another server's own page at
+   `https://<its address>:8443`, from your home network (or from
+   anywhere, for a cloud server). Your browser will warn about its
+   certificate once, as it did during setup. After the controller has
+   been silent for 10 minutes, the page will offer to run the lab from
+   that server under ***controller* is gone for good**.
+3. It lists what taking over will mean, which can't be undone: changes
+   made after its copy of the lab will be lost, the old controller's
+   services will stay down until you restore them, and the old
+   controller must stay off. Enter the lab's **recovery key**, an
+   Owner's username, password, and code, tick that the old controller
+   won't come back, and choose **Run the lab from *server* instead of
+   *controller***.
 
 That server will run the lab a minute later, and the other servers will
 find it by themselves within about 20 minutes. If visitors come in through
