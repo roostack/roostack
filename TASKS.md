@@ -126,7 +126,7 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
   - [x] Backups across a hand-over (2026-12-01, the maintainer: each server keeps its own address): `100.96.0.1` a second address on the server running the lab, the first controller's store following it to a free address, its own-disk backups made a store on it; tried on two VMs (docs/ASSUMPTIONS.md CH2)
   - [ ] The old controller's backups on a drive (or a folder outside the store's): refused for now; a store on a drive would need rest-server to serve it
   - [x] Pages (2026-12-01, as the mock-ups with the maintainer's answers): Make <server> the lab controller…, getting ready, moving, the notices, History; tried on VMs (CH3)
-  - [ ] The notice afterwards: until a visitor from outside reaches a public service through the new server (only "for a day" is built)
+  - [x] The notice afterwards: until a visitor from outside reaches a public service through the new server, or for a day (2026-12-13, `handover.VisitScan` reading Caddy's access log); tried on two VMs (CH15), which found and fixed the new controller sending from its own address, so services on the old one answered 502 through it
   - [x] The old controller deletes the single sign-on client secrets and mail passwords it kept for services on other servers (2026-12-12), keeping its own services'; tried on two VMs (CH13)
 - [x] Edge: public service at home routed through a cloud node (TLS passthrough over WireGuard, PROXY protocol; SPEC §10.5, as built 2026-10-11, and ways in 2026-11-24)
 - [ ] Failover: cold standby first

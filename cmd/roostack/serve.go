@@ -747,6 +747,7 @@ func (c *controller) startJobs() {
 	// Each server's replica of the lab's state, for promotion.
 	go sendReplicas(c.ctx, c.lab, c.labPath, c.st, c.mgr, c.id.Name, c.agent, c.log)
 	go c.relayAfterHandover()
+	go c.visitorAfterHandover()
 	c.srv.RunningJob = func() string {
 		if st := c.coord.Status(); st.Running != nil {
 			return st.Running.Name

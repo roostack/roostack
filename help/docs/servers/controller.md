@@ -48,8 +48,9 @@ Roostack's pages will pause for a minute or so while the lab's settings and
 people are copied, and public services will be unreachable for a few
 seconds while Caddy starts on the new server. The page will then open again
 at the same address, served by the new server, and you'll stay signed in.
-**Servers** will say what happened for a day afterwards, and remind you of
-any router change.
+**Servers** will say what happened afterwards, and remind you of any router
+change, until a visitor from outside reaches one of your public services
+through the new server, or for a day.
 
 ## If the new server doesn't take over
 

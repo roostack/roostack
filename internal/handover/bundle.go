@@ -751,7 +751,9 @@ func (m *StoreMove) apply(labFile string) error {
 // for Servers' notice on the server running the lab afterwards.
 const NoteKey = "handover.last"
 
-// NoteFor is how long that notice shows (the maintainer, 2026-12-01).
+// NoteFor is how long that notice shows at most (the maintainer,
+// 2026-12-01): a hand-over's ends sooner once a visitor from outside
+// reaches the lab through the new controller (Note.Reached).
 const NoteFor = 24 * time.Hour
 
 // Note is what the last hand-over did: From handed the lab to To at At.
@@ -772,7 +774,16 @@ type Note struct {
 	// controller's ID then.
 	Promoted time.Time `json:"promoted,omitzero"`
 	Old      string    `json:"old,omitempty"`
+	// Reached is when a visitor from outside first reached the lab
+	// through To (VisitScan), which ends the notice before its day is up
+	// (the maintainer, 2026-12-01).
+	Reached time.Time `json:"reached,omitzero"`
 }
+
+// Watched reports whether the notice waits for a visitor from outside:
+// a hand-over that finished, not one taken back or a take-over from a
+// copy of the lab.
+func (n Note) Watched() bool { return !n.TookBack && n.Promoted.IsZero() }
 
 // SaveNote keeps the note in a database (the lab's settings).
 func SaveNote(ctx context.Context, st *store.Store, n Note) error {
@@ -783,7 +794,8 @@ func SaveNote(ctx context.Context, st *store.Store, n Note) error {
 	return st.SetSetting(ctx, NoteKey, string(data))
 }
 
-// LoadNote is the last hand-over's note while it shows (NoteFor).
+// LoadNote is the last hand-over's note while it shows (NoteFor, and
+// Reached for a hand-over that finished).
 func LoadNote(ctx context.Context, st interface {
 	Setting(context.Context, string) (string, error)
 }) (Note, bool) {
@@ -792,7 +804,7 @@ func LoadNote(ctx context.Context, st interface {
 		return Note{}, false
 	}
 	var n Note
-	if json.Unmarshal([]byte(v), &n) != nil || time.Since(n.At) > NoteFor {
+	if json.Unmarshal([]byte(v), &n) != nil || time.Since(n.At) > NoteFor || n.Watched() && !n.Reached.IsZero() {
 		return Note{}, false
 	}
 	return n, true

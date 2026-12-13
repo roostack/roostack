@@ -721,3 +721,31 @@ func (c *controller) relayAfterHandover() {
 		}
 	}
 }
+
+// visitorAfterHandover ends the notice after a hand-over once a visitor
+// from outside reaches the lab through this server (handover.VisitScan),
+// checking Caddy's access log every minute while the notice shows.
+func (c *controller) visitorAfterHandover() {
+	n, ok := handover.LoadNote(c.ctx, c.st)
+	if !ok || !n.Watched() {
+		return
+	}
+	scan := handover.VisitScan{Log: filepath.Join(c.lab.Paths.CaddyLogDir(), "access.log"), Since: n.At}
+	for time.Since(n.At) < handover.NoteFor {
+		seen, err := scan.Seen()
+		if err != nil {
+			c.log.Warn("reading Caddy's access log for a visitor from outside", "err", err)
+		}
+		if seen {
+			n.Reached = time.Now()
+			if err := handover.SaveNote(context.WithoutCancel(c.ctx), c.st, n); err != nil {
+				c.log.Error("saving that a visitor from outside reached the lab", "err", err)
+			}
+			c.log.Info("a visitor from outside reached the lab through this server, so the hand-over's notice is over")
+			return
+		}
+		if !sleep.For(c.ctx, time.Minute) {
+			return
+		}
+	}
+}
