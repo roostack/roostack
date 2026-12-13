@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html/template"
 	"io/fs"
+	"net"
 	"net/http"
 	"time"
 
@@ -50,8 +51,9 @@ func NodePage(name, labName, ui string, fenced func() *backup.Fence, p NodePromo
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+		from, _, _ := net.SplitHostPort(r.RemoteAddr)
 		req := PromoteRequest{RecoveryKey: r.FormValue("recovery_key"), Username: r.FormValue("username"),
-			Password: r.FormValue("password"), Code: r.FormValue("code")}
+			Password: r.FormValue("password"), Code: r.FormValue("code"), From: from}
 		if r.FormValue("gone") == "" {
 			render(w, r, http.StatusBadRequest, map[string]any{"Error": "Tick that the server that ran the lab won't come back, or that you've turned it off.",
 				"Username": req.Username})
@@ -95,6 +97,8 @@ type PromoteState struct {
 // PromoteRequest is what the Owner typed to take over.
 type PromoteRequest struct {
 	RecoveryKey, Username, Password, Code string
+	// From is the address the try came from, for the server's log.
+	From string
 }
 
 // ErrPromoteNotNow: the server can't take over now (its controller

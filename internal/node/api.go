@@ -18,8 +18,11 @@ import (
 type Server struct {
 	Node         Node
 	ControllerID string
-	// Saved is called with every new assignment (without its secrets),
-	// so the node can keep running it after a restart (optional).
+	// Saved is called with every new assignment (without its secrets or
+	// set-ups), so the node can keep running it after a restart
+	// (optional). Set-ups are left out because taking them again would
+	// start those services' setup again: the node's database keeps each
+	// setup's progress, so one a restart interrupted continues anyway.
 	Saved func(WireAssignment)
 	// Leave takes the server out of the lab, after the reply has gone
 	// (optional).
@@ -71,6 +74,7 @@ func (s *Server) Take(w WireAssignment) error {
 	s.Node.Apply(a)
 	if s.Saved != nil {
 		w.Secrets = nil // never on disk
+		w.SetUp = nil
 		s.Saved(w)
 	}
 	return nil
