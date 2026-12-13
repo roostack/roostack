@@ -30,7 +30,7 @@ The example: the Smiths' lab runs on `nuc` (at home, with Photos, Mealie, and Va
 
 1. ~~**The action's name.**~~ **Decided (the maintainer, 2026-12-01): "Make nuc-2025 the lab controller".**
 2. ~~**Taking the job back by itself**~~ **Decided (2026-12-01): by itself after five minutes, and the others come back.**
-3. ~~**The notice afterwards**~~ **Decided (2026-12-01): until a visitor from outside reaches a public service through the new server, or for a day.** As built: for a day (the visitor check isn't built).
+3. ~~**The notice afterwards**~~ **Decided (2026-12-01): until a visitor from outside reaches a public service through the new server, or for a day.** As built: for a day (2026-12-01), and the visitor from outside, from Caddy's access log (2026-12-13).
 4. ~~**Crossing between home and the internet**~~ **Decided (2026-12-01): left out of this version of the pages, and the page says it's coming.**
 
 **Built (2026-12-01):** `internal/web/handover.go` and `templates/handover*.html`, with the action on Servers, the notices, and the page's History entry; tried on two VMs (docs/ASSUMPTIONS.md CH3).
