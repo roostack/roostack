@@ -16,7 +16,25 @@ const (
 	handoverPath = "/v1/handover"
 	followPath   = "/v1/handover/follow"
 	bundlePath   = "/v1/handover/bundle"
+	imagesPath   = "/v1/handover/images"
 )
+
+// HandoverImages is how the download of what a controller runs (Caddy and
+// CrowdSec) is going on the server taking the job over: Done once it has
+// finished, with Err if it didn't work.
+type HandoverImages struct {
+	Done bool   `json:"done"`
+	Err  string `json:"err,omitempty"`
+}
+
+// PrepareImages starts the download, if it hasn't started, and says how
+// it's going: the controller asks again until it's done, so that public
+// services don't wait for it after the switch.
+func (r *Remote) PrepareImages(ctx context.Context) (HandoverImages, error) {
+	var out HandoverImages
+	err := r.call(ctx, http.MethodPost, imagesPath, struct{}{}, &out)
+	return out, err
+}
 
 // PrepareHandover tells the server who the next controller will be and
 // how to reach it. Nothing changes on the server until Follow.
@@ -84,6 +102,12 @@ func (s *Server) handoverRoutes(mux *http.ServeMux, handle handleFunc) {
 			return nil, err
 		}
 		return nil, s.PrepareHandover(h)
+	})
+	handle("POST "+imagesPath, func(r *http.Request) (any, error) {
+		if s.PrepareImages == nil {
+			return nil, ErrNotFound
+		}
+		return s.PrepareImages(), nil
 	})
 	handle("POST "+followPath, func(r *http.Request) (any, error) {
 		if s.Follow == nil {

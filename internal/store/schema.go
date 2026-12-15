@@ -487,6 +487,11 @@ var migrations = []string{
 	// which devices have files from before the lab's DNS server changed
 	// (SPEC.md §6.5.3).
 	`ALTER TABLE vpn_devices ADD COLUMN dns TEXT NOT NULL DEFAULT ''`,
+	// 45 (2026-12-16): what each VPN device's file sends through the VPN
+	// (its AllowedIPs, comma-separated; "" for a file from before), so
+	// that Roostack can say which devices need new settings after the
+	// lab's address changes, as at a hand-over (SPEC.md §10.11).
+	`ALTER TABLE vpn_devices ADD COLUMN allowed TEXT NOT NULL DEFAULT ''`,
 }
 
 // Open opens (creating if needed) and migrates the database.

@@ -34,6 +34,7 @@ func (s *Server) AttentionLab() *attention.Lab {
 		Blocks:         s.wafBlocks,
 		Protected:      s.Protected,
 		Attacks:        s.Attacks,
+		VPNNewSettings: s.VPNNewSettings,
 	}
 	// Monitoring is a pointer: nil stays nil (an interface holding a nil
 	// pointer isn't).

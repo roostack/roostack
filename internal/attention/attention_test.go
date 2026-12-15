@@ -429,3 +429,28 @@ func TestMovingStorage(t *testing.T) {
 		t.Errorf("moved: %+v", it)
 	}
 }
+
+// A person's VPN devices that need new settings after the lab's address
+// changed: a note for them, waiting for them, naming each device.
+func TestVPNNewSettings(t *testing.T) {
+	lab, _, _ := newLab()
+	lab.VPNNewSettings = func(_ context.Context, userID int64) []string {
+		if userID == member().ID {
+			return []string{"Laptop", "Sam's phone"}
+		}
+		return nil
+	}
+	if find(lab.For(context.Background(), owner()), "vpn-new-settings") != nil {
+		t.Error("for someone with no such device")
+	}
+	it := find(lab.For(context.Background(), member()), "vpn-new-settings")
+	if it == nil || it.Group != GroupWaiting || it.Link != "/account/devices" ||
+		it.Text != "Your devices Laptop and Sam's phone can't reach the lab's services through the VPN since the lab's address changed. Give each one new settings and add them to the devices." {
+		t.Errorf("%+v", it)
+	}
+	lab.VPNNewSettings = func(context.Context, int64) []string { return []string{"Laptop"} }
+	if it := find(lab.For(context.Background(), member()), "vpn-new-settings"); it == nil ||
+		it.Text != "Your device Laptop can't reach the lab's services through the VPN since the lab's address changed. Give it new settings and add them to the device." {
+		t.Errorf("%+v", it)
+	}
+}

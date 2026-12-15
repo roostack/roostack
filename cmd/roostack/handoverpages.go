@@ -19,6 +19,7 @@ import (
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/state"
+	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/usererr"
 	"roostack.cloud/roostack/internal/web"
 	"roostack.cloud/roostack/internal/words"
@@ -192,8 +193,14 @@ func (h *handoverPages) check(ctx context.Context, server string, a web.Handover
 			Text: fmt.Sprintf("Home devices ask it at %s's address, so it will stay there. You can move it later in Settings → Home network.", c.id.Name)})
 	}
 	if lab.VPN.On && (lab.VPN.Server == "" || lab.VPN.Server == c.id.ID) {
-		check.Stays = append(check.Stays, web.HandoverStay{What: "The lab's VPN",
-			Text: fmt.Sprintf("Your devices connect to %s, so it will stay there too. You can move it later in Settings → VPN.", c.id.Name)})
+		text := fmt.Sprintf("Your devices connect to %s, so it will stay there too. You can move it later in Settings → VPN.", c.id.Name)
+		switch n := devicesToRemake(ctx, c.st, a.Network, check.Crossing); {
+		case n == 1:
+			text += fmt.Sprintf(" One device sends only %s's address through the VPN, so it won't reach the lab's services until its person gives it new settings. Roostack will tell them.", c.id.Name)
+		case n > 1:
+			text += fmt.Sprintf(" %d devices send only %s's address through the VPN, so they won't reach the lab's services until their people give them new settings. Roostack will tell each person.", n, c.id.Name)
+		}
+		check.Stays = append(check.Stays, web.HandoverStay{What: "The lab's VPN", Text: text})
 	}
 	if lab.Backup.Repository != "" {
 		check.Stays = append(check.Stays, web.HandoverStay{What: "Its backups",
@@ -311,4 +318,24 @@ func (h *handoverPages) HandoverProgress() web.HandoverProgress {
 func mustServers(m *manager.Manager) []manager.Server {
 	s, _ := m.Servers()
 	return s
+}
+
+// devicesToRemake counts the devices on the lab's VPN whose files send
+// only the lab's address through it, which a hand-over changes, so that
+// they'll need new settings (SPEC.md §10.11): not those that send
+// everything, nor, at home and staying there, those that send the home's
+// networks, where the new controller is too.
+func devicesToRemake(ctx context.Context, st *store.Store, network string, crossing bool) int {
+	list, err := st.VPNDevices(ctx)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, d := range list {
+		if d.Internet || (d.Home && network == config.NetworkHome && !crossing) {
+			continue
+		}
+		n++
+	}
+	return n
 }

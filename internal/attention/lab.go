@@ -60,9 +60,13 @@ type Lab struct {
 	// For the weekly summary: whether CrowdSec is running on the public
 	// addresses, what it saw over a while, and the requests AppSec
 	// refused this week (false: CrowdSec didn't answer).
-	Protected func(ctx context.Context) bool
-	Attacks   func(ctx context.Context, since time.Duration) (public.Attacks, error)
-	Blocks    func(ctx context.Context) ([]public.Block, bool)
+	// VPNNewSettings names a person's devices on the lab's VPN that need
+	// new settings to reach the lab's services, as after a hand-over
+	// (nil: none).
+	VPNNewSettings func(ctx context.Context, userID int64) []string
+	Protected      func(ctx context.Context) bool
+	Attacks        func(ctx context.Context, since time.Duration) (public.Attacks, error)
+	Blocks         func(ctx context.Context) ([]public.Block, bool)
 }
 
 // Manager is what the rules ask the lab's manager (internal/manager).

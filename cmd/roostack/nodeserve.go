@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"roostack.cloud/roostack/internal/agent"
@@ -22,6 +23,7 @@ import (
 	"roostack.cloud/roostack/internal/caddy"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/fsutil"
+	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/handover"
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/node"
@@ -75,6 +77,45 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 		}
 		log.Info("the lab will be handed to another controller", "controller", h.ControllerID, "epoch", h.Epoch)
 		return nil
+	}
+	// What a controller runs that a server may not have yet, downloaded
+	// before a hand-over to it so that public services don't wait for it
+	// after the switch (about 3 minutes for CrowdSec, docs/ASSUMPTIONS.md
+	// CH17). Once started, it runs to the end; asking again says how it went.
+	var images struct {
+		sync.Mutex
+		started bool
+		status  node.HandoverImages
+	}
+	api.PrepareImages = func() node.HandoverImages {
+		images.Lock()
+		defer images.Unlock()
+		if !images.started || (images.status.Done && images.status.Err != "") {
+			images.started, images.status = true, node.HandoverImages{}
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+				defer cancel()
+				var errs []error
+				for _, image := range []string{generate.CaddyImage, generate.CrowdSecImage} {
+					if local.Reconciler.Pull == nil {
+						break
+					}
+					if err := local.Reconciler.Pull(ctx, image, io.Discard); err != nil {
+						errs = append(errs, err)
+					}
+				}
+				images.Lock()
+				defer images.Unlock()
+				images.status.Done = true
+				if err := errors.Join(errs...); err != nil {
+					images.status.Err = err.Error()
+					log.Warn("downloading what the lab's controller runs, before a hand-over to this server", "err", err)
+				} else {
+					log.Info("downloaded what the lab's controller runs, before a hand-over to this server")
+				}
+			}()
+		}
+		return images.status
 	}
 	staged := filepath.Join(labnet.IdentityDir(lab.Paths.StateDir), "handover-bundle")
 	installed := filepath.Join(labnet.IdentityDir(lab.Paths.StateDir), "handover-installed")

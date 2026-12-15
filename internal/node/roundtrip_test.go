@@ -620,7 +620,11 @@ func rtServer(t *testing.T) (*Remote, *rtRec, *Server) {
 			rec.rec("HandoverBundle", string(data))
 			return err
 		},
-		CancelHandover: func() error { rec.rec("CancelHandover"); return nil }}
+		CancelHandover: func() error { rec.rec("CancelHandover"); return nil },
+		PrepareImages: func() HandoverImages {
+			rec.rec("PrepareImages")
+			return HandoverImages{Done: true, Err: "no space left"}
+		}}
 	srv := httptest.NewUnstartedServer(api.Handler())
 	srv.TLS, _ = nodeID.ServerTLS()
 	srv.StartTLS()
@@ -701,6 +705,8 @@ func TestRoundTrip(t *testing.T) {
 		{"SendHandoverBundle", func() (any, error) { return nil, r.SendHandoverBundle(ctx, strings.NewReader("bundle")) },
 			[]rtCall{call("HandoverBundle", "bundle")}, nil},
 		{"CancelHandover", func() (any, error) { return nil, r.CancelHandover(ctx) }, []rtCall{call("CancelHandover")}, nil},
+		{"PrepareImages", func() (any, error) { return r.PrepareImages(ctx) }, []rtCall{call("PrepareImages")},
+			HandoverImages{Done: true, Err: "no space left"}},
 		{"ServiceStates", func() (any, error) { return r.ServiceStates(ctx) }, []rtCall{call("ServiceStates")}, rtStates},
 		{"ServiceDetails", func() (any, error) { return r.ServiceDetails(ctx) }, []rtCall{call("ServiceDetails")}, rtDetails},
 		{"BuiltIns", func() (any, error) { return r.BuiltIns(ctx) }, []rtCall{call("BuiltIns")}, rtBuiltIns},
@@ -1038,6 +1044,7 @@ func TestRoundTripWithout(t *testing.T) {
 		"FollowHandover":     func() error { return r.FollowHandover(ctx) },
 		"SendHandoverBundle": func() error { return r.SendHandoverBundle(ctx, strings.NewReader("x")) },
 		"CancelHandover":     func() error { return r.CancelHandover(ctx) },
+		"PrepareImages":      func() error { _, err := r.PrepareImages(ctx); return err },
 
 		"Backups.Status":                 func() error { _, err := backups.Status(ctx); return err },
 		"Backups.RunNow":                 func() error { return backups.RunNow(ctx) },

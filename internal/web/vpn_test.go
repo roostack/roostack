@@ -145,6 +145,28 @@ func TestVPNDevices(t *testing.T) {
 		t.Errorf("the key wasn't replaced: %+v", d)
 	}
 
+	// Once the lab's address changes, as at a hand-over, its file sends
+	// the old one: it needs new settings, and its person is told.
+	if d.Allowed != "192.168.1.20/32" {
+		t.Errorf("what its file sends: %q", d.Allowed)
+	}
+	if _, body := h.get("/account/devices"); strings.Contains(body, "Needs new settings") || h.server.VPNNewSettings(ctx, u.ID) != nil {
+		t.Error("needs new settings before the address changed")
+	}
+	h.server.DNS = &fakeDNS{st: dnsrecords.Status{IP: "192.168.1.30"}}
+	if _, body := h.get("/account/devices"); !strings.Contains(body, "Needs new settings") || !strings.Contains(body, "before the lab's address changed") {
+		t.Errorf("after the address changed:\n%s", body)
+	}
+	if got := h.server.VPNNewSettings(ctx, u.ID); len(got) != 2 || got[0] != "Laptop" || got[1] != "Sam's old phone" {
+		t.Errorf("to tell its person: %q", got)
+	}
+	h.post("/account/devices/"+id, url.Values{"name": {"Sam's old phone"}, "new": {"yes"}}, h.srv.URL)
+	if got := h.server.VPNNewSettings(ctx, u.ID); len(got) != 1 || got[0] != "Laptop" {
+		t.Errorf("after new settings for one: %q", got)
+	}
+	h.server.DNS = &fakeDNS{st: dnsrecords.Status{IP: "192.168.1.20"}}
+	h.post("/account/devices/"+id, url.Values{"name": {"Sam's old phone"}, "new": {"yes"}}, h.srv.URL)
+
 	// Someone else's device.
 	eve := addPerson(t, h.store, "eve", auth.RoleMember)
 	theirs, _ := h.store.AddVPNDevice(ctx, store.VPNDevice{UserID: eve, Name: "Eve's", PublicKey: "ZXZlLWtleS1ldmUta2V5LWV2ZS1rZXktZXZlLWtleS0="}, 0)
@@ -161,6 +183,23 @@ func TestVPNDevices(t *testing.T) {
 
 // An Owner may tick Roostack's pages and SSH, and is asked for their
 // two-factor code; a wrong one adds nothing.
+func TestSendsAddress(t *testing.T) {
+	for _, c := range []struct {
+		allowed, addr string
+		want          bool
+	}{
+		{"192.168.1.20/32", "192.168.1.20", true},
+		{"192.168.1.20/32", "192.168.1.30", false},
+		{"192.168.1.20/32, 192.168.1.0/24", "192.168.1.30", true},
+		{"0.0.0.0/0, ::/0", "203.0.113.5", true},
+		{"", "192.168.1.30", true},
+	} {
+		if got := sendsAddress(c.allowed, c.addr); got != c.want {
+			t.Errorf("%q sends %s: %v", c.allowed, c.addr, got)
+		}
+	}
+}
+
 func TestVPNDevicesOwner(t *testing.T) {
 	h, _ := loggedIn(t, auth.RoleOwner)
 	ctx := context.Background()
