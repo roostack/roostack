@@ -177,6 +177,8 @@ func repoOpener(lab config.Lab) func(url string, env []string) *backup.Repo {
 
 // startControllerJobs runs the controller's recurring work until ctx ends.
 func startControllerJobs(ctx context.Context, mgr *manager.Manager, coord *maintenance.Coordinator, st *store.Store, nodeID string, log *slog.Logger) {
+	// Backup set-ups that a restart of Roostack cut short are undone.
+	go mgr.UndoInterruptedBackupSetUps(ctx)
 	// Weekly, the controller removes old backups from every server's
 	// repository (servers may only add backups), first removing files
 	// there restic can't read, which would stop the prune (quarantine.go),

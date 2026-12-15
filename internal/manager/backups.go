@@ -243,6 +243,13 @@ func (m *Manager) setUpRepository(ctx context.Context, act *activity.Log, server
 	// The target is recorded early (a backup store learns its new user
 	// from it); if setting up fails, the one before is put back.
 	prev, _, hadPrev := m.BackupTargetOf(ctx, serverID)
+	// Noted while it runs, so that one Roostack's restart cuts short is
+	// undone at the next start (setupnote.go).
+	note := setUpNote{Ref: choice.Ref, Title: choice.Title}
+	if hadPrev {
+		note.Prev = &prev
+	}
+	defer m.noteSetUp(ctx, setUpMain, serverID, note)()
 	defer func() {
 		if err == nil {
 			return
