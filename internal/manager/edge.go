@@ -463,9 +463,9 @@ func (m *Manager) RelayGone(apply bool) error {
 		return err
 	}
 	m.relayGen++ // an update on its way is dropped
-	m.Log.Info("Roostack Cloud's relay is off: it went with the link to Roostack Cloud")
+	m.Log.Info("Roostack Cloud's relay is off because the lab was unlinked from Roostack Cloud")
 	if apply {
-		m.startApplyLocked("Roostack Cloud's relay went with the link: changing how public visitors reach the lab")
+		m.startApplyLocked("The lab was unlinked from Roostack Cloud, so its relay is off: changing how public visitors reach the lab")
 	}
 	return nil
 }
