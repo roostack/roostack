@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -437,8 +438,19 @@ func TestFollowBack(t *testing.T) {
 		fb.HubEndpoint != "192.168.1.20:51820" || fb.Returned != h.Moved {
 		t.Fatalf("the way back: %+v, %v, %v", fb, standDown, ok)
 	}
+	// A server that took the job over and stands down: its certificate as
+	// a node, kept aside by Become, is back.
+	id := Identity{Dir: IdentityDir(dir)}
+	os.WriteFile(id.certFile(), []byte("controller certificate"), 0o644)
+	os.WriteFile(nodeCertAside(dir), []byte("node certificate"), 0o600)
 	if ok, err := FollowBack(ctx, dir, ag); !ok || err != nil {
 		t.Fatalf("follow back: %v, %v", ok, err)
+	}
+	if got, _ := os.ReadFile(id.certFile()); string(got) != "node certificate" {
+		t.Errorf("its certificate after coming back: %q", got)
+	}
+	if _, err := os.Stat(nodeCertAside(dir)); err == nil {
+		t.Error("its node certificate is still kept aside")
 	}
 	m, _, _ := LoadMembership(dir)
 	if m.ControllerID != "n-0000000001" || m.Epoch != 2 || m.Addr != netip.MustParseAddr("100.96.0.2") {
@@ -476,8 +488,19 @@ func TestBecomeStandDown(t *testing.T) {
 	if _, err := LoadOrCreateCA(CADir(dir), "home"); err != nil {
 		t.Fatal(err)
 	}
+	// Its certificate as a node, which the old controller recorded.
+	id := Identity{Dir: IdentityDir(dir)}
+	if err := os.MkdirAll(id.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(id.certFile(), []byte("node certificate"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := Become(context.Background(), dir, "n-0000000003", &fakeAgent{}); err != nil {
 		t.Fatal(err)
+	}
+	if aside, _ := os.ReadFile(nodeCertAside(dir)); string(aside) != "node certificate" {
+		t.Errorf("its node certificate wasn't kept aside: %q", aside)
 	}
 	fb, at, ok := LoadFallback(dir)
 	if !ok || at.IsZero() || time.Until(at) > TakeBackAfter || fb.ControllerID != "n-0000000001" || fb.HubEndpoint != "" || fb.Epoch != 2 {
@@ -488,6 +511,9 @@ func TestBecomeStandDown(t *testing.T) {
 	}
 	if _, _, ok := LoadFallback(dir); ok {
 		t.Error("confirmed, but still standing down")
+	}
+	if _, err := os.Stat(nodeCertAside(dir)); err == nil {
+		t.Error("confirmed, but its node certificate is still kept")
 	}
 }
 
