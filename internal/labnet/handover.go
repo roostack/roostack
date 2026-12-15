@@ -299,6 +299,14 @@ func Become(ctx context.Context, stateDir, selfID string, ag WireGuardAgent) err
 	if err != nil {
 		return err
 	}
+	// Its certificate as a node stays aside until the old controller
+	// confirms this one: standing down puts it back (FollowBack), since
+	// the old controller accepts only the certificate it recorded.
+	if old, err := os.ReadFile(id.certFile()); err == nil {
+		if err := fsutil.WritePrivate(nodeCertAside(stateDir), old); err != nil {
+			return err
+		}
+	}
 	if err := id.Save(cert, CertPEM(ca.Cert)); err != nil {
 		return err
 	}
@@ -526,11 +534,18 @@ func LoadFallback(stateDir string) (h Handover, standDownAt time.Time, ok bool) 
 
 // ClearFallback forgets the way back: the new controller was confirmed.
 func ClearFallback(stateDir string) error {
+	os.Remove(nodeCertAside(stateDir))
 	err := os.Remove(fallbackFile(stateDir))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	return err
+}
+
+// nodeCertAside is a server's certificate as a node while it runs the lab
+// unconfirmed (Become), so that it can stand down.
+func nodeCertAside(stateDir string) string {
+	return filepath.Join(IdentityDir(stateDir), "node.crt.before-handover")
 }
 
 // FollowBack follows the old controller again by this server's way back
@@ -546,6 +561,13 @@ func FollowBack(ctx context.Context, stateDir string, ag WireGuardAgent) (ok boo
 	}
 	if err := fsutil.WritePrivate(pendingFile(stateDir), data); err != nil {
 		return false, err
+	}
+	// Its certificate as a node, from before it took the job over (Become).
+	if old, err := os.ReadFile(nodeCertAside(stateDir)); err == nil {
+		id := Identity{Dir: IdentityDir(stateDir)}
+		if err := writeFile(id.certFile(), old); err != nil {
+			return false, err
+		}
 	}
 	if ok, err = Follow(ctx, stateDir, ag); err != nil || !ok {
 		return ok, err
