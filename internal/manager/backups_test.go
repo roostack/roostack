@@ -40,7 +40,7 @@ func TestBackupDestinationOnAServersDisk(t *testing.T) {
 	m.Activity = activity.New()
 	local(m).Activity = m.Activity
 	st := storetest.Open(t)
-	m.BackupStore = st
+	m.BackupStore, m.Settings = st, st
 	// The repository really lives in a folder; the URLs are checked below.
 	dir := t.TempDir()
 	recovery := filepath.Join(dir, "recovery")
@@ -72,6 +72,9 @@ func TestBackupDestinationOnAServersDisk(t *testing.T) {
 	if _, _, ok := m.BackupTargetOf(ctx, "n-0000000002"); ok || m.storageFor(ctx, "n-0000000001") != nil && m.storageFor(ctx, "n-0000000001").Users["n-0000000002"] != "" {
 		t.Error("a failed setup is forgotten, and its store user with it")
 	}
+	if v, _ := st.Setting(ctx, setUpNoteKey(setUpMain, "n-0000000002")); v != "" {
+		t.Errorf("a failed set-up is still noted: %s", v)
+	}
 	vps.settings.destErr, urls = nil, nil
 
 	if err := m.SetBackupDestination(ctx, "n-0000000002", "server:n-0000000001"); err != nil {
@@ -79,6 +82,9 @@ func TestBackupDestinationOnAServersDisk(t *testing.T) {
 	}
 	if log := waitDone(t, m, activity.BackupSetupFor("n-0000000002")); log.Err != "" {
 		t.Fatalf("setup: %q\n%s", log.Err, strings.Join(log.Lines, "\n"))
+	}
+	if v, _ := st.Setting(ctx, setUpNoteKey(setUpMain, "n-0000000002")); v != "" {
+		t.Errorf("a finished set-up is still noted: %s", v)
 	}
 
 	// The vps got its repository on nuc's store, its own credentials and key.

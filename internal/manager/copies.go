@@ -96,7 +96,9 @@ func (m *Manager) AddBackupCopy(ctx context.Context, serverID, ref string) error
 }
 
 func (m *Manager) setUpCopy(ctx context.Context, act *activity.Log, serverID string, n node.Node, choice BackupChoice) (err error) {
-	// Recorded early like the main one; forgotten again if setting up fails.
+	// Recorded early like the main one; forgotten again if setting up
+	// fails, or at the next start if Roostack's restart cuts it short.
+	defer m.noteSetUp(ctx, setUpCopy, serverID, setUpNote{Ref: choice.Ref, Title: choice.Title})()
 	defer func() {
 		if err == nil {
 			return
