@@ -394,12 +394,18 @@
   {{if .List}}<div class="table-wrap"><table class="list">
     <thead><tr><th>Device</th><th class="hide-phone">Reaches</th><th>Last connected</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .List}}<tr>
-      <td>{{.Name}}<small class="hint show-phone"> · {{lowerFirst .Reaches}}</small></td>
+      <td>{{.Name}}{{if or .OldDNS .OldAddress}} <span class="pill">Needs new settings</span>{{end}}<small class="hint show-phone"> · {{lowerFirst .Reaches}}</small></td>
       <td class="hide-phone">{{.Reaches}}</td>
       <td>{{if .Never}}<span class="hint">Never</span>{{else}}{{.LastConnected}}{{end}}</td>
       <td><a class="table-action" href="/account/devices/{{.ID}}">Change</a></td>
     </tr>{{end}}</tbody>
-  </table></div>{{else}}<p class="hint">You haven't added any yet.</p>{{end}}
+  </table></div>
+  {{if .OldAddress}}<p class="hint">A device that <strong>needs new settings</strong> was set up before the lab's address changed, so it can't
+    reach the lab's services through the VPN. Choose <strong>Change</strong>, tick <strong>Give it new settings</strong>, and add the new settings
+    to the device.</p>{{end}}
+  {{if .OldDNS}}<p class="hint">A device that <strong>needs new settings</strong> was set up before the lab's DNS server changed, so it's still
+    using the one it had. Choose <strong>Change</strong>, tick <strong>Give it new settings</strong>, and add the new settings to the device.</p>{{end}}
+  {{else}}<p class="hint">You haven't added any yet.</p>{{end}}
   <p class="hint">{{if .Limit}}{{if .Left}}You can add {{.Left}} more, as the lab allows {{.Limit}} each.{{else}}That's as many as the lab allows each person ({{.Limit}}): remove one to add another.{{end}} {{end}}Each device can reach the services you can use, and Roostack's pages and SSH only if you tick them for it.</p>
 </section>
 <details class="card technical">

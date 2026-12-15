@@ -39,6 +39,9 @@ type Server struct {
 	// (optional).
 	HandoverBundle func(ctx context.Context, bundle io.Reader) error
 	CancelHandover func() error
+	// PrepareImages downloads what a controller runs before a hand-over
+	// to this server, in the background (optional; handoverwire.go).
+	PrepareImages func() HandoverImages
 
 	mu      sync.Mutex
 	version int64

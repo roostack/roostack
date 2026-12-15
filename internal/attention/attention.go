@@ -83,6 +83,16 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 		l.add(Item{Key: "restore-pending", Level: Info,
 			Text: "Finishing the restore: putting the services' databases back from the backup. Some services may not work until it's done."})
 	}
+	// This person's devices on the lab's VPN that can't reach the lab's
+	// services since its address changed (SPEC.md §10.11).
+	if lab.VPNNewSettings != nil {
+		if names := lab.VPNNewSettings(ctx, u.ID); len(names) > 0 {
+			l.add(Item{Key: "vpn-new-settings", Level: Warning, Group: GroupWaiting,
+				Text: fmt.Sprintf("Your %s %s can't reach the lab's services through the VPN since the lab's address changed. Give %s new settings and add them to the %s.",
+					words.Plural(len(names), "device", "devices"), words.And(names), words.Plural(len(names), "it", "each one"), words.Plural(len(names), "device", "devices")),
+				Link: "/account/devices", LinkText: "Your VPN devices"})
+		}
+	}
 	// Files the controller found in backups and couldn't read (junk.go).
 	if owner {
 		lab.junk(ctx, &l)

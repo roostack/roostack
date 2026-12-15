@@ -294,6 +294,10 @@ func handOverWith(ctx context.Context, lab config.Lab, labPath string, st *store
 		remotes[s.ID] = r
 	}
 
+	// 0. What a controller runs, downloaded on the new one first, so that
+	// public services don't wait for it after the switch.
+	prepareImages(ctx, remotes[next.ID], next.Name, say)
+
 	// 1. Every server is told, the new controller first.
 	say("Handing the lab to %s (epoch %d)", next.Name, epoch)
 	told := []string{}
@@ -745,6 +749,45 @@ func (c *controller) visitorAfterHandover() {
 			return
 		}
 		if !sleep.For(c.ctx, time.Minute) {
+			return
+		}
+	}
+}
+
+// imagesWait is how long a hand-over waits for the new controller to
+// download what a controller runs, and imagesEvery how often it asks.
+var (
+	imagesWait  = 15 * time.Minute
+	imagesEvery = 5 * time.Second
+)
+
+// prepareImages has the server taking over download Caddy and CrowdSec,
+// and waits for it: a server that has never run the lab's public services
+// would otherwise download them after the switch while those services
+// wait (about 3 minutes, docs/ASSUMPTIONS.md CH17). If it can't, the
+// hand-over continues, and the server will download them once it runs
+// the lab.
+func prepareImages(ctx context.Context, next interface {
+	PrepareImages(context.Context) (node.HandoverImages, error)
+}, name string, say func(string, ...any)) {
+	say("Downloading what %s needs to run the lab's public services (Caddy and CrowdSec), if it hasn't got them", name)
+	deadline := time.Now().Add(imagesWait)
+	for {
+		st, err := next.PrepareImages(ctx)
+		switch {
+		case err != nil:
+			say("%s couldn't download them (%v): it will once it runs the lab, and public services will wait for it", name, err)
+			return
+		case st.Done && st.Err != "":
+			say("%s couldn't download them (%s): it will once it runs the lab, and public services will wait for it", name, st.Err)
+			return
+		case st.Done:
+			return
+		case time.Now().After(deadline):
+			say("%s is still downloading them after %d minutes: the hand-over will continue, and public services will wait for the download", name, int(imagesWait.Minutes()))
+			return
+		}
+		if !sleep.For(ctx, imagesEvery) {
 			return
 		}
 	}

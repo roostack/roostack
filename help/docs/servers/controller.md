@@ -41,11 +41,17 @@ settings, people, and records: each service keeps running where it is.
 5. It says what will stay on the old server: the lab's DNS server and the
    lab's VPN, which your router and devices know by its address. You can
    move them later in **Settings → Home network** and **Settings → VPN**.
+   Devices that send only the old server's address through the VPN won't
+   reach the lab's services afterwards: it says how many, and their people
+   will need to give them new settings in **Your account → VPN devices**.
+   Roostack will tell each person under **Needs attention** and by email.
 6. Enter your password and a code from your authenticator app, and choose
    **Make it the lab controller**.
 
-Roostack's pages will pause for a minute or so while the lab's settings and
-people are copied, and public services will be unreachable for a few
+First, the new server will download what it needs to run your public
+services (Caddy and CrowdSec) if it hasn't got them, which can take a few
+minutes. Then Roostack's pages will pause for a minute or so while the
+lab's settings and people are copied, and public services will be unreachable for a few
 seconds while Caddy starts on the new server. The page will then open again
 at the same address, served by the new server, and you'll stay signed in.
 **Servers** will say what happened afterwards, and remind you of any router
