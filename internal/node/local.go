@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -815,7 +816,17 @@ func (n *Local) applyOnce(ctx context.Context) (err error) {
 			}
 			act.Printf("%s %s", strings.Join(p.AllowedIPs, ", "), to)
 		}
-		if err := n.Links.ApplyLinks(ctx, *a.Links); err != nil {
+		var own []string
+		for _, h := range labnet.HomeAddresses() {
+			own = append(own, h.IP)
+		}
+		links := *a.Links
+		var left []string
+		links.ToController, left = withoutOwnNetworks(links.ToController, own)
+		for _, p := range left {
+			act.Printf("Leaving %s out of the link to the controller, since it's this server's own home network", p)
+		}
+		if err := n.Links.ApplyLinks(ctx, links); err != nil {
 			return fmt.Errorf("setting up direct links: %w", err)
 		}
 	}
@@ -1157,3 +1168,24 @@ func (n *Local) RemoveGuestDir(ctx context.Context, user string) error {
 }
 
 var guestUser = regexp.MustCompile(`^g[0-9]{1,9}$`)
+
+// withoutOwnNetworks leaves out of a server's link to the controller
+// (agent.Links.ToController) any network that holds one of its own home
+// addresses: it reaches that network directly, so the agent would refuse
+// to route it through Roostack's network. The controller leaves them out
+// too, but only once the server has told it its addresses, which a new
+// controller hasn't heard yet just after a hand-over.
+func withoutOwnNetworks(to, own []string) (keep, left []string) {
+	for _, s := range to {
+		p, err := netip.ParsePrefix(s)
+		if err == nil && slices.ContainsFunc(own, func(a string) bool {
+			ip, err := netip.ParseAddr(a)
+			return err == nil && p.Contains(ip)
+		}) {
+			left = append(left, s)
+			continue
+		}
+		keep = append(keep, s)
+	}
+	return keep, left
+}
