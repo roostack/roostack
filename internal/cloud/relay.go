@@ -1,6 +1,7 @@
 package cloud
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -64,17 +65,20 @@ func (s *Service) relayServers(ctx context.Context) []cloudapi.RelayServer {
 func (s *Service) relayVPN() bool { return s.VPNRelayed != nil && s.VPNRelayed() }
 
 // VPNThroughRelay is where devices reach the lab's VPN through the relay:
-// the lab's relay name and its port on every edge, as Cloud last
-// answered. 0: the edges don't carry it (not asked, not relayed, or a
+// Cloud's name for it (IPv4 only; the relay name from a Cloud before it)
+// and its port on every edge, as Cloud last answered. 0: the edges don't carry it (not asked, not relayed, or a
 // Cloud from before it).
 func (s *Service) VPNThroughRelay() (host string, port int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.st.Relay
-	if !s.st.Linked || st == nil || !st.VPN || st.Relay.VPNPort == 0 || st.Relay.Name == "" {
+	if !s.st.Linked || st == nil || !st.VPN || st.Relay.VPNPort == 0 {
 		return "", 0
 	}
-	return st.Relay.Name, st.Relay.VPNPort
+	if host = cmp.Or(st.Relay.VPNHost, st.Relay.Name); host == "" {
+		return "", 0
+	}
+	return host, st.Relay.VPNPort
 }
 
 // same says whether a relay asked for is the one there is.
@@ -516,7 +520,8 @@ func (s *Service) refreshRelayOnce(ctx context.Context) error {
 		s.mu.Unlock()
 		return nil
 	}
-	cur.Relay.Domain, cur.Relay.Name, cur.Relay.Servers, cur.Relay.VPNPort = relay.Domain, relay.Name, relay.Servers, relay.VPNPort
+	cur.Relay.Domain, cur.Relay.Name, cur.Relay.Servers = relay.Domain, relay.Name, relay.Servers
+	cur.Relay.VPNPort, cur.Relay.VPNHost = relay.VPNPort, relay.VPNHost
 	paused := cur.Relay.Paused
 	cur.Relay.TurnedOff, cur.Relay.Suspended, cur.Relay.Paused = relay.TurnedOff, relay.Suspended, relay.Paused
 	publicChanged := s.setNames(relay.Names)

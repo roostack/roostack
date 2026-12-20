@@ -567,7 +567,7 @@ func TestRelayVPN(t *testing.T) {
 	if err := s.refreshRelay(ctx); err != nil || !asked() {
 		t.Fatalf("the VPN turned on: asked %v, %v", asked(), err)
 	}
-	if host, port := s.VPNThroughRelay(); host != "r-test.relay.roost.test" || port != 40123 {
+	if host, port := s.VPNThroughRelay(); host != "r-test.vpn.relay.roost.test" || port != 40123 {
 		t.Errorf("the VPN through the relay is at %s:%d", host, port)
 	}
 	// The same names and countries again keep it.

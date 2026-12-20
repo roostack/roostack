@@ -648,6 +648,11 @@ type Relay struct {
 	// request asks for it (RelayRequest.VPN). 0: none (not asked, or a
 	// Cloud from before it).
 	VPNPort int `json:"vpn_port,omitempty"`
+	// VPNHost is the name devices connect to at VPNPort: one with only
+	// IPv4 addresses (every edge's), since the edges carry the VPN to the
+	// lab's IPv4 tunnel and can't from IPv6. "": Name (a Cloud from
+	// before it).
+	VPNHost string `json:"vpn_host,omitempty"`
 }
 
 // News is what a linked lab hears from Cloud every few minutes (Roostack's

@@ -996,7 +996,7 @@ func (f *Fake) relay(id string, req cloudapi.RelayRequest) cloudapi.Relay {
 	}
 	if req.VPN {
 		// The lab's VPN's port on the edges (Cloud's DESIGN §5).
-		r.VPNPort = 40123
+		r.VPNPort, r.VPNHost = 40123, "r-test.vpn.relay.roost.test"
 	}
 	if req.Domain != "" {
 		r.Domain = &cloudapi.RelayDomain{Domain: req.Domain, ProofName: "_roostack." + req.Domain, ProofValue: "roostack-proof=test",

@@ -34,7 +34,7 @@ If public visitors come in through [Roostack Cloud's
 relay](../services/public.md#through-roostack-clouds-relay), the relay
 will carry the VPN to the server at home too, so there's nothing to change
 on your router: devices will connect at the lab's relay name, such as
-`r-abc123.relay.roost.ac:40123`, and Settings → VPN will say which.
+`r-abc123.vpn.relay.roost.ac:40123`, and Settings → VPN will say which.
 Turning the relay on or off will change where devices connect, so each
 device will then need new settings, as below.
 
