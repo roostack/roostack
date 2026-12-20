@@ -121,6 +121,11 @@ type Service struct {
 	// it. Nil: none. When Cloud gives them other addresses, the lab
 	// applies again (EdgesChanged), so each server's tunnel has its own.
 	RelayServers func(ctx context.Context) []cloudapi.RelayServer
+	// VPNRelayed says whether the edges should carry the lab's VPN
+	// (RelayRequest.VPN): it's on, and devices connect to the controller
+	// at home (SPEC.md §10.11). Nil: never. Each relay request asks
+	// according to it, and the regular refresh asks again when it changes.
+	VPNRelayed func() bool
 	// RelayPausedChanged is called when Cloud's answer says the lab's
 	// account paused public access at the relay's edges from Cloud's
 	// website (true), or lifted the pause there (false).

@@ -450,6 +450,12 @@ type RelayRequest struct {
 	// from before it, which ignores it, passes them all to the
 	// controller. At most MaxRelayServers.
 	Servers []RelayServer `json:"servers,omitempty"`
+	// VPN: the lab's VPN is on and devices connect to the controller at
+	// home, so the edges should carry a UDP port of the lab's own down
+	// its tunnel (PublicKey's) to the VPN's port there (Roostack's SPEC.md
+	// §10.11; Cloud's DESIGN §5, "The VPN's port"). The answer says which
+	// (Relay.VPNPort). A Cloud from before it ignores it and says none.
+	VPN bool `json:"vpn,omitempty"`
 }
 
 // RelayServer is a server's relay tunnel: its ID in the lab (as
@@ -637,6 +643,11 @@ type Relay struct {
 	// Servers are the relay addresses of the servers in the request's
 	// Servers (with Prefix, as Addr). A Cloud from before it sends none.
 	Servers []RelayServerAddr `json:"servers,omitempty"`
+	// VPNPort is the UDP port of the lab's own on every edge, at Name,
+	// that the edges send down the lab's tunnel to its VPN, while the
+	// request asks for it (RelayRequest.VPN). 0: none (not asked, or a
+	// Cloud from before it).
+	VPNPort int `json:"vpn_port,omitempty"`
 }
 
 // News is what a linked lab hears from Cloud every few minutes (Roostack's

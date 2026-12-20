@@ -49,11 +49,12 @@ func TestVPNDevices(t *testing.T) {
 	if got, _ := s.VPNDevice(ctx, c.ID); !got.SSH || !got.Home || !got.Internet || got.Role != "owner" {
 		t.Errorf("changed: %+v", got)
 	}
-	if err := s.SetVPNDeviceFile(ctx, c.ID, "192.168.1.5", "192.168.1.5/32, 100.96.0.0/17"); err != nil {
+	if err := s.SetVPNDeviceFile(ctx, c.ID, "192.168.1.5", "192.168.1.5/32, 100.96.0.0/17", "r-abc.relay.roost.ac:40123"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.VPNDevice(ctx, c.ID); got.DNS != "192.168.1.5" || got.Allowed != "192.168.1.5/32, 100.96.0.0/17" || !got.SSH {
-		t.Errorf("its file's DNS server and addresses: %+v", got)
+	if got, _ := s.VPNDevice(ctx, c.ID); got.DNS != "192.168.1.5" || got.Allowed != "192.168.1.5/32, 100.96.0.0/17" || !got.SSH ||
+		got.Endpoint != "r-abc.relay.roost.ac:40123" {
+		t.Errorf("its file's DNS server, addresses, and endpoint: %+v", got)
 	}
 	if list, _ := s.UserVPNDevices(ctx, sam); len(list) != 1 {
 		t.Errorf("sam's: %+v", list)

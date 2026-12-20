@@ -97,6 +97,10 @@ func TestTrustClasses(t *testing.T) {
 					want = p.Port == fw.JoinPort && p.Proto == "tcp"
 				case (class == trust.Relay || class == trust.Edge) && p.Proto == "tcp" && (p.Port == 443 || p.Port == EdgePort):
 					wantPort, want = EdgePort, true
+				case class == trust.Relay:
+					// The relay carries the lab's VPN to the server devices
+					// connect to, and nothing else (SPEC.md §10.11).
+					want = p.Port == fw.People.Port && p.Proto == "udp"
 				default:
 					for _, r := range rules {
 						if r.Port == p.Port && r.Proto == p.Proto && trust.May(class, r.For) && (r.Source == "" || r.Source == s.addr.String()) {

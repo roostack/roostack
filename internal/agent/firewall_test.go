@@ -20,6 +20,18 @@ func TestRelayFirewall(t *testing.T) {
 	if accept < 0 || drop < accept || lan < drop {
 		t.Errorf("relay rules: accept %d, drop %d, first home-network rule %d\n%s", accept, drop, lan, rs)
 	}
+	if strings.Contains(rs, `iifname "roostack-relay" udp`) {
+		t.Error("the relay reaches a UDP port on a server without the lab's VPN")
+	}
+	// The lab's VPN, which the relay carries to the server devices
+	// connect to (SPEC.md §10.11).
+	fw := DefaultFirewall()
+	fw.People = &People{Port: PeoplePort}
+	rs = fw.Ruleset()
+	vpn := strings.Index(rs, `iifname "roostack-relay" udp dport 51822 accept`)
+	if drop = strings.Index(rs, `iifname "roostack-relay" drop`); vpn < 0 || drop < vpn {
+		t.Errorf("the relay doesn't reach the lab's VPN: accept %d, drop %d\n%s", vpn, drop, rs)
+	}
 }
 
 func TestRelayInterface(t *testing.T) {

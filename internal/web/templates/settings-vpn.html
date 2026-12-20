@@ -26,6 +26,7 @@
         {{if gt (len .Way.Servers) 1}}
         {{range $i, $s := .Way.Servers}}<label class="check"><input type="radio" name="server" value="{{.ID}}"{{if eq .ID $.VPN.Way.Chosen}} checked{{end}}>
           <span>{{.Name}}{{if $i}}, in the cloud {{badge "Recommended"}}{{else}}, at home{{end}}<small>{{if $i}}At {{.Address}}, which the internet can reach already.
+            {{else if $.Way.RelayOn}}Through Roostack Cloud's relay, which carries the VPN, so there's nothing to change on your router.
             {{else}}At <code>link.{{$.LabDomain}}</code>, once you forward UDP port 51822 on your router to this server. Roostack can't check the forward
             from inside your home: turn Wi-Fi off on a phone you've added, and its <strong>Last connected</strong> below will change when it reaches the lab.{{end}}</small></span></label>{{end}}
         {{if .Devices}}<p class="hint">Changing this will stop every device until it gets new settings: Change on its page, then <strong>Give it new settings</strong>.</p>{{end}}
@@ -33,7 +34,9 @@
         <p>{{.Way.Server}}, at <code>{{.Way.Endpoint}}</code>.
           {{if .Way.AtHome}}Forward UDP port 51822 on your router to this server, as Roostack can't do that from inside your home.
           Roostack can't check the forward either: turn Wi-Fi off on a phone you've added, and its <strong>Last connected</strong> below will
-          change when it reaches the lab. A cloud server in the lab would need no forward, and could be chosen here.{{else}}The internet can reach it already.{{end}}</p>
+          change when it reaches the lab. A cloud server in the lab would need no forward, and could be chosen here.
+          {{else if .Way.Relayed}}Roostack Cloud's relay carries the VPN to this server, so there's nothing to change on your router.
+          {{else}}The internet can reach it already.{{end}}</p>
         {{end}}
       </fieldset>
       <fieldset>
@@ -58,7 +61,7 @@
     {{if .Devices}}<div class="table-wrap"><table class="list">
       <thead><tr><th>Device</th><th class="hide-phone">Person</th><th class="hide-phone">Reaches</th><th>Last connected</th><th><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>{{range .Devices}}<tr>
-        <td>{{.Name}}<small class="hint show-phone"> · {{.Person}}</small>{{if or .OldDNS .OldAddress}} <span class="pill">Needs new settings</span>{{end}}</td><td class="hide-phone">{{.Person}}</td><td class="hide-phone">{{.Reaches}}</td>
+        <td>{{.Name}}<small class="hint show-phone"> · {{.Person}}</small>{{if or .OldDNS .OldAddress .OldWay}} <span class="pill">Needs new settings</span>{{end}}</td><td class="hide-phone">{{.Person}}</td><td class="hide-phone">{{.Reaches}}</td>
         <td>{{if .Stale}}<span class="pill pill-warn">{{if .Never}}Never{{else}}{{.LastConnected}}{{end}}</span>{{else if .Never}}<span class="hint">Never</span>{{else}}{{.LastConnected}}{{end}}</td>
         <td>{{confirm (printf "/settings/vpn/devices/%d/remove" .ID) (printf "Remove %s, %s's device? It won't be able to connect any more." .Name .Person) "Remove" "quiet danger"}}</td>
       </tr>{{end}}</tbody>
@@ -66,6 +69,9 @@
     <p class="hint">A device that hasn't connected for 90 days is marked: it may be lost or no longer used.</p>
     {{if .OldAddress}}<p class="hint">A device that <strong>needs new settings</strong> was set up before the lab's address changed, such as at a
       hand-over to another server, so it can't reach the lab's services through the VPN. Its person can choose <strong>Give it new settings</strong>
+      on its page under Your account → VPN devices.</p>{{end}}
+    {{if .OldWay}}<p class="hint">A device that <strong>needs new settings</strong> was set up before the way devices connect changed, such as
+      when Roostack Cloud's relay started carrying the VPN or stopped, so it can't connect. Its person can choose <strong>Give it new settings</strong>
       on its page under Your account → VPN devices.</p>{{end}}
     {{if .OldDNS}}<p class="hint">A device that <strong>needs new settings</strong> was set up before the lab's DNS server changed, so it's still
       using the one it had. Its person can choose <strong>Give it new settings</strong> on its page under Your account → VPN devices.</p>{{end}}

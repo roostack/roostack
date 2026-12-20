@@ -31,6 +31,8 @@ type fakeVPN struct {
 	changes []string
 	key     string
 	seen    map[string]time.Time
+	// relay: devices connect through Roostack Cloud's relay, here.
+	relay string
 }
 
 func (f *fakeVPN) VPN() config.VPN                                   { return f.v }
@@ -38,7 +40,8 @@ func (f *fakeVPN) SetVPN(v config.VPN) error                         { f.v = v; 
 func (f *fakeVPN) VPNChanged(reason string)                          { f.changes = append(f.changes, reason) }
 func (f *fakeVPN) DeviceDNS(context.Context, int64, []string) string { return f.dns }
 func (f *fakeVPN) VPNWay(context.Context) manager.VPNWay {
-	return manager.VPNWay{Server: "nuc", Endpoint: "link.lab.example.com:51822", PublicKey: f.key, AtHome: true,
+	return manager.VPNWay{Server: "nuc", Endpoint: cmp.Or(f.relay, "link.lab.example.com:51822"), PublicKey: f.key, AtHome: f.relay == "",
+		Relayed: f.relay != "", RelayOn: f.relay != "",
 		LastConnected: f.seen, HomeNetworks: []string{"192.168.1.0/24"}, Servers: f.servers, Chosen: cmp.Or(f.v.Server, "n-1")}
 }
 
@@ -165,6 +168,30 @@ func TestVPNDevices(t *testing.T) {
 		t.Errorf("after new settings for one: %q", got)
 	}
 	h.server.DNS = &fakeDNS{st: dnsrecords.Status{IP: "192.168.1.20"}}
+	h.post("/account/devices/"+id, url.Values{"name": {"Sam's old phone"}, "new": {"yes"}}, h.srv.URL)
+
+	// Once Roostack Cloud's relay carries the VPN, its file connects
+	// somewhere else: it needs new settings too (SPEC.md §10.11).
+	if d, _ = h.store.VPNDevice(ctx, list[0].ID); d.Endpoint != "link.lab.example.com:51822" {
+		t.Errorf("where its file connects: %q", d.Endpoint)
+	}
+	if got := h.server.VPNNewSettings(ctx, u.ID); got != nil {
+		t.Errorf("before the relay: %q", got)
+	}
+	fv.relay = "r-test.relay.roost.test:40123"
+	if _, body := h.get("/account/devices"); !strings.Contains(body, "before the way devices connect changed") {
+		t.Errorf("through the relay:\n%s", body)
+	}
+	if got := h.server.VPNNewSettings(ctx, u.ID); len(got) != 2 || got[1] != "Sam's old phone" {
+		t.Errorf("through the relay, to tell its person: %q", got)
+	}
+	if _, body := h.post("/account/devices/"+id, url.Values{"name": {"Sam's old phone"}, "new": {"yes"}}, h.srv.URL); !strings.Contains(body, "Endpoint = r-test.relay.roost.test:40123") {
+		t.Errorf("new settings through the relay:\n%s", body)
+	}
+	if got := h.server.VPNNewSettings(ctx, u.ID); len(got) != 1 || got[0] != "Laptop" {
+		t.Errorf("after new settings through the relay: %q", got)
+	}
+	fv.relay = ""
 	h.post("/account/devices/"+id, url.Values{"name": {"Sam's old phone"}, "new": {"yes"}}, h.srv.URL)
 
 	// Someone else's device.

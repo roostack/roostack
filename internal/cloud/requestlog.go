@@ -65,6 +65,8 @@ var recordedFields = map[string]bool{
 	// RelayRequest's servers: each server's ID in the lab and its
 	// tunnel's WireGuard public key (public_key, above), and its names.
 	"servers": true, "id": true,
+	// RelayRequest.VPN: whether the edges should carry the lab's VPN.
+	"vpn": true,
 	// StorageRequest.
 	"purpose": true,
 	// RecoveryIdentity, RestoreChallengeRequest, RestoreProof and

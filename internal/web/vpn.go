@@ -67,8 +67,9 @@ type acctDevices struct {
 	Limit, Left int
 	// Server is the server devices connect to, and Endpoint where.
 	Server, Endpoint string
-	// OldDNS and OldAddress: one of them needs new settings (deviceRow).
-	OldDNS, OldAddress bool
+	// OldDNS, OldAddress and OldWay: one of them needs new settings
+	// (deviceRow).
+	OldDNS, OldAddress, OldWay bool
 	// Form is the add or change form, Added a device's settings, shown once.
 	Form  *deviceForm
 	Added *deviceAdded
@@ -85,7 +86,10 @@ type deviceRow struct {
 	// (SPEC.md §6.5.3). OldAddress: what its file sends through the
 	// VPN doesn't include the lab's address since it changed, as at a
 	// hand-over, so it can't reach the lab's services (SPEC.md §10.11).
-	OldDNS, OldAddress bool
+	// OldWay: its file connects somewhere else than a file made now would,
+	// as after Roostack Cloud's relay started carrying the VPN or stopped,
+	// so it can't connect (SPEC.md §10.11).
+	OldDNS, OldAddress, OldWay bool
 }
 
 // deviceForm adds or changes a device.
@@ -167,7 +171,7 @@ func (s *Server) acctDevicesView(r *http.Request, a *acct) (acctView, error) {
 	}
 	way := s.VPN.VPNWay(r.Context())
 	d := &acctDevices{List: deviceRows(list, way, time.Now()), Limit: s.VPN.VPN().Limit(), Server: way.Server, Endpoint: way.Endpoint}
-	d.OldDNS, d.OldAddress = s.markOld(r.Context(), way, list, d.List)
+	d.OldDNS, d.OldAddress, d.OldWay = s.markOld(r.Context(), way, list, d.List)
 	if d.Limit > 0 {
 		d.Left = max(0, d.Limit-len(list))
 	}
@@ -418,14 +422,14 @@ func (s *Server) showDeviceSettings(w http.ResponseWriter, r *http.Request, a *a
 		s.serverError(w, err)
 		return
 	}
-	file, dns, sent, err := s.deviceConfig(r.Context(), d, private)
+	file, dns, sent, endpoint, err := s.deviceConfig(r.Context(), d, private)
 	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	// So that Roostack can say when the lab's DNS server or address has
-	// changed since (SPEC.md §6.5.3, §10.11).
-	if err := s.Store.SetVPNDeviceFile(r.Context(), d.ID, dns, sent); err != nil {
+	// So that Roostack can say when the lab's DNS server or address, or
+	// where devices connect, has changed since (SPEC.md §6.5.3, §10.11).
+	if err := s.Store.SetVPNDeviceFile(r.Context(), d.ID, dns, sent, endpoint); err != nil {
 		s.serverError(w, err)
 		return
 	}
@@ -444,12 +448,12 @@ func (s *Server) showDeviceSettings(w http.ResponseWriter, r *http.Request, a *a
 // key and address, and the server it connects to, with what it sends
 // through it (AllowedIPs, SPEC.md §10.11). The lab's names point at one
 // address, so the lab only is just that address. dns is the DNS server
-// it names, "" for none.
-func (s *Server) deviceConfig(ctx context.Context, d store.VPNDevice, private string) (file, dns, sent string, err error) {
+// it names, "" for none, and endpoint where it connects.
+func (s *Server) deviceConfig(ctx context.Context, d store.VPNDevice, private string) (file, dns, sent, endpoint string, err error) {
 	way := s.VPN.VPNWay(ctx)
 	lab := s.labAddress(way)
 	if way.PublicKey == "" || lab == "" {
-		return "", "", "", errors.New("the lab's VPN isn't ready")
+		return "", "", "", "", errors.New("the lab's VPN isn't ready")
 	}
 	allowed := deviceAllowed(way, lab, d)
 	var b strings.Builder
@@ -463,23 +467,26 @@ func (s *Server) deviceConfig(ctx context.Context, d store.VPNDevice, private st
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "[Peer]\nPublicKey = %s\nEndpoint = %s\nAllowedIPs = %s\nPersistentKeepalive = 25\n",
 		way.PublicKey, way.Endpoint, strings.Join(allowed, ", "))
-	return b.String(), dns, strings.Join(allowed, ", "), nil
+	return b.String(), dns, strings.Join(allowed, ", "), way.Endpoint, nil
 }
 
 // markOld marks the devices whose files are out of date (deviceRow's
-// OldDNS and OldAddress), rows being list's. It says whether any is.
-func (s *Server) markOld(ctx context.Context, way manager.VPNWay, list []store.VPNDevice, rows []deviceRow) (oldDNS, oldAddress bool) {
+// OldDNS, OldAddress and OldWay), rows being list's. It says whether any
+// is, for each.
+func (s *Server) markOld(ctx context.Context, way manager.VPNWay, list []store.VPNDevice, rows []deviceRow) (oldDNS, oldAddress, oldWay bool) {
 	lab := s.labAddress(way)
 	if lab == "" {
-		return false, false
+		return false, false, false
 	}
 	for i, d := range list {
 		allowed := deviceAllowed(way, lab, d)
 		rows[i].OldDNS = s.VPN.DeviceDNS(ctx, d.UserID, allowed) != d.DNS
 		rows[i].OldAddress = !sendsAddress(d.Allowed, lab)
-		oldDNS, oldAddress = oldDNS || rows[i].OldDNS, oldAddress || rows[i].OldAddress
+		// A file from before Roostack noted where it connects isn't known.
+		rows[i].OldWay = d.Endpoint != "" && way.Endpoint != "" && d.Endpoint != way.Endpoint
+		oldDNS, oldAddress, oldWay = oldDNS || rows[i].OldDNS, oldAddress || rows[i].OldAddress, oldWay || rows[i].OldWay
 	}
-	return oldDNS, oldAddress
+	return oldDNS, oldAddress, oldWay
 }
 
 // sendsAddress says whether a device's file, sending allowed through the
@@ -500,8 +507,9 @@ func sendsAddress(allowed, addr string) bool {
 }
 
 // VPNNewSettings names a person's devices whose files send other
-// addresses through the VPN than a file made now would, so that they
-// can't reach the lab's services (Needs attention).
+// addresses through the VPN than a file made now would, or connect
+// somewhere else, so that they can't reach the lab's services (Needs
+// attention).
 func (s *Server) VPNNewSettings(ctx context.Context, userID int64) []string {
 	if !s.vpnOn() {
 		return nil
@@ -514,7 +522,7 @@ func (s *Server) VPNNewSettings(ctx context.Context, userID int64) []string {
 	s.markOld(ctx, s.VPN.VPNWay(ctx), list, rows)
 	var names []string
 	for i, r := range rows {
-		if r.OldAddress {
+		if r.OldAddress || r.OldWay {
 			names = append(names, list[i].Name)
 		}
 	}
@@ -609,9 +617,10 @@ type settingsVPN struct {
 	Limit   string
 	Devices []deviceRow
 	// OldDNS: some device needs new settings for the lab's DNS server;
-	// OldAddress, for the lab's address.
-	OldDNS, OldAddress bool
-	People             int
+	// OldAddress, for the lab's address; OldWay, for where devices
+	// connect.
+	OldDNS, OldAddress, OldWay bool
+	People                     int
 	// Domain: the lab has an address, which devices connect to.
 	Domain bool
 	Saved  string
@@ -629,7 +638,7 @@ func (s *Server) settingsVPNData(r *http.Request) (map[string]any, *settingsVPN,
 		return nil, nil, err
 	}
 	v.Devices = deviceRows(list, v.Way, time.Now())
-	v.OldDNS, v.OldAddress = s.markOld(r.Context(), v.Way, list, v.Devices)
+	v.OldDNS, v.OldAddress, v.OldWay = s.markOld(r.Context(), v.Way, list, v.Devices)
 	people := map[int64]bool{}
 	for _, d := range list {
 		people[d.UserID] = true

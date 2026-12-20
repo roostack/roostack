@@ -120,6 +120,19 @@ func (m *Manager) VPNChanged(reason string) {
 	m.startApplyLocked(reason)
 }
 
+// VPNRelayed says whether Roostack Cloud's relay should carry the lab's
+// VPN (SPEC.md §10.11): it's on, public visitors come in through the
+// relay, and devices connect to the controller at home, which would
+// otherwise need the router's port forwarding. A cloud server, or a
+// controller on the internet, takes devices at its own public address.
+func (m *Manager) VPNRelayed() bool {
+	// Without m.mu (labNow reads the saved settings by itself): Roostack
+	// Cloud's relay requests ask this, and an apply holding m.mu waits
+	// for them.
+	l := m.labNow()
+	return l.VPN.On && l.Public.Relay && m.VPNElsewhere() == "" && !l.OnInternet()
+}
+
 // VPNServer is the server devices connect to: the Owner's choice while
 // it's in the lab, otherwise the controller.
 func (m *Manager) VPNServer() string {
@@ -271,6 +284,11 @@ type VPNWay struct {
 	Server, Endpoint, PublicKey string
 	// AtHome: Endpoint is the home's address, which needs a port forward.
 	AtHome bool
+	// Relayed: Endpoint is the lab's relay name and its port on Roostack
+	// Cloud's edges, which carry the VPN to the controller (VPNRelayed).
+	// RelayOn: public visitors come in through the relay, so it would
+	// carry the VPN to the controller at home, if chosen.
+	Relayed, RelayOn bool
 	// Servers are the servers devices may connect to, for the Owner's
 	// choice: the controller first, then those the internet can reach.
 	Servers []EdgeServer
@@ -299,6 +317,14 @@ func (m *Manager) VPNWay(ctx context.Context) VPNWay {
 		w.Servers = append(w.Servers, m.EdgeServers(ctx)...)
 	}
 	w.Chosen = m.VPNServer()
+	w.RelayOn = m.labNow().Public.Relay && !m.Lab.OnInternet()
+	if m.VPNRelayed() && m.Relay.VPN != nil {
+		// Until Cloud has said which port (or a Cloud that doesn't carry
+		// it), devices are given the home's way in.
+		if host, port := m.Relay.VPN(); port != 0 {
+			w.AtHome, w.Relayed, w.Endpoint = false, true, fmt.Sprintf("%s:%d", host, port)
+		}
+	}
 	var srv any = m.Node
 	if id := m.VPNElsewhere(); id != "" {
 		// A cloud server in the lab, at its public address.

@@ -142,6 +142,50 @@ func TestVPN(t *testing.T) {
 	}
 }
 
+// Through Roostack Cloud's relay (SPEC.md §10.11): while public visitors
+// come in through it and devices connect to the controller at home, the
+// relay carries the VPN, and devices connect at Cloud's port once Cloud
+// has given one; never for a VPN that's off.
+func TestVPNThroughRelay(t *testing.T) {
+	m, _ := newManager(t)
+	ctx := context.Background()
+	local(m).Firewall, local(m).Links = &fakeFirewall{}, &fakeVPNLinks{}
+	m.People = &fakePeople{}
+	port := 0
+	m.Relay.VPN = func() (string, int) { return "r-test.relay.roost.test", port }
+	if err := m.SetVPN(config.VPN{On: true}); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	if m.VPNRelayed() {
+		t.Error("relayed without the relay")
+	}
+	if w := m.VPNWay(ctx); !w.AtHome || w.Relayed || w.RelayOn {
+		t.Errorf("at home: %+v", w)
+	}
+	if err := m.saveLab(func(l *config.Lab) { l.Public.Relay = true }); err != nil {
+		t.Fatal(err)
+	}
+	if !m.VPNRelayed() {
+		t.Error("not relayed with the relay on")
+	}
+	// Until Cloud has said which port, devices are given the home's way.
+	if w := m.VPNWay(ctx); !w.AtHome || w.Relayed || !w.RelayOn || !strings.HasSuffix(w.Endpoint, ":51822") {
+		t.Errorf("before Cloud's port: %+v", w)
+	}
+	port = 40123
+	if w := m.VPNWay(ctx); w.AtHome || !w.Relayed || w.Endpoint != "r-test.relay.roost.test:40123" {
+		t.Errorf("through the relay: %+v", w)
+	}
+	if err := m.SetVPN(config.VPN{}); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	if m.VPNRelayed() {
+		t.Error("a VPN that's off is relayed")
+	}
+}
+
 // Through a cloud server (SPEC.md §10.11): the Owner chooses it; it runs
 // the VPN's interface and passes devices on to the controller over its
 // link, which carries the lab's address; the other servers' links carry

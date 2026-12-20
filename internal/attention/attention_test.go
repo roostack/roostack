@@ -445,12 +445,12 @@ func TestVPNNewSettings(t *testing.T) {
 	}
 	it := find(lab.For(context.Background(), member()), "vpn-new-settings")
 	if it == nil || it.Group != GroupWaiting || it.Link != "/account/devices" ||
-		it.Text != "Your devices Laptop and Sam's phone can't reach the lab's services through the VPN since the lab's address changed. Give each one new settings and add them to the devices." {
+		it.Text != "Your devices Laptop and Sam's phone can't reach the lab's services through the VPN since the lab's address, or the way devices connect to it, changed. Give each one new settings and add them to the devices." {
 		t.Errorf("%+v", it)
 	}
 	lab.VPNNewSettings = func(context.Context, int64) []string { return []string{"Laptop"} }
 	if it := find(lab.For(context.Background(), member()), "vpn-new-settings"); it == nil ||
-		it.Text != "Your device Laptop can't reach the lab's services through the VPN since the lab's address changed. Give it new settings and add them to the device." {
+		it.Text != "Your device Laptop can't reach the lab's services through the VPN since the lab's address, or the way devices connect to it, changed. Give it new settings and add them to the device." {
 		t.Errorf("%+v", it)
 	}
 }

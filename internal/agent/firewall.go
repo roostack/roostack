@@ -517,6 +517,12 @@ func (f Firewall) Ruleset() string {
 		edgeVerdict = "reject with tcp reset"
 	}
 	fmt.Fprintf(&b, "\t\tiifname %q tcp dport %d %s\n", RelayInterface, EdgePort, edgeVerdict)
+	if p := f.People; p != nil && p.Port != 0 {
+		// The lab's VPN, which the relay carries while devices connect to
+		// this server at home (SPEC.md §10.11). It's open to anyone
+		// anyway (below), and answers nobody without a device's key.
+		fmt.Fprintf(&b, "\t\tiifname %q udp dport %d accept\n", RelayInterface, p.Port)
+	}
 	fmt.Fprintf(&b, "\t\tiifname %q drop\n", RelayInterface)
 	f.keptRules(&b)
 	if len(f.Edges) > 0 {

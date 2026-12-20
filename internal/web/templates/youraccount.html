@@ -394,7 +394,7 @@
   {{if .List}}<div class="table-wrap"><table class="list">
     <thead><tr><th>Device</th><th class="hide-phone">Reaches</th><th>Last connected</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .List}}<tr>
-      <td>{{.Name}}{{if or .OldDNS .OldAddress}} <span class="pill">Needs new settings</span>{{end}}<small class="hint show-phone"> · {{lowerFirst .Reaches}}</small></td>
+      <td>{{.Name}}{{if or .OldDNS .OldAddress .OldWay}} <span class="pill">Needs new settings</span>{{end}}<small class="hint show-phone"> · {{lowerFirst .Reaches}}</small></td>
       <td class="hide-phone">{{.Reaches}}</td>
       <td>{{if .Never}}<span class="hint">Never</span>{{else}}{{.LastConnected}}{{end}}</td>
       <td><a class="table-action" href="/account/devices/{{.ID}}">Change</a></td>
@@ -403,6 +403,9 @@
   {{if .OldAddress}}<p class="hint">A device that <strong>needs new settings</strong> was set up before the lab's address changed, so it can't
     reach the lab's services through the VPN. Choose <strong>Change</strong>, tick <strong>Give it new settings</strong>, and add the new settings
     to the device.</p>{{end}}
+  {{if .OldWay}}<p class="hint">A device that <strong>needs new settings</strong> was set up before the way devices connect changed, such as
+    when Roostack Cloud's relay started carrying the VPN or stopped, so it can't connect. Choose <strong>Change</strong>, tick <strong>Give it new
+    settings</strong>, and add the new settings to the device.</p>{{end}}
   {{if .OldDNS}}<p class="hint">A device that <strong>needs new settings</strong> was set up before the lab's DNS server changed, so it's still
     using the one it had. Choose <strong>Change</strong>, tick <strong>Give it new settings</strong>, and add the new settings to the device.</p>{{end}}
   {{else}}<p class="hint">You haven't added any yet.</p>{{end}}

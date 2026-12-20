@@ -408,10 +408,13 @@ func (c *controller) wireCloud() error {
 				relay, pub = append(relay, e.Addr), append(pub, e.PublicIPv4)
 			}
 			return relay, pub
-		}, Tunnel: link.ServerTunnel}
+		}, Tunnel: link.ServerTunnel, VPN: link.VPNThroughRelay}
 		// Servers serving their public names themselves have tunnels of
 		// their own, which Cloud is told of with each relay request.
 		link.RelayServers = mgr.RelayServers
+		// The lab's VPN through the relay, while devices would otherwise
+		// need the router's port forwarding (SPEC.md §10.11).
+		link.VPNRelayed = mgr.VPNRelayed
 		// How the relay stands (the own domain's proof, its edges), every
 		// 5 minutes; changed edges (one rebuilt) reach Caddy and the
 		// firewall with an apply.

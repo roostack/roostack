@@ -38,6 +38,9 @@ type relayState struct {
 	// Servers are the lab's other servers' tunnels as last asked for
 	// (RelayRequest.Servers); Cloud's answer has their addresses.
 	Servers []cloudapi.RelayServer `json:"servers,omitempty"`
+	// VPN: the request asked the edges to carry the lab's VPN
+	// (RelayRequest.VPN); Cloud's answer has its port.
+	VPN bool `json:"vpn,omitempty"`
 }
 
 // sameServers says whether the servers' tunnels asked for are those
@@ -54,6 +57,24 @@ func (s *Service) relayServers(ctx context.Context) []cloudapi.RelayServer {
 		return nil
 	}
 	return s.RelayServers(ctx)
+}
+
+// relayVPN says whether to ask the edges to carry the lab's VPN now
+// (VPNRelayed).
+func (s *Service) relayVPN() bool { return s.VPNRelayed != nil && s.VPNRelayed() }
+
+// VPNThroughRelay is where devices reach the lab's VPN through the relay:
+// the lab's relay name and its port on every edge, as Cloud last
+// answered. 0: the edges don't carry it (not asked, not relayed, or a
+// Cloud from before it).
+func (s *Service) VPNThroughRelay() (host string, port int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.st.Relay
+	if !s.st.Linked || st == nil || !st.VPN || st.Relay.VPNPort == 0 || st.Relay.Name == "" {
+		return "", 0
+	}
+	return st.Relay.Name, st.Relay.VPNPort
 }
 
 // same says whether a relay asked for is the one there is.
@@ -92,8 +113,8 @@ func (s *Service) Relay(ctx context.Context, hosts []string, countries config.Co
 	if !linked {
 		return errors.New("the lab isn't linked to Roostack Cloud")
 	}
-	servers := s.relayServers(ctx)
-	if cur.same(hosts, c, tz, domain) && cur.sameServers(servers) {
+	servers, vpn := s.relayServers(ctx), s.relayVPN()
+	if cur.same(hosts, c, tz, domain) && cur.sameServers(servers) && cur.VPN == vpn {
 		return nil
 	}
 	addr := placeholderAddr
@@ -107,14 +128,14 @@ func (s *Service) Relay(ctx context.Context, hosts []string, countries config.Co
 	closed := cur != nil && cur.Closed
 	var relay cloudapi.Relay
 	if err := s.client.do(ctx, true, http.MethodPut, cloudapi.PathLabRelay, cloudapi.RelayRequest{PublicKey: pub, Hosts: hosts, Countries: c, TimeZone: tz, Domain: domain,
-		Pause: closed, Servers: servers}, &relay); err != nil {
+		Pause: closed, Servers: servers, VPN: vpn}, &relay); err != nil {
 		return err
 	}
 	a, err := netip.ParseAddr(relay.Addr)
 	if err != nil || !agent.RelayRange.Contains(a) || len(relay.Edges) == 0 {
 		return errors.New("Roostack Cloud's answer had no relay address or edges")
 	}
-	st := &relayState{Hosts: hosts, Countries: c, TimeZone: tz, Domain: domain, Relay: relay, Closed: closed, Servers: servers}
+	st := &relayState{Hosts: hosts, Countries: c, TimeZone: tz, Domain: domain, Relay: relay, Closed: closed, Servers: servers, VPN: vpn}
 	if _, err := s.WireGuard.ApplyWireGuard(ctx, s.relayInterface(fmt.Sprintf("%s/%d", relay.Addr, relay.Prefix), st)); err != nil {
 		return fmt.Errorf("connecting to Roostack Cloud's edges: %w", err)
 	}
@@ -208,7 +229,7 @@ func (s *Service) askRelayAgain(ctx context.Context, done string, ask func(*clou
 		return fmt.Errorf("setting up the relay's network: %w", err)
 	}
 	req := cloudapi.RelayRequest{PublicKey: pub, Hosts: cur.Hosts, Countries: cur.Countries, TimeZone: cur.TimeZone, Domain: cur.Domain,
-		Pause: cur.Closed, Servers: cur.Servers}
+		Pause: cur.Closed, Servers: cur.Servers, VPN: cur.VPN}
 	ask(&req)
 	var relay cloudapi.Relay
 	if err := s.client.do(ctx, true, http.MethodPut, cloudapi.PathLabRelay, req, &relay); err != nil {
@@ -465,6 +486,9 @@ func (s *Service) refreshRelay(ctx context.Context) error {
 	if cur != nil && s.RelayServers != nil {
 		again = !cur.sameServers(s.relayServers(ctx))
 	}
+	// The lab's VPN turned on or off, or moved, since the relay was asked
+	// for.
+	again = again || cur != nil && cur.VPN != s.relayVPN()
 	if again {
 		return s.Relay(ctx, hosts, countries, tz, domain)
 	}
@@ -492,7 +516,7 @@ func (s *Service) refreshRelayOnce(ctx context.Context) error {
 		s.mu.Unlock()
 		return nil
 	}
-	cur.Relay.Domain, cur.Relay.Name, cur.Relay.Servers = relay.Domain, relay.Name, relay.Servers
+	cur.Relay.Domain, cur.Relay.Name, cur.Relay.Servers, cur.Relay.VPNPort = relay.Domain, relay.Name, relay.Servers, relay.VPNPort
 	paused := cur.Relay.Paused
 	cur.Relay.TurnedOff, cur.Relay.Suspended, cur.Relay.Paused = relay.TurnedOff, relay.Suspended, relay.Paused
 	publicChanged := s.setNames(relay.Names)

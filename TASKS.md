@@ -137,6 +137,8 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
   - [x] The old controller deletes the single sign-on client secrets and mail passwords it kept for services on other servers (2026-12-12), keeping its own services'; tried on two VMs (CH13)
 - [x] Edge: public service at home routed through a cloud node (TLS passthrough over WireGuard, PROXY protocol; SPEC §10.5, as built 2026-10-11, and ways in 2026-11-24)
 - [ ] **The lab's VPN through Roostack Cloud's relay** (designed 2026-12-20, SPEC §10.11; Cloud's DESIGN §5, "The VPN's port"): the relay request asks for the VPN's port (and names the server devices connect to), the lab's firewall takes UDP 51822 on the relay's interface, devices' files name the relay name and Cloud's number, and devices made for another way in are marked as needing new settings. Cloud's side in its own TASKS
+  - [x] Roostack's side (2026-12-20, SPEC §10.11): `RelayRequest.VPN` and `Relay.VPNPort`, devices' files at the relay's name and port, UDP 51822 on `roostack-relay`, devices whose file connects elsewhere marked (store step 46); only while devices connect to the controller at home
+  - [ ] Cloud's side (its own TASKS), then a phone through an edge on VM3
 - [ ] Failover: cold standby first
 - [x] Who counts as home on the network (security review of 2026-10-16: H3, H4, M23; SPEC §6.10 item 1)
   - [x] People's devices on Roostack's network: superseded by the lab's VPN (SPEC §10.11, built 2026-11-11). Devices are a trust class of their own (`trust.People`), never home; each reaches the home's other devices only with its "The home network" box ticked, where the Owner allows it

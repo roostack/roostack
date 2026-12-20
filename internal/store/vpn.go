@@ -34,6 +34,9 @@ type VPNDevice struct {
 	// made (AllowedIPs, comma-separated), "" for a file from before
 	// Roostack noted it.
 	Allowed string
+	// Endpoint is where its file connects when it was last made
+	// (host:port), "" for a file from before Roostack noted it.
+	Endpoint string
 }
 
 // ErrDeviceLimit means the person has as many devices as the Owner allows.
@@ -43,12 +46,12 @@ var ErrDeviceLimit = errors.New("that's as many devices as the lab allows each p
 // devices get the ones after it (trust.DevicesRange).
 var vpnServerAddress = netip.MustParseAddr("100.96.128.1")
 
-const vpnDeviceColumns = `d.id, d.user_id, u.username, u.role, d.name, d.public_key, d.address, d.home, d.internet, d.pages, d.ssh, d.created_at, d.dns, d.allowed`
+const vpnDeviceColumns = `d.id, d.user_id, u.username, u.role, d.name, d.public_key, d.address, d.home, d.internet, d.pages, d.ssh, d.created_at, d.dns, d.allowed, d.endpoint`
 
 func scanVPNDevice(row scanner) (VPNDevice, error) {
 	var d VPNDevice
 	var created int64
-	err := row.Scan(&d.ID, &d.UserID, &d.Username, &d.Role, &d.Name, &d.PublicKey, &d.Address, &d.Home, &d.Internet, &d.Pages, &d.SSH, &created, &d.DNS, &d.Allowed)
+	err := row.Scan(&d.ID, &d.UserID, &d.Username, &d.Role, &d.Name, &d.PublicKey, &d.Address, &d.Home, &d.Internet, &d.Pages, &d.SSH, &created, &d.DNS, &d.Allowed, &d.Endpoint)
 	d.Created = time.Unix(created, 0)
 	return d, err
 }
@@ -147,8 +150,9 @@ func (s *Store) DeleteVPNDevice(ctx context.Context, id int64) error {
 }
 
 // SetVPNDeviceFile notes what a device's new file names: its DNS server
-// ("" for none) and what it sends through the VPN (allowed).
-func (s *Store) SetVPNDeviceFile(ctx context.Context, id int64, dns, allowed string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE vpn_devices SET dns = ?, allowed = ? WHERE id = ?`, dns, allowed, id)
+// ("" for none), what it sends through the VPN (allowed), and where it
+// connects (endpoint).
+func (s *Store) SetVPNDeviceFile(ctx context.Context, id int64, dns, allowed, endpoint string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE vpn_devices SET dns = ?, allowed = ?, endpoint = ? WHERE id = ?`, dns, allowed, endpoint, id)
 	return err
 }

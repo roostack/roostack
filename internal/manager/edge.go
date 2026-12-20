@@ -390,6 +390,10 @@ type Relay struct {
 	// (relayservers.go): the address Cloud gave it and the edges, or a
 	// placeholder until then. Nil: servers have none.
 	Tunnel func(server string) agent.WireGuard
+	// VPN is where devices reach the lab's VPN through the relay: the
+	// lab's relay name and its port on the edges (0: the edges don't
+	// carry it, cloud.Service.VPNThroughRelay). Nil: never.
+	VPN func() (host string, port int)
 }
 
 // RelayOn says whether public visitors come in through Roostack Cloud's

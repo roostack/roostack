@@ -492,6 +492,12 @@ var migrations = []string{
 	// that Roostack can say which devices need new settings after the
 	// lab's address changes, as at a hand-over (SPEC.md §10.11).
 	`ALTER TABLE vpn_devices ADD COLUMN allowed TEXT NOT NULL DEFAULT ''`,
+	// 46 (2026-12-20): where each VPN device's file connects (its
+	// Endpoint, host:port; "" for a file from before), so that Roostack
+	// can say which devices need new settings after the way devices
+	// connect changes, as when Roostack Cloud's relay starts carrying the
+	// VPN or stops (SPEC.md §10.11).
+	`ALTER TABLE vpn_devices ADD COLUMN endpoint TEXT NOT NULL DEFAULT ''`,
 }
 
 // Open opens (creating if needed) and migrates the database.

@@ -994,6 +994,10 @@ func (f *Fake) relay(id string, req cloudapi.RelayRequest) cloudapi.Relay {
 	for i, sv := range req.Servers {
 		r.Servers = append(r.Servers, cloudapi.RelayServerAddr{ID: sv.ID, Addr: fmt.Sprintf("100.81.2.%d", i+1)})
 	}
+	if req.VPN {
+		// The lab's VPN's port on the edges (Cloud's DESIGN §5).
+		r.VPNPort = 40123
+	}
 	if req.Domain != "" {
 		r.Domain = &cloudapi.RelayDomain{Domain: req.Domain, ProofName: "_roostack." + req.Domain, ProofValue: "roostack-proof=test",
 			Verified: f.DomainVerified}

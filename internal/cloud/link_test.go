@@ -537,6 +537,56 @@ func TestRelayEdgesChanged(t *testing.T) {
 	}
 }
 
+// TestRelayVPN: while the lab says its VPN should go through the relay,
+// each request asks for it, and Cloud's port is where devices connect; a
+// refresh asks again when that changes, and the port is forgotten once it
+// isn't asked for.
+func TestRelayVPN(t *testing.T) {
+	f, s, _ := fakeCloud(t)
+	s.WireGuard = &fakeWG{}
+	ctx := context.Background()
+	link(t, f, s, "")
+	vpn := false
+	s.VPNRelayed = func() bool { return vpn }
+	hosts := []string{"smiths.roost.test"}
+	if err := s.Relay(ctx, hosts, config.Countries{}, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if host, port := s.VPNThroughRelay(); host != "" || port != 0 {
+		t.Errorf("not asked for, the VPN is at %s:%d", host, port)
+	}
+	asked := func() bool {
+		for _, rel := range f.Relayed {
+			return rel.VPN
+		}
+		return false
+	}
+	// Turned on: the next refresh asks for it, then a refresh with
+	// nothing new asks nothing more.
+	vpn = true
+	if err := s.refreshRelay(ctx); err != nil || !asked() {
+		t.Fatalf("the VPN turned on: asked %v, %v", asked(), err)
+	}
+	if host, port := s.VPNThroughRelay(); host != "r-test.relay.roost.test" || port != 40123 {
+		t.Errorf("the VPN through the relay is at %s:%d", host, port)
+	}
+	// The same names and countries again keep it.
+	if err := s.Relay(ctx, hosts, config.Countries{}, "", ""); err != nil || !asked() {
+		t.Errorf("asked again: %v %v", asked(), err)
+	}
+	if _, port := s.VPNThroughRelay(); port != 40123 {
+		t.Errorf("after asking again, the port is %d", port)
+	}
+	// Turned off or moved to a cloud server: the next refresh drops it.
+	vpn = false
+	if err := s.refreshRelay(ctx); err != nil || asked() {
+		t.Fatalf("the VPN turned off: asked %v, %v", asked(), err)
+	}
+	if host, port := s.VPNThroughRelay(); host != "" || port != 0 {
+		t.Errorf("after the VPN turned off, it's at %s:%d", host, port)
+	}
+}
+
 // TestRelayServers: the lab's servers' tunnels go with every relay
 // request; Cloud's addresses for them make the lab apply, and give each
 // server its own tunnel (a placeholder and no peers until then); a
