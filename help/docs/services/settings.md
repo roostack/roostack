@@ -162,8 +162,10 @@ connect to from outside, and what that needs:
   The cloud server will pass the connections on, though the service will
   see the cloud server's address rather than each client's (RustDesk then
   relays every session through its own relay).
-- **Through Roostack Cloud's relay:** it doesn't carry extra connections
-  yet.
+- **Through Roostack Cloud's relay:** the relay carries only web addresses
+  and the lab's VPN, so nobody outside your home can reach the connection.
+  For that, choose port forwarding at home or a cloud server in the lab
+  under **Settings → Public access**.
 - **A server on the internet:** its provider's firewall, if it has one,
   has to allow the port.
 

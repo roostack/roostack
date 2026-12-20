@@ -266,6 +266,13 @@ func TestServicePortExposure(t *testing.T) {
 	if _, body := h.get("/services/vaultwarden"); !strings.Contains(body, podmans) || strings.Contains(body, "vps-sydney's address") {
 		t.Error("through an edge, a bridge network's port doesn't say whose address the app sees")
 	}
+	// Roostack Cloud's relay won't carry it (SPEC.md §10.5, 2026-12-20).
+	fm.edge, fm.relay = "", true
+	if _, body := h.get("/services/vaultwarden"); !strings.Contains(body, "nobody outside your home can reach this connection") ||
+		!strings.Contains(body, "port forwarding at home or a cloud server in the lab") || strings.Contains(body, "connect to <code>") {
+		t.Error("a relayed lab's public port doesn't say the relay won't carry it, or offers an address")
+	}
+	fm.relay = false
 	// A port whose app trusts local addresses says why it stays home, and
 	// offers no choice.
 	fm.ports[0].StaysHome, fm.ports[0].Exposure = true, "private"
