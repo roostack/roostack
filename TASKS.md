@@ -136,6 +136,7 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
   - [x] The notice afterwards: until a visitor from outside reaches a public service through the new server, or for a day (2026-12-13, `handover.VisitScan` reading Caddy's access log); tried on two VMs (CH15), which found and fixed the new controller sending from its own address, so services on the old one answered 502 through it
   - [x] The old controller deletes the single sign-on client secrets and mail passwords it kept for services on other servers (2026-12-12), keeping its own services'; tried on two VMs (CH13)
 - [x] Edge: public service at home routed through a cloud node (TLS passthrough over WireGuard, PROXY protocol; SPEC §10.5, as built 2026-10-11, and ways in 2026-11-24)
+- [ ] **The lab's VPN through Roostack Cloud's relay** (designed 2026-12-20, SPEC §10.11; Cloud's DESIGN §5, "The VPN's port"): the relay request asks for the VPN's port (and names the server devices connect to), the lab's firewall takes UDP 51822 on the relay's interface, devices' files name the relay name and Cloud's number, and devices made for another way in are marked as needing new settings. Cloud's side in its own TASKS
 - [ ] Failover: cold standby first
 - [x] Who counts as home on the network (security review of 2026-10-16: H3, H4, M23; SPEC §6.10 item 1)
   - [x] People's devices on Roostack's network: superseded by the lab's VPN (SPEC §10.11, built 2026-11-11). Devices are a trust class of their own (`trust.People`), never home; each reaches the home's other devices only with its "The home network" box ticked, where the Owner allows it
@@ -211,7 +212,8 @@ Packages go to the registry (`roostack/services`), each checked with `roostack v
 - [ ] **RustDesk from outside the home** (the maintainer, 2026-11-17: "we need to go ahead with this"): raw TCP and UDP ports through the lab's own edge, and through Roostack Cloud's relay (Cloud's DESIGN)
   - [x] The edge's firewall sends public package ports on over WireGuard, by the controller to a server at home, same numbers (SPEC §10.5; checked in network namespaces, ASSUMPTIONS Q14)
   - [x] Making a port public in the UI (the Owner's), and a name of its own for a service with no web address, with a public DNS record (SPEC §8.1, "Public ports")
-  - [ ] Roostack Cloud's relay: ports chosen per lab, counted in usage (Cloud's DESIGN, then both sides)
+  - [x] Roostack Cloud's relay: decided 2026-12-20 (the maintainer) that it won't carry service ports, only web addresses and the lab's VPN (SPEC §10.5; Cloud's DESIGN §5 keeps the set-aside design). RustDesk from outside the home is through port forwarding or a cloud server in the lab
+  - [ ] While the lab is relayed, a public port's card says it needs port forwarding or a cloud server in the lab, since the relay won't carry it (SPEC §8.1, §10.5)
 - [ ] **Home Assistant** (a session): finding devices on the home network (host networking, or what's needed instead), within the package policy
 - [ ] **Monitoring** (design locked 2026-10-19, built the same day, SPEC §6.15): Roostack's own checks every minute from the controller, history in SQLite, alerts through "needs attention" and the notifier, a public status page Roostack writes. Gatus was tried on VM3 and set aside (SPEC)
   - [ ] Wording: the Owner doesn't like it yet (the status page's subtitle, the uptime card); revisit with them before or while building the pages
