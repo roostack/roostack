@@ -31,7 +31,7 @@ Owner chooses who can sign in. Roostack will then:
   **behind the sign-in page**: everyone will sign in before they reach it.
 
 Some apps keep their sign-in settings in their own database (Forgejo,
-Immich): once the app has restarted, Roostack will run its
+Wiki.js): once the app has restarted, Roostack will run its
 **single sign-on step** inside it, which will set them. The card will say
 while it runs, and if it fails, why, with **Try again**; the app will keep
 working with its own passwords meanwhile. Roostack will run the step again
@@ -71,17 +71,19 @@ Uptime Kuma, PhotoPrism, Lychee, and Ghost.
 
 ### Apps set through their own settings pages
 
-Immich takes its sign-in settings only from its administrator, so Roostack
-keeps a **key to Immich's settings**, which Immich makes when it's
-installed. The key can read and change Immich's settings and nothing else
-(no photos, no accounts); Roostack never shows it, and it's in Immich's
-backup like its other secrets.
+Audiobookshelf and Wiki.js take their sign-in settings only from their
+administrator, so Roostack keeps a **key** to each one, which the app
+makes when it's installed. Neither app can make a key with less power:
+Audiobookshelf's has its administrator's, and Wiki.js's has full access.
+Roostack never shows it, and it's in the app's backup like its other
+secrets.
 
-An Immich installed before Roostack kept this key will ask you to
-**connect Roostack to Immich** first: the card's link will open the action,
-which will ask for Immich's administrator email and password once. Roostack
-will use them to make the key and keep only the key. Use it again if the
-key is lost, for example after Immich's administrator account was deleted.
+An app installed before Roostack kept its key will ask you to **connect
+Roostack** to it first: the card's link will open the action, which will
+ask for the app's administrator username or email and password once.
+Roostack will use them to make the key and keep only the key. Use it again
+if the key is lost, for example after the app's administrator account was
+deleted.
 
 ## Turning it off
 
@@ -235,9 +237,8 @@ The sign-in page has the lab's name, logo, and colours, chosen on
       names but not their values) and runs it whenever that changes. Its
       output is on the card's **Details**, with any secret replaced by
       `[secret]`.
-    - Immich's key is the Podman secret `roostack-immich-settings_key`,
-      an Immich API key named Roostack with only the `adminConfig.read`
-      and `adminConfig.update` permissions.
+    - Audiobookshelf's and Wiki.js's keys are the Podman secrets
+      `roostack-<service>-settings_key`.
     - Paperless-ngx's provider list, which holds its client secret, is a
       Podman secret made from a template
       (`roostack-<service>-sso-env-…`), passed as an environment variable:
