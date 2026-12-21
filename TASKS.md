@@ -520,4 +520,4 @@ Later:
 
 - [ ] With direct serving's phase 1: the Needs attention note (a cloud node's public route with parts kept private, no home device on the lab's DNS for 7 days), and the controller's Caddy keeping a site for each route a cloud node serves directly
 - [x] With direct serving's phase 2: per-name answers with a home node's address, and per-name lines in Pi-hole's and AdGuard Home's templates (2026-12-21, with the controller in the cloud: SPEC §10.5 "At home with the controller in the cloud")
-- [ ] Publish `pihole` 2026.11.0-roostack.2 and `adguard-home` 1.0.2-roostack.2 (branch `claude/home-names` in roostack-services) once Roostack 0.1.15 is released
+- [ ] Publish `pihole` 2026.11.0-roostack.2 and `adguard-home` 1.0.2-roostack.2 (branch `claude/home-names` in roostack-services) once Roostack 0.2.0 is released

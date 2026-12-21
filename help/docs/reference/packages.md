@@ -307,7 +307,7 @@ routes:
     `{{ range .Lab.HomeNames }}` lists the names that servers at home serve
     themselves, each as `.Name` and `.Addr` (that server's home address),
     for the DNS server to answer with those addresses (needs Roostack
-    0.1.15).
+    0.2.0).
 
 `hooks`
 :   Commands run inside a container: `on: install` once after the first

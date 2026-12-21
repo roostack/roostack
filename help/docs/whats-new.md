@@ -14,6 +14,43 @@ before you update: a new series can change how things work.
      release (docs/RELEASING.md). Its id must be roostack-<series>: the
      Updates page links to it (osupdate.Series.WhatsNew). -->
 
+## Roostack 0.2 { #roostack-0.2 }
+
+**Update soon if your lab's server is on the internet:** this release fixes
+a fault that let visitors from outside reach the sign-in page of a private
+service behind the lab's sign-in, and open the service if they could sign
+in. They're now refused, as they should have been. Labs on 0.1 won't get
+this fix until you update them.
+
+What's new:
+
+- **Move the lab to another server.** You can
+  [make another server the lab controller](servers/controller.md), at home
+  or on the internet, without reinstalling anything.
+- **Replace a server with a new computer.** Roostack will
+  [move everything on it](servers/replace.md) to the new one: its services,
+  its backups, and its job in the lab.
+- **Continue without a lost controller.** If the server that runs the lab
+  is gone, [another server can take the lab over](servers/gone.md) from its
+  own page.
+- **Private services at home, with the lab in the cloud.** When a cloud
+  server runs your lab, a server at home can now
+  [serve its private services](servers/index.md) straight to your devices
+  at home. They'll need to use the lab's own DNS server, Pi-hole, or
+  AdGuard Home.
+- **The lab's VPN through Roostack Cloud's relay.** If your public visitors
+  come in through the relay, [the VPN can too](settings/vpn.md), with
+  nothing to change on your router.
+
+What will change when you update:
+
+- **Signing in at home while the internet is down.** A server that serves
+  services behind the lab's sign-in itself will let in people who opened
+  them in the last 24 hours while it can't reach the sign-in page. You can
+  turn this off in [Settings → Sign-in](services/single-sign-on.md).
+- **Several servers:** update them all, since each has its own Updates
+  page. Moving the lab to another server needs the same release on each.
+
 ## Roostack 0.1 { #roostack-0.1 }
 
 The first release.
