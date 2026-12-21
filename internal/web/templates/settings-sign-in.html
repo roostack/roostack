@@ -54,6 +54,9 @@
       <span>Keep people signed in for 30 days unless they untick it<small>Services are what family use every day; Roostack's own pages will keep their own limit (<a href="/settings/people#signing-in">People → Signing in to Roostack</a>).</small></span></label>
     <label class="check"><input type="checkbox" class="switch" role="switch" name="signin_two_factor"{{if $v.TwoFactorEveryone}} checked{{end}}>
       <span>Ask everyone for two-factor<small>Owners always need it, and Admins whenever Roostack's pages can be reached from the internet.</small></span></label>
+    {{with .WallMemory}}<input type="hidden" name="wall_memory_shown" value="1">
+    <label class="check"><input type="checkbox" class="switch" role="switch" name="wall_memory"{{if .On}} checked{{end}}>
+      <span>Keep people signed in at home while the internet is down<small>For up to 24 hours, a server that runs services behind the lab's sign-in will let in the people who opened them in that time while it can't reach the sign-in page on {{.Controller}}. Someone signed out or removed from the lab in that time could still get in until the server reaches the sign-in page again. Each time, the server's log will say who it let in this way.</small></span></label>{{end}}
     <button type="submit" class="secondary">Save</button>
   </form>
 </section>

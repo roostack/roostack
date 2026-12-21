@@ -1531,6 +1531,15 @@ func TestServedDirectly(t *testing.T) {
 	if u := unitOf(out); !strings.Contains(u, "PublishPort=127.0.0.1:20001:") || !strings.Contains(u, "PublishPort=100.96.0.2:20001:") {
 		t.Errorf("a private route at home is on both:\n%s", u)
 	}
+	// With the controller in the cloud, its routers count as outside.
+	if strings.Contains(out.CaddySite.Content, "192.168.86.1") {
+		t.Errorf("a router outside with the controller at home:\n%s", out.CaddySite.Content)
+	}
+	node.HomeOutside = []string{"192.168.86.1"}
+	if out, err = Service(node, p, in); err != nil || !strings.Contains(out.CaddySite.Content, "not remote_ip 192.168.86.1") {
+		t.Errorf("the router at home isn't outside: %v\n%s", err, out.CaddySite.Content)
+	}
+	node.HomeOutside = nil
 	node.Domain, node.DNS = "smith.family", config.DNS{Provider: "cloudflare"}
 	in.Routes["web"] = instance.RouteOverride{Subdomain: "passwords", Port: 20001, Exposure: pkgspec.ExposurePrivate}
 	out, _ = Service(node, p, in)
@@ -1547,5 +1556,29 @@ func TestServedDirectly(t *testing.T) {
 	node.DirectHome = nil
 	if out, err = Service(node, p, in); err != nil || out.CaddySite != nil || len(out.DirectHosts) != 0 {
 		t.Errorf("a node not serving directly: %+v %v", out, err)
+	}
+}
+
+// TestHomeNames: on a lab whose controller is in the cloud, a DNS service's
+// templates get the names servers at home serve themselves, sorted, each
+// with its server's home address (SPEC.md §6.5.2, §10.5).
+func TestHomeNames(t *testing.T) {
+	p, err := pkgspec.Load(pkgtest.File("forgejo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := instance.Load(filepath.Join("testdata", "forgejo-sso.instance.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lab := testLab()
+	lab.HomeNames = map[string]string{"photos.lab.example.com": "192.168.86.48", "cams.lab.example.com": "192.168.86.49"}
+	got := buildContext(lab, p, in).Lab.HomeNames
+	want := []HomeName{{"cams.lab.example.com", "192.168.86.49"}, {"photos.lab.example.com", "192.168.86.48"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("HomeNames = %v, want %v", got, want)
+	}
+	if got := buildContext(testLab(), p, in).Lab.HomeNames; got != nil {
+		t.Errorf("none: %v", got)
 	}
 }

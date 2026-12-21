@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"roostack.cloud/roostack/internal/manager"
 )
 
 // Settings → Single sign-on (SPEC.md §5.2, "Single sign-on's own page";
@@ -109,6 +110,14 @@ func (s *Server) signInSettingsPage(w http.ResponseWriter, r *http.Request) {
 	data := s.pageData(r)
 	data["SSO"] = sum
 	data["Saved"] = r.URL.Query().Get("saved") == "1"
+	if s.Manager.WallsElsewhere() {
+		on, _ := s.Store.Setting(r.Context(), manager.WallMemoryKey)
+		controller := "the server that runs the lab"
+		if s.Node != nil {
+			controller = s.Node.Identity().Name
+		}
+		data["WallMemory"] = map[string]any{"On": on != "off", "Controller": controller}
+	}
 	s.render(w, "settings-sign-in", withArea(data, "sign-in"))
 }
 
@@ -121,6 +130,19 @@ func (s *Server) signInSettingsSubmit(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	r.Form.Set("sso", "1")
 	what := s.saveSignInChoices(r)
+	// Shown only while it matters: kept as it was otherwise.
+	if r.FormValue("wall_memory_shown") != "" {
+		memory := "on"
+		if r.FormValue("wall_memory") != "on" {
+			memory = "off"
+		}
+		was, _ := s.Store.Setting(r.Context(), manager.WallMemoryKey)
+		s.Store.SetSetting(r.Context(), manager.WallMemoryKey, memory)
+		what += "; let people in at home while the sign-in page can't be reached: " + memory
+		if (was != "off") != (memory == "on") {
+			s.Manager.ApplyBecause("Whether servers let people in to walled services while they can't reach the sign-in page changed")
+		}
+	}
 	s.Store.Audit(r.Context(), currentUser(r), "settings", "single sign-on"+what)
 	redirect(w, r, "/settings/sign-in?saved=1#signing-in")
 }

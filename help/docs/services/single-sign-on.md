@@ -128,6 +128,20 @@ sign-on → Signing in** you can untick it by default, or ask everyone for
 two-factor (Owners always need it, and Admins whenever Roostack's pages
 can be reached from the internet).
 
+When a server other than the one that runs the lab serves services behind
+the lab's sign-in itself (such as a server at home, with the lab run by a
+cloud server), it asks the sign-in page about every visit, so while your
+home's internet is down they won't open. **Keep people signed in at home
+while the internet is down**, under the same heading, is on unless you turn
+it off: that server will then let in the people the sign-in page let in
+during the last 24 hours, only while it can't reach the sign-in page, and
+its log will say so. It will check for the sign-in page every 5 seconds
+and ask it again as soon as it answers. Someone signed out or removed from the lab in
+that time could still get in until the server reaches the sign-in page
+again, so turn it off if that matters more to you. Apps that sign in with
+the lab keep their own sessions anyway: people already signed in will
+continue, and only new sign-ins will wait for the internet.
+
 Someone with a temporary password will choose their own on Roostack's pages
 first.
 

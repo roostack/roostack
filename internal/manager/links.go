@@ -72,6 +72,9 @@ type linkInfo struct {
 	labnet.Peer
 	// Home are its home-network addresses (as it reported them).
 	Home []string
+	// PublicIPv4: it has a public IPv4 address on one of its own network
+	// interfaces (as it reported), so it's a cloud server.
+	PublicIPv4 bool
 }
 
 // linkState is the controller's view of direct links (not saved: a new
@@ -144,6 +147,9 @@ func (m *Manager) linkInfos(ctx context.Context) map[string]linkInfo {
 		info := linkInfo{Peer: p}
 		if l := node.Capability(m.node(id), node.Node.Linked); l != nil {
 			info.Home, _ = l.LinkStatus(ctx)
+			if p, ok := l.(node.PublicIPv4er); ok {
+				info.PublicIPv4 = p.PublicIPv4()
+			}
 		}
 		out[id] = info
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -112,12 +113,22 @@ func (m *Manager) dnsHomes(infos map[string]linkInfo) []DNSHome {
 // lab's names with the controller's home address while it's at home, and
 // those a server at home serves itself (direct serving's phase 2, atHome)
 // with that server's; with the controller in the cloud, the public records
-// already point at it, so every name is passed on. A name a cloud server
+// already point at it, so only the names a home server serves itself are
+// answered, and the rest passed on. A name a cloud server
 // serves directly is answered with the controller's too, which passes it
 // on, so home devices reach its private parts.
 func labDNSConfig(lab config.Lab, services []state.Service, homeAddr string, atHome map[string]string, fallback string) *labdns.Config {
 	c := &labdns.Config{Domain: lab.Domain, Fallback: fallback}
-	if homeAddr == "" || lab.OnInternet() {
+	if lab.OnInternet() {
+		// With the controller in the cloud, it answers only the names a
+		// home server serves itself, with that server's home address;
+		// the public records answer the rest (SPEC.md §6.5.3).
+		if len(atHome) > 0 {
+			c.Names = maps.Clone(atHome)
+		}
+		return c
+	}
+	if homeAddr == "" {
 		return c
 	}
 	c.CheckAddr = homeAddr

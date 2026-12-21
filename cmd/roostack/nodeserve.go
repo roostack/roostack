@@ -228,7 +228,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 	// Its Caddy's walls, serving directly, ask the controller's sign-in
 	// page, and its DNS challenges, serving at home, are set by the
 	// controller.
-	go serveWallRelay(ctx, lab, m, labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}, log)
+	go serveWallRelay(ctx, lab, m, labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}, local.WallMemoryOn, log)
 	go serveChallengeRelay(ctx, lab, m, labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}, log)
 	// Renew this server's lab certificate before it expires.
 	labID := labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}
@@ -425,14 +425,24 @@ func serveGuestAPI(ctx context.Context, local *node.Local, m labnet.Membership, 
 // a walled service it serves directly, and the sign-in's hand-off on the
 // service's address. The controller answers only for this server's own
 // walled services. Its own Caddy alone reaches the listener, as Roostack's
-// pages' (docs/ASSUMPTIONS.md V1b).
-func serveWallRelay(ctx context.Context, lab config.Lab, m labnet.Membership, id labnet.Identity, log *slog.Logger) {
+// pages' (docs/ASSUMPTIONS.md V1b). While it can't reach the controller,
+// the checks let in the people the sign-in page said yes to in the last 24
+// hours, if memory says so (node.WallMemory).
+func serveWallRelay(ctx context.Context, lab config.Lab, m labnet.Membership, id labnet.Identity, memory func() bool, log *slog.Logger) {
 	tlsConf, err := id.ClientTLS(m.ControllerID)
 	if err != nil {
 		log.Error("passing walled services' sign-ins on", "err", err)
 		return
 	}
 	target, _ := url.Parse(labnet.ControllerURL(m))
+	// A short dial timeout: while the controller can't be reached, the
+	// first check falls back to the wall's memory after it rather than
+	// after the system's two minutes.
+	transport := &http.Transport{
+		TLSClientConfig:       tlsConf,
+		DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+		ResponseHeaderTimeout: 10 * time.Second,
+	}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
@@ -447,10 +457,25 @@ func serveWallRelay(ctx context.Context, lab config.Lab, m labnet.Membership, id
 				}
 			}
 		},
-		Transport: &http.Transport{TLSClientConfig: tlsConf, ResponseHeaderTimeout: 10 * time.Second},
+		Transport: transport,
 	}
+	// Any answer from the controller's sign-in check, even a refusal,
+	// means it can be reached again.
+	probe := func(ctx context.Context) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.JoinPath(labnet.PathWall, sso.PathCheck).String(), nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set(labnet.WallHostHeader, "probe.invalid")
+		resp, err := transport.RoundTrip(req)
+		if err != nil {
+			return err
+		}
+		return resp.Body.Close()
+	}
+	check := *proxy
 	mux := http.NewServeMux()
-	mux.Handle("GET "+sso.PathCheck, proxy)
+	mux.Handle("GET "+sso.PathCheck, (&node.WallMemory{On: memory, Log: log, Probe: probe}).Wrap(ctx, &check))
 	mux.Handle(caddy.WallCallbackPath+"/", proxy)
 	srv := &http.Server{Addr: fmt.Sprintf("%s:%d", lab.UIBind, config.SignInPort), Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

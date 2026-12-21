@@ -303,7 +303,11 @@ routes:
     devices](../settings/domain.md#dns-for-your-devices), and will use it
     by itself once it's installed. Its templates can use
     `{{ .Lab.HomeAddress }}`, where the lab's names point at home (empty on
-    a lab on the internet), to answer them.
+    a lab on the internet), to answer them. On a lab on the internet,
+    `{{ range .Lab.HomeNames }}` lists the names that servers at home serve
+    themselves, each as `.Name` and `.Addr` (that server's home address),
+    for the DNS server to answer with those addresses (needs Roostack
+    0.1.15).
 
 `hooks`
 :   Commands run inside a container: `on: install` once after the first

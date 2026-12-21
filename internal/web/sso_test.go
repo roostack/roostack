@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1110,5 +1111,33 @@ func TestOwnSignInPages(t *testing.T) {
 	if !strings.Contains(body, "Lab sign-in page") || !strings.Contains(body, "doesn't sign them in") ||
 		strings.Contains(body, "Turn off single sign-on") || !strings.Contains(body, "Stop using the lab&#39;s sign-in page") {
 		t.Errorf("the card:\n%s", body)
+	}
+}
+
+// TestWallMemorySetting: Settings → Sign-in shows the switch for letting
+// people in at home while the sign-in page can't be reached only while
+// another server walls services itself; on by default, and turning it off
+// is saved and applied (docs/SERVING-AT-HOME-PLAN.md, decision 6).
+func TestWallMemorySetting(t *testing.T) {
+	h, _ := loggedIn(t, "owner")
+	withSignIn(t, h, &fakeSSO{on: map[string]bool{"mealie": true}})
+	fm := h.server.Manager.(ssoPackages).fakeManager
+	if _, body := h.get("/settings/sign-in"); strings.Contains(body, "wall_memory") {
+		t.Error("the switch is shown while no other server walls services")
+	}
+	fm.wallsElsewhere = true
+	_, body := h.get("/settings/sign-in")
+	if !strings.Contains(body, `name="wall_memory" checked`) || !strings.Contains(body, "Keep people signed in at home while the internet is down") {
+		t.Errorf("the switch isn't shown on:\n%s", body)
+	}
+	h.post("/settings/sign-in", url.Values{"wall_memory_shown": {"1"}}, h.srv.URL)
+	if v, _ := h.store.Setting(context.Background(), manager.WallMemoryKey); v != "off" {
+		t.Errorf("setting = %q, want off", v)
+	}
+	if _, body := h.get("/settings/sign-in"); strings.Contains(body, `name="wall_memory" checked`) {
+		t.Error("still shown on")
+	}
+	if !slices.ContainsFunc(fm.serverOps, func(r string) bool { return strings.Contains(r, "apply: ") && strings.Contains(r, "sign-in page") }) {
+		t.Errorf("not applied: %v", fm.serverOps)
 	}
 }

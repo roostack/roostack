@@ -18,8 +18,9 @@ import (
 // Serving directly (SPEC.md §10.5, "Serving directly"): a server other
 // than the controller may serve its routes with its own Caddy, so visitors
 // reach it without going through the controller: its public routes when it
-// has a public address of its own, and its private routes too when it's on
-// the controller's home network. The controller's Caddy still passes all
+// has a public address of its own, and its private routes too when it's at
+// home: on the controller's home network, or on its own with the
+// controller in the cloud. The controller's Caddy still passes all
 // its routes on, for devices whose DNS points them at the controller (the
 // lab's own DNS server, Pi-hole) and the lab's VPN devices.
 
@@ -34,6 +35,10 @@ type ServeChoice struct {
 	// Public and Private: it serves its public, or private, routes itself.
 	Public, Private bool
 	Why             string
+	// Note says more about its private services served at home with the
+	// controller in the cloud: who reaches them where, and what needs the
+	// internet ("" otherwise).
+	Note string
 }
 
 // ServeChoiceOf is server id's ServeChoice.
@@ -46,7 +51,62 @@ func (m *Manager) ServeChoiceOf(ctx context.Context, id string) ServeChoice {
 	if why := m.RelayNote(ctx, id); c.Public && why != "" {
 		c.Why = strings.TrimSpace(why + " " + c.Why)
 	}
+	if c.Private && lab.OnInternet() {
+		c.Note = homeNote(m.homeAddrOf(ctx, lab, infos, id), m.Resolver(ctx), m.nameOf(m.Lab.NodeID), c.Public, m.WallMemoryOn(ctx))
+	}
 	return c
+}
+
+// WallMemoryKey is the controller setting for whether a server whose Caddy
+// walls services itself lets people the sign-in page said yes to in the
+// last 24 hours in while it can't reach the controller (node.WallMemory):
+// "off" for no; on otherwise, the default (Settings → Sign-in;
+// docs/SERVING-AT-HOME-PLAN.md, decision 6).
+const WallMemoryKey = "signin.wall_memory"
+
+// WallsElsewhere reports whether a server other than the controller walls
+// services itself (WalledOn), for which WallMemoryKey matters.
+func (m *Manager) WallsElsewhere() bool {
+	for _, id := range append(m.Direct(), slices.Collect(maps.Keys(m.DirectHome()))...) {
+		if len(m.WalledOn(id)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// WallMemoryOn says whether WallMemoryKey is on.
+func (m *Manager) WallMemoryOn(ctx context.Context) bool {
+	return m.setting(ctx, WallMemoryKey) != "off"
+}
+
+// homeNote is ServeChoice.Note for a server serving its private routes at
+// home, at addr, with the controller (named controller) in the cloud:
+// home devices reach them there only through the lab's DNS (Roostack's
+// own, or a DNS service among the lab's services), since their public
+// records point at the controller, and its walled services need the
+// controller's sign-in page (or memory, WallMemoryKey). With public, it
+// serves its public routes itself too, and the lab's DNS answers those at
+// home as well.
+func homeNote(addr string, r Resolver, controller string, public, memory bool) string {
+	var s string
+	switch {
+	case (r.Own && r.OwnServer != "" || r.Service != nil) && public:
+		// Its public names too (directNames).
+		s = "Devices at home that use the lab's DNS reach its services directly, at " + addr +
+			". Elsewhere, they reach its private services through " + controller + ", with the lab's VPN."
+	case r.Own && r.OwnServer != "" || r.Service != nil:
+		s = "Devices at home that use the lab's DNS reach its private services directly, at " + addr +
+			". Elsewhere, they reach them through " + controller + ", with the lab's VPN."
+	default:
+		s = "Devices at home won't reach its private services until they use the lab's DNS: without it, they'll go to " +
+			controller + ", which lets in only the lab's VPN. Choose the lab's DNS under Settings, Where it is and DNS."
+	}
+	if memory {
+		return s + " While your home's internet is down, those behind the lab's sign-in will open only for people who opened them in the last 24 hours, as the sign-in page is on " +
+			controller + "."
+	}
+	return s + " While your home's internet is down, those behind the lab's sign-in won't open, as the sign-in page is on " + controller + "."
 }
 
 func (m *Manager) serveChoice(ctx context.Context, lab config.Lab, infos map[string]linkInfo, id string) ServeChoice {
@@ -57,7 +117,7 @@ func (m *Manager) serveChoice(ctx context.Context, lab config.Lab, infos map[str
 		return c
 	}
 	pub := directProblem(lab, id, addr, addr == "" && lab.Public.Edge != "" && m.LinkPath(ctx, id, lab.Public.Edge) == PathDirect)
-	home := homeProblem(lab, m.homeAddrOf(ctx, lab, infos, id), m.setting(ctx, LocationKey+id))
+	home := homeProblem(lab, m.homeAddrOf(ctx, lab, infos, id), m.setting(ctx, LocationKey+id), infos[id].PublicIPv4)
 	c.Public, c.Private = pub == "", home == ""
 	switch {
 	case c.Public && c.Private:
@@ -114,21 +174,25 @@ func directProblem(lab config.Lab, id, addr string, edgeLinked bool) string {
 }
 
 // homeProblem says why a server set to serve directly can't serve its
-// private routes, in a sentence, or "" if it can: it must be on the
-// controller's home network (homeAddrOf, location being where the Owner
-// said it is), and its certificates come from a DNS challenge the
+// private routes, in a sentence, or "" if it can: it must be at home
+// (homeAddrOf, location being where the Owner said it is, and cloud that
+// it has a public IPv4 address of its own), and its certificates come from a DNS challenge the
 // controller answers through the lab's DNS provider, which Roostack must
 // manage the records of (or Caddy's own authority on a test address).
-func homeProblem(lab config.Lab, homeAddr, location string) string {
+func homeProblem(lab config.Lab, homeAddr, location string, cloud bool) string {
 	switch {
 	case !lab.HasAddress():
 		return "Your lab has no address yet, so there's nothing to serve."
-	case homeAddr == "" && lab.OnInternet():
-		return "Its private services will go through the server that runs the lab, which is on the internet."
+	case homeAddr == "" && location == LocationHome && cloud:
+		return "Its private services will go through the server that runs the lab, as this server has a public address of its own, so it looks like a cloud server rather than one at home."
+	case homeAddr == "" && location == LocationHome && lab.OnInternet():
+		return "Its private services will go through the server that runs the lab, as Roostack hasn't found its address on your home network."
 	case homeAddr == "" && location == LocationHome:
 		return "Its private services will go through the server that runs the lab, as it isn't on the same home network."
 	case homeAddr == "" && location == "":
 		return "Its private services will go through the server that runs the lab. If it's on your home network, set Where to At home."
+	case homeAddr == "" && lab.OnInternet():
+		return "Its private services will go through the server that runs the lab, for the lab's VPN."
 	case homeAddr == "":
 		return "Its private services will go through the server that runs the lab, which your devices at home reach."
 	case lab.TestAddress():
@@ -150,20 +214,37 @@ var homeAddrs = func() []string {
 	return out
 }
 
-// homeAddrOf is server id's address on the controller's home network: one
-// it reported, on the same /24 as one of the controller's own (where the
-// controller is at home), that the controller hasn't got itself (VMs
-// behind one NAT all have the same one), with the Owner saying it's At
-// home; "" for none. A test build (devdirect) takes the first it reported.
+// homeAddrOf is server id's address on the home network, with the Owner
+// saying it's At home and no public IPv4 address on its own interfaces (a
+// cloud server's provider network may be shared with other customers):
+// one it reported that the controller hasn't got itself (VMs behind one
+// NAT all have the same one), on the same /24 as one of the controller's
+// own where the controller is at home, or its first otherwise, on its own
+// home network, with the controller in the cloud (SPEC.md §10.5, "Serving
+// directly"); "" for none. A test build (devdirect) takes the first it
+// reported.
 func (m *Manager) homeAddrOf(ctx context.Context, lab config.Lab, infos map[string]linkInfo, id string) string {
-	if lab.OnInternet() || m.setting(ctx, LocationKey+id) != LocationHome {
+	if m.setting(ctx, LocationKey+id) != LocationHome || infos[id].PublicIPv4 {
 		return ""
 	}
 	own := homeAddrs()
 	if lab.DNS.LANIP != "" {
 		own = append(own, lab.DNS.LANIP)
 	}
+	if lab.OnInternet() {
+		return homeAddrOwn(infos[id].Home, own)
+	}
 	return homeAddrIn(infos[id].Home, own)
+}
+
+// homeAddrOwn is the first IPv4 address of addrs that isn't one of own.
+var homeAddrOwn = func(addrs, own []string) string {
+	for _, a := range addrs {
+		if ap, err := netip.ParseAddr(a); err == nil && ap.Is4() && !slices.Contains(own, a) {
+			return a
+		}
+	}
+	return ""
 }
 
 // homeAddrIn is the first of addrs on the same /24 as one of own, and not
@@ -286,7 +367,9 @@ func (m *Manager) homeNames(lab config.Lab) map[string]string {
 	return home
 }
 
-// directNames are DirectAddrs, and of them those served at home, for lab
+// directNames are DirectAddrs, and the names served at home with the
+// address there (with the controller in the cloud, a home server's public
+// names it serves itself too, and its private names only there), for lab
 // (the lab's settings now: callers hold m.mu or have read it).
 func (m *Manager) directNames(lab config.Lab) (all, atHome map[string]string) {
 	direct, home := m.Direct(), m.DirectHome()
@@ -310,11 +393,24 @@ func (m *Manager) directNames(lab config.Lab) (all, atHome map[string]string) {
 		if proxy, err := generate.ProxySite(lab, s.Package, s.Instance, infos[host].Addr); err == nil {
 			for _, h := range proxy.DirectHosts {
 				switch {
+				case slices.Contains(proxy.HomeHosts, h) && lab.OnInternet():
+					// With the controller in the cloud, a private name's
+					// record stays as it was, pointing at the controller,
+					// which passes it on for the lab's VPN devices: they
+					// have no way to the home network (SPEC.md §10.5).
+					atHome[h] = home[host]
 				case slices.Contains(proxy.HomeHosts, h):
 					all[h], atHome[h] = home[host], home[host]
 				case addr != "" && !lab.Public.Relay:
 					// Through the relay, public names point at its edges.
 					all[h] = addr
+				}
+				// A public name a home server serves itself, for the lab's
+				// DNS too, with the controller in the cloud: home devices
+				// go straight to it rather than out and back through the
+				// router, and still reach it while the internet is down.
+				if _, ok := home[host]; ok && lab.OnInternet() && lab.ServesDirect(host) && !slices.Contains(proxy.HomeHosts, h) {
+					atHome[h] = home[host]
 				}
 			}
 		}

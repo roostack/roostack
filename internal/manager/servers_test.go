@@ -37,6 +37,8 @@ type fakeRemote struct {
 	// links last connected (links_test.go).
 	home       []string
 	handshakes map[string]int64
+	// publicIPv4: it says it has a public IPv4 address of its own.
+	publicIPv4 bool
 	// backups are its backups' results, if set (quarantine_test.go).
 	backups node.Backups
 	// relay is its tunnel to Roostack Cloud's relay (nil: none).
@@ -72,6 +74,12 @@ func (f *fakeRemote) RelayStatus(context.Context) (agent.WireGuardStatus, error)
 }
 
 func (f *fakeRemote) Close() { f.closed = true }
+func (f *fakeRemote) PublicIPv4() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.publicIPv4
+}
+
 func (f *fakeRemote) LinkStatus(context.Context) ([]string, map[string]int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

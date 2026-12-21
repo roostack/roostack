@@ -554,6 +554,75 @@ func TestServeAtHome(t *testing.T) {
 	}
 }
 
+// TestServeAtHomeCloud: with the controller in the cloud, a server At
+// home serves its private routes on its own home network, unless it has a
+// public address of its own; their public records stay pointing at the
+// controller, and the lab's DNS answers them with its home address
+// (SPEC.md §10.5, "Serving directly", docs/SERVING-AT-HOME-PLAN.md).
+func TestServeAtHomeCloud(t *testing.T) {
+	m, home, vps, kv := setUpLinks(t)
+	ctx := context.Background()
+	m.UpdateLab = func(change func(*config.Lab)) error { change(&m.Lab); return nil }
+	m.Lab.Domain, m.Lab.DNS.ManageRecords, m.Lab.Network = "smith.family", true, config.NetworkInternet
+	was := homeAddrs
+	homeAddrs = func() []string { return []string{"10.0.0.5"} }
+	t.Cleanup(func() { homeAddrs = was })
+	if err := m.SetServe(ctx, "n-0000000002", config.ServeDirect); err != nil {
+		t.Fatal(err)
+	}
+	m.Wait()
+	home.mu.Lock()
+	home.home = []string{"10.0.0.5", "192.168.86.48"}
+	home.mu.Unlock()
+	kv[LocationKey+"n-0000000002"] = LocationAway
+	if c := m.ServeChoiceOf(ctx, "n-0000000002"); c.Private || !strings.Contains(c.Why, "for the lab's VPN") {
+		t.Errorf("away: %+v", c)
+	}
+	kv[LocationKey+"n-0000000002"] = LocationHome
+	c := m.ServeChoiceOf(ctx, "n-0000000002")
+	if !c.Private || !strings.Contains(c.Note, "lab's DNS") || !strings.Contains(c.Note, "internet is down") {
+		t.Errorf("at home: %+v", c)
+	}
+	m.Apply()
+	m.Wait()
+	home.mu.Lock()
+	sent, routers := home.last.Lab.DirectHome, home.last.Lab.RoutersOutside
+	home.mu.Unlock()
+	vps.mu.Lock()
+	vpsRouters := vps.last.Lab.RoutersOutside
+	vps.mu.Unlock()
+	if !slices.Equal(sent, []string{"n-0000000002"}) || m.DirectHome()["n-0000000002"] != "192.168.86.48" || !routers || vpsRouters {
+		t.Errorf("sent %v (routers outside %v, the VPS's %v), addresses %v", sent, routers, vpsRouters, m.DirectHome())
+	}
+	// Its private name: no public record of its own, and the lab's DNS
+	// answers it with the home address.
+	m.mu.Lock()
+	lab := m.labNow()
+	m.mu.Unlock()
+	atHome := m.homeNames(lab)
+	if len(atHome) == 0 {
+		t.Fatal("no names served at home")
+	}
+	for name, addr := range atHome {
+		if addr != "192.168.86.48" {
+			t.Errorf("%s at %s", name, addr)
+		}
+		if _, ok := m.DirectAddrs()[name]; ok {
+			t.Errorf("%s has a public record of its own", name)
+		}
+	}
+	if dns := labDNSConfig(lab, nil, "", atHome, ""); !maps.Equal(dns.Names, atHome) || dns.CheckAddr != "" {
+		t.Errorf("the lab's DNS: %+v", dns)
+	}
+	// A cloud server marked At home by mistake.
+	home.mu.Lock()
+	home.publicIPv4 = true
+	home.mu.Unlock()
+	if c := m.ServeChoiceOf(ctx, "n-0000000002"); c.Private || !strings.Contains(c.Why, "looks like a cloud server") {
+		t.Errorf("with a public address of its own: %+v", c)
+	}
+}
+
 func TestHomeAddrIn(t *testing.T) {
 	for _, tc := range []struct {
 		addrs, own []string
@@ -631,5 +700,26 @@ func TestServeThroughEdge(t *testing.T) {
 	m.Settings.SetSetting(ctx, linkFailedKey+pairKey("n-0000000002", "n-0000000003"), strconv.FormatInt(time.Now().Unix(), 10))
 	if c := m.ServeChoiceOf(ctx, "n-0000000002"); c.Public || !strings.Contains(c.Why, "UDP 51820") {
 		t.Errorf("a link that didn't connect: %+v", c)
+	}
+}
+
+// TestHomeNote: the card says which of a home server's services devices at
+// home reach directly: its public ones too when it serves them itself.
+func TestHomeNote(t *testing.T) {
+	dns := Resolver{Own: true, OwnServer: "n-0000000002"}
+	for _, c := range []struct {
+		r              Resolver
+		public, memory bool
+		want, not      string
+	}{
+		{dns, false, true, "reach its private services directly, at 192.168.86.48", "reach its services"},
+		{dns, true, true, "reach its services directly, at 192.168.86.48. Elsewhere, they reach its private services through vps-1", "reach its private services directly"},
+		{Resolver{}, true, false, "won't reach its private services until they use the lab's DNS", "directly"},
+		{dns, false, false, "won't open, as the sign-in page is on vps-1", "24 hours"},
+	} {
+		got := homeNote("192.168.86.48", c.r, "vps-1", c.public, c.memory)
+		if !strings.Contains(got, c.want) || strings.Contains(got, c.not) {
+			t.Errorf("public %v, memory %v: %q", c.public, c.memory, got)
+		}
 	}
 }

@@ -97,6 +97,14 @@ type LabContext struct {
 	// EdgeAddrs are the lab's edges' WireGuard addresses (config.Lab), for
 	// the server running Caddy.
 	EdgeAddrs []string `json:"edge_addrs,omitempty"`
+	// RoutersOutside: this server serves its private routes at home with
+	// the controller in the cloud, so its routers' home addresses count
+	// as outside on them (config.Lab.HomeOutside).
+	RoutersOutside bool `json:"routers_outside,omitempty"`
+	// WallMemory: a server whose Caddy walls services itself lets people
+	// the sign-in page said yes to in the last 24 hours in while it can't
+	// reach the controller (node.WallMemory), the Owner's choice.
+	WallMemory bool `json:"wall_memory,omitempty"`
 	// StatusPage: the server running Caddy serves the public status page
 	// (config.Monitoring, SPEC.md §6.15).
 	StatusPage bool `json:"status_page,omitempty"`
@@ -120,6 +128,10 @@ type LabContext struct {
 	// HomeAddress is where the lab's names point at home (config.Lab),
 	// for a DNS server among the services (SPEC.md §6.5.2).
 	HomeAddress string `json:"home_address,omitempty"`
+	// HomeNames are the names servers at home serve themselves, with
+	// their home addresses, on a lab whose controller is in the cloud
+	// (config.Lab).
+	HomeNames map[string]string `json:"home_names,omitempty"`
 	// Resolver, on a server whose own lookups use the lab's DNS server,
 	// is that server, as host:port (SPEC.md §6.5.2); "" elsewhere.
 	Resolver string `json:"resolver,omitempty"`
@@ -252,6 +264,10 @@ type WireStatus struct {
 	// server's public key (SPEC.md §10.10).
 	Addrs []string         `json:"addrs,omitempty"`
 	Links map[string]int64 `json:"links,omitempty"`
+	// PublicIPv4: one of its own network interfaces has a public IPv4
+	// address (labnet.HasPublicIPv4), so it's a cloud server and never
+	// serves its private routes at home (SPEC.md §10.5).
+	PublicIPv4 bool `json:"public_ipv4,omitempty"`
 	// Arch is its processor (GOARCH), for placing services (Processor).
 	Arch string `json:"arch,omitempty"`
 	// Roostack is its Roostack release, so the controller can check that

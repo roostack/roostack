@@ -83,9 +83,19 @@ on that server's card under **Servers**, in **Services**:
     server's WireGuard port, UDP 51820, which you may have to allow in that
     server's firewall at its provider; until it can, the card says so and
     its public services go through the server that runs the lab.
-  - Its **private** services, when it's on your home network, the same one
-    as the server that runs the lab: your devices at home reach it
-    directly. Set **Where** to **At home** on its card for this.
+  - Its **private** services, when it's on your home network: your
+    devices at home reach it directly. Set **Where** to **At home** on its
+    card for this. When the server that runs the lab is at home too, they
+    must be on the same network. When it's a cloud server, your devices at
+    home reach them directly only once they use your lab's own DNS server,
+    Pi-hole, or AdGuard Home ([DNS for your
+    devices](../settings/domain.md#dns-for-your-devices)): your lab's
+    public records still point at the cloud server, which lets in only the
+    lab's VPN. A server with a public address of its own on its network
+    card won't serve its private services this way, whatever **Where**
+    says, since it looks like a cloud server, and a server at home counts
+    your router's own address as outside, since some routers pass visitors
+    from the internet on from their own address.
 - **Through the server that runs the lab:** visitors come to the server
   that runs the lab, which passes them on. This is Roostack's choice for a
   server at home.

@@ -854,10 +854,14 @@ func (g *gen) caddySite() error {
 		}
 		g.out.Monitors = append(g.out.Monitors, g.routeMonitor(name, r, rc.Host, public))
 		privateFrom := PrivateFrom(g.lab)
+		except := g.lab.EdgeAddrs
 		switch {
 		case own && g.home:
-			// On the home network, it sees home devices' own addresses.
+			// On the home network, it sees home devices' own addresses;
+			// its routers' count as outside with the controller in the
+			// cloud (config.Lab.HomeOutside).
 			privateFrom = caddy.PrivateRanges
+			except = slices.Concat(except, g.lab.HomeOutside)
 		case own:
 			// A cloud server's own Caddy: a public route's private parts
 			// are for the server itself alone, as home devices reach it
@@ -874,7 +878,7 @@ func (g *gen) caddySite() error {
 			Upstream:       fmt.Sprintf("%s:%d", g.upstream, rc.Port),
 			Private:        !public,
 			PrivateFrom:    caddy.WithDevices(privateFrom, g.lab.Devices.Services[g.name]),
-			PrivateExcept:  g.lab.EdgeAddrs,
+			PrivateExcept:  except,
 			MaxBodySize:    r.MaxBodySize,
 			ClientIPHeader: r.ClientIPHeader,
 			SelfSigned:     r.SelfSigned,

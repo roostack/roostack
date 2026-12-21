@@ -311,7 +311,8 @@ func (m *Manager) startApply(reason string, caddyFirst bool) {
 	m.refused.Store(&refused)
 	m.sendCloudPublic()
 	lab := node.LabContext{Domain: m.Lab.Domain, Email: m.Lab.Email, Name: m.labNow().Name, ControllerName: m.nameOf(m.Lab.NodeID), TestAddress: m.Lab.TestAddress(), NoSharing: pub.NoSharing || !pub.SharingAsked,
-		StatusPage: m.StatusPageOn(), Pause: pause, Refused: refused, DomainItself: m.labNow().DomainItself}
+		StatusPage: m.StatusPageOn(), Pause: pause, Refused: refused, DomainItself: m.labNow().DomainItself,
+		WallMemory: m.WallMemoryOn(context.Background())}
 	devices, people := m.vpnDevices(context.Background(), services)
 	lab.Devices = devices
 	glancesSites, glancesBinds := m.glancesSites()
@@ -344,6 +345,10 @@ func (m *Manager) startApply(reason string, caddyFirst bool) {
 	// names up with it.
 	if !m.Lab.OnInternet() {
 		lab.HomeAddress = m.vpnHomeAddress()
+	} else {
+		// With the controller in the cloud, only the names a home
+		// server serves itself, each at its home address.
+		lab.HomeNames = m.homeNames(m.labNow())
 	}
 	resolver := m.resolverOf(m.labNow().Resolver, services, infos)
 	// Roostack's own DNS server, on the server running it (SPEC.md
@@ -371,6 +376,11 @@ func (m *Manager) startApply(reason string, caddyFirst bool) {
 		}
 		a := node.Assignment{Services: m.onNode(services, id), Lab: lab, Reason: reason, CaddyFirst: caddyFirst && n == m.Node}
 		a.Lab.Resolver = resolverFor(resolver, id)
+		// A home server serving at home with the controller in the cloud
+		// counts its routers as outside (config.Lab.HomeOutside).
+		if _, home := directHome[id]; home && m.Lab.OnInternet() {
+			a.Lab.RoutersOutside = true
+		}
 		if id == resolver.OwnServer {
 			a.Lab.DNS = labDNS
 		}

@@ -36,10 +36,11 @@ func init() {
 		return ""
 	}
 	directAddr, edgeAddr = any, any
-	homeAddrIn = func(addrs, _ []string) string {
+	first := func(addrs, _ []string) string {
 		if len(addrs) > 0 {
 			return addrs[0]
 		}
 		return ""
 	}
+	homeAddrIn, homeAddrOwn = first, first
 }
