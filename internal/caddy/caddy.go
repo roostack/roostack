@@ -265,24 +265,24 @@ func Site(service string, routes []Route) (string, error) {
 			continue
 		}
 		if r.Private {
+			// Everything in one route block, which runs in the order
+			// written, with the abort first: Caddy would otherwise run a
+			// route block before an abort next to it, letting outside
+			// visitors through the wall to the service (docs/ASSUMPTIONS.md
+			// P2, P21), and forward_auth before request_header, which
+			// would remove what it set.
 			fmt.Fprintf(&b, "\t@%s-external %s\n", r.ID, r.notPrivate("\t"))
-			fmt.Fprintf(&b, "\tabort @%s-external\n", r.ID)
+			b.WriteString("\troute {\n")
+			fmt.Fprintf(&b, "\t\tabort @%s-external\n", r.ID)
 			if r.MaxBodySize != "" {
-				fmt.Fprintf(&b, "\trequest_body {\n\t\tmax_size %s\n\t}\n", r.MaxBodySize)
+				fmt.Fprintf(&b, "\t\trequest_body {\n\t\t\tmax_size %s\n\t\t}\n", r.MaxBodySize)
 			}
+			b.WriteString(stripRemote("\t\t"))
 			if r.Wall != nil {
-				// In a route block, which runs in the order written: Caddy
-				// would otherwise run forward_auth before request_header,
-				// which would remove what it set.
-				b.WriteString("\troute {\n")
-				b.WriteString(stripRemote("\t\t"))
 				b.WriteString(r.wall("\t\t"))
-				b.WriteString(r.reverseProxy("\t\t"))
-				b.WriteString("\t}\n")
-			} else {
-				b.WriteString(stripRemote("\t"))
-				b.WriteString(r.reverseProxy("\t"))
 			}
+			b.WriteString(r.reverseProxy("\t\t"))
+			b.WriteString("\t}\n")
 		} else {
 			publicRoute(&b, r)
 		}
@@ -974,11 +974,16 @@ func domainSite(b *strings.Builder, c MainConfig, d *DomainSite, domain string) 
 	fmt.Fprintf(b, "\n\t@domain-itself host %s\n\thandle @domain-itself {\n", domain)
 	if !d.Public {
 		r := Route{PrivateFrom: WithDevices(cmp.Or(c.PrivateFrom, PrivateRanges), c.AllDevices), PrivateExcept: c.EdgeFrom}
-		fmt.Fprintf(b, "\t\t@domain-itself-external %s\n\t\tabort @domain-itself-external\n", r.notPrivate("\t\t"))
+		fmt.Fprintf(b, "\t\t@domain-itself-external %s\n", r.notPrivate("\t\t"))
 	}
-	// In a route block, which runs in the order written, so the bans come
-	// first.
+	// In a route block, which runs in the order written, so outside
+	// visitors are dropped and the bans apply first: Caddy would otherwise
+	// run the route block before an abort next to it (docs/ASSUMPTIONS.md
+	// P2, P21).
 	b.WriteString("\t\troute {\n")
+	if !d.Public {
+		b.WriteString("\t\t\tabort @domain-itself-external\n")
+	}
 	if d.Public && c.CrowdSecAPI != "" {
 		b.WriteString("\t\t\tcrowdsec\n")
 	}

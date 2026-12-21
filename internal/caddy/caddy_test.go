@@ -1,6 +1,7 @@
 package caddy
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/netip"
 	"os"
@@ -249,6 +250,8 @@ func TestCaddyAdapt(t *testing.T) {
 		{ID: "svc-files", Host: "files.lab.example.com", Upstream: "roostack-svc-api:8080", Private: true,
 			UploadPaths: []string{"/file", "/api/shares/*/files"}},
 		{ID: "svc-tls", Host: "tls.lab.example.com", Upstream: "169.254.1.3:20003", Private: true, SelfSigned: true},
+		{ID: "svc-walled", Host: "walled.lab.example.com", Upstream: "169.254.1.3:20004", Private: true,
+			Wall: &Wall{Upstream: "169.254.1.3:8482", Service: "svc"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -275,6 +278,45 @@ func TestCaddyAdapt(t *testing.T) {
 			t.Errorf("adapted config missing %s", want)
 		}
 	}
+	// The walled private route drops outside visitors before the wall
+	// (docs/ASSUMPTIONS.md P21): Caddy keeps a route block's order, so
+	// in its handlers the abort comes before forward_auth's check.
+	var config any
+	if err := json.Unmarshal(out, &config); err != nil {
+		t.Fatal(err)
+	}
+	handlers := hostHandlers(config, "walled.lab.example.com")
+	if i, j := strings.Index(handlers, `"abort":true`), strings.Index(handlers, `/check?service=svc`); i < 0 || j < 0 || j < i {
+		t.Errorf("the walled private route checks the wall before dropping outside visitors:\n%s", handlers)
+	}
+}
+
+// hostHandlers finds the route in Caddy's JSON config that matches host
+// and gives its handlers, in the order Caddy runs them, as JSON.
+func hostHandlers(v any, host string) string {
+	switch v := v.(type) {
+	case map[string]any:
+		if match, ok := v["match"].([]any); ok {
+			for _, m := range match {
+				if hosts, ok := m.(map[string]any)["host"].([]any); ok && slices.Contains(hosts, any(host)) {
+					b, _ := json.Marshal(v["handle"])
+					return string(b)
+				}
+			}
+		}
+		for _, w := range v {
+			if h := hostHandlers(w, host); h != "" {
+				return h
+			}
+		}
+	case []any:
+		for _, w := range v {
+			if h := hostHandlers(w, host); h != "" {
+				return h
+			}
+		}
+	}
+	return ""
 }
 
 // TestEdge: the edge passes its public names through to the controller
@@ -418,7 +460,7 @@ func TestSelfSigned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "reverse_proxy https://169.254.1.3:20003 {\n\t\ttransport http {\n\t\t\ttls_insecure_skip_verify\n\t\t}\n"
+	want := "reverse_proxy https://169.254.1.3:20003 {\n\t\t\ttransport http {\n\t\t\t\ttls_insecure_skip_verify\n\t\t\t}\n"
 	if !strings.Contains(site, want) {
 		t.Errorf("no HTTPS upstream:\n%s", site)
 	}
@@ -450,21 +492,22 @@ func TestUploadPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `	request_header -Remote-Groups
-	route {
-		@memos-web-uploads path /file/attachments /file/attachments/* /api/shares/*/files /api/shares/*/files/*
-		reverse_proxy @memos-web-uploads 169.254.1.3:20004 {
-			header_up X-Real-IP {remote_host}
-			handle_response {
-				@memos-web-download not vars_regexp {http.reverse_proxy.header.Content-Type} ` + "`" + InlineTypes + "`" + `
-				header @memos-web-download >Content-Disposition "^[^;]*" "attachment"
-				header @memos-web-download ?Content-Disposition "attachment"
-				header >X-Content-Type-Options "nosniff"
-				copy_response
+	want := `		request_header -Remote-Groups
+		route {
+			@memos-web-uploads path /file/attachments /file/attachments/* /api/shares/*/files /api/shares/*/files/*
+			reverse_proxy @memos-web-uploads 169.254.1.3:20004 {
+				header_up X-Real-IP {remote_host}
+				handle_response {
+					@memos-web-download not vars_regexp {http.reverse_proxy.header.Content-Type} ` + "`" + InlineTypes + "`" + `
+					header @memos-web-download >Content-Disposition "^[^;]*" "attachment"
+					header @memos-web-download ?Content-Disposition "attachment"
+					header >X-Content-Type-Options "nosniff"
+					copy_response
+				}
 			}
-		}
-		reverse_proxy 169.254.1.3:20004 {
-			header_up X-Real-IP {remote_host}
+			reverse_proxy 169.254.1.3:20004 {
+				header_up X-Real-IP {remote_host}
+			}
 		}
 	}
 }
@@ -565,7 +608,7 @@ func TestDomainItself(t *testing.T) {
 	}
 
 	c.DomainItself = &DomainSite{}
-	if main, _ = Main(c); !strings.Contains(main, "route {\n\t\t\terror 404") {
+	if main, _ = Main(c); !strings.Contains(main, "route {\n\t\t\tabort @domain-itself-external\n\t\t\terror 404") {
 		t.Errorf("a service that isn't there:\n%s", main)
 	}
 	c.DomainItself = &DomainSite{Redirect: "https://x.example/{http.request.uri}"}
@@ -583,8 +626,8 @@ func TestWall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `	abort @pdf-web-external
-	route {
+	want := `	route {
+		abort @pdf-web-external
 		request_header -Remote-User
 		request_header -Remote-Email
 		request_header -Remote-Name
@@ -765,4 +808,125 @@ func TestMainDirectThroughEdge(t *testing.T) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
 	}
+}
+
+// TestAbortRunsFirst: wherever an abort drops outside visitors, nothing
+// can answer them before it (docs/ASSUMPTIONS.md P2, P21). Caddy sorts
+// the directives in a block by its own order, not as written, and runs
+// route, handle and redir before abort, so an abort can only sit next to
+// directives Caddy runs after it, or first in a route block, which runs
+// in the order written. Checked on every private and public route Site
+// and Main write.
+func TestAbortRunsFirst(t *testing.T) {
+	// The layout that let outsiders through the wall (seen 2026-12-21)
+	// is caught.
+	if err := abortsFirst("handle @a {\n\t@a-external not {\n\t\tremote_ip 10.0.0.0/8\n\t}\n\tabort @a-external\n" +
+		"\troute {\n\t\tforward_auth a:1 {\n\t\t\turi /check\n\t\t}\n\t\treverse_proxy b:1\n\t}\n}\n"); err == nil {
+		t.Error("an abort beside a route block wasn't caught")
+	}
+	if err := abortsFirst("route {\n\treverse_proxy @x a:1\n\tabort @y\n}\n"); err == nil {
+		t.Error("an abort after a handler in a route block wasn't caught")
+	}
+
+	wall := Wall{Upstream: "169.254.1.3:8482", Service: "svc", Bypass: []string{"/api"}}
+	var routes []Route
+	for i, r := range []Route{
+		{Private: true},
+		{Private: true, Off: true},
+		{Private: true, Wall: &wall},
+		{Private: true, Wall: &wall, UploadPaths: []string{"/file"}, MaxBodySize: "1GB", ClientIPHeader: "X-Real-IP"},
+		{Private: true, MaxBodySize: "1GB", SelfSigned: true, PrivateExcept: []string{"100.96.0.2/32"}},
+		{Off: true},
+		{PrivatePaths: []string{"/admin"}, WAF: true, Blocked: true, Wall: &wall},
+		{PrivatePaths: []string{"/admin"}, LoginPaths: []string{"/login"}, CheckUpstream: "169.254.1.3:8480"},
+	} {
+		r.ID, r.Host, r.Upstream = fmt.Sprintf("svc-%d", i), fmt.Sprintf("s%d.example.com", i), "169.254.1.3:20001"
+		routes = append(routes, r)
+	}
+	site, err := Site("svc", routes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := abortsFirst(site); err != nil {
+		t.Errorf("%v in\n%s", err, site)
+	}
+
+	for _, public := range []bool{false, true} {
+		c := MainConfig{Domain: "smith.family", DNSDirective: "dns cloudflare {env.X}", AdminUpstream: "169.254.1.3:8480",
+			OldDomain: "old.family", OldDNSDirective: "dns cloudflare {env.X}", EdgeFrom: []string{"100.96.0.2/32"},
+			CrowdSecAPI: "http://169.254.1.3:8473", AdminPublic: public,
+			SignIn:       &SignInSite{Host: "my.smith.family", Upstream: "169.254.1.3:8482", Public: public},
+			Glances:      []GlancesSite{{Host: "live-1.smith.family", Upstream: "169.254.1.3:61208", Wall: wall}},
+			DomainItself: &DomainSite{Page: true, Public: public}}
+		main, err := Main(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !public && strings.Count(main, "abort @") < 4 { // the UI, sign-in, live view and domain
+			t.Fatalf("too few aborts to check in\n%s", main)
+		}
+		if err := abortsFirst(main); err != nil {
+			t.Errorf("public %v: %v in\n%s", public, err, main)
+		}
+	}
+}
+
+// besideAbort are the directives Caddy runs after abort, or that don't
+// answer a request, so they may share a block with one.
+var besideAbort = []string{"vars", "abort", "error", "respond", "reverse_proxy", "file_server", "request_header", "request_body"}
+
+// abortsFirst reads a generated Caddyfile's blocks from its lines and
+// says where an abort could be skipped: beside a directive Caddy runs
+// before it, or in a route block after anything but a matcher or another
+// refusal.
+func abortsFirst(caddyfile string) error {
+	type block struct {
+		head  string
+		lines []string // each directive's first word
+	}
+	stack := []*block{{head: "top"}}
+	for n, line := range strings.Split(caddyfile, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		top := stack[len(stack)-1]
+		if line == "}" {
+			if err := checkAbort(top.head, top.lines); err != nil {
+				return fmt.Errorf("line %d: %w", n+1, err)
+			}
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		top.lines = append(top.lines, strings.Fields(line)[0])
+		if strings.HasSuffix(line, "{") {
+			stack = append(stack, &block{head: line})
+		}
+	}
+	return nil
+}
+
+func checkAbort(head string, words []string) error {
+	if !slices.Contains(words, "abort") {
+		return nil
+	}
+	inRoute := head == "route {"
+	for _, w := range words {
+		if strings.HasPrefix(w, "@") {
+			continue // a matcher, not a directive
+		}
+		if inRoute {
+			switch w {
+			case "abort":
+				return nil
+			case "vars", "error": // a paused route's 503, which refuses too
+				continue
+			}
+			return fmt.Errorf("%q comes before abort in a route block", w)
+		}
+		if !slices.Contains(besideAbort, w) {
+			return fmt.Errorf("%q is beside an abort in %q: Caddy would run it first", w, head)
+		}
+	}
+	return nil
 }
