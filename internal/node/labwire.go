@@ -87,6 +87,9 @@ func (s *Server) labRoutes(handle handleFunc) {
 		}
 		if l := n.Linked(); l != nil {
 			w.Addrs, w.Links = l.LinkStatus(r.Context())
+			if p, ok := l.(PublicIPv4er); ok {
+				w.PublicIPv4 = p.PublicIPv4()
+			}
 		}
 		if v, ok := n.(interface {
 			Vitals(context.Context) (Vitals, error)

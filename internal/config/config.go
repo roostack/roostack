@@ -600,6 +600,12 @@ type Lab struct {
 	// say who a visitor is (a PROXY header), and they count as outside.
 	// Set at run time from the lab's servers.
 	EdgeAddrs []string `yaml:"-"`
+	// HomeOutside are addresses on the home network that count as outside
+	// on this server's private sites when it serves them at home: its
+	// routers', with the controller in the cloud, since some routers pass
+	// port-forwarded visitors on from their own address (SPEC.md §10.5,
+	// "Serving directly"). Set at run time on the server itself.
+	HomeOutside []string `yaml:"-"`
 	// Direct are the servers (by ID) whose own Caddy serves their public
 	// routes, worked out by the controller for each apply from Public.Serve
 	// and where each server can be reached (SPEC.md §10.5, "Serving
@@ -636,6 +642,11 @@ type Lab struct {
 	// the lab's services to answer them with (SPEC.md §6.5.2); "" on a
 	// lab on the internet. Set at run time by the controller.
 	HomeAddress string `yaml:"-"`
+	// HomeNames, on a lab whose controller is in the cloud, are the names
+	// servers at home serve themselves, each with that server's home
+	// address, for a DNS server among the lab's services to answer them
+	// with (SPEC.md §6.5.2, §10.5). Set at run time by the controller.
+	HomeNames map[string]string `yaml:"-"`
 	// LabDNSHere: Roostack's own DNS server runs on this server (SPEC.md
 	// §6.5.3), so the firewall sends the home network's and the VPN
 	// devices' port 53 to it. Set at run time from the assignment.

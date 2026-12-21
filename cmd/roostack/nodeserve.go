@@ -228,7 +228,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 	// Its Caddy's walls, serving directly, ask the controller's sign-in
 	// page, and its DNS challenges, serving at home, are set by the
 	// controller.
-	go serveWallRelay(ctx, lab, m, labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}, log)
+	go serveWallRelay(ctx, lab, m, labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}, local.WallMemoryOn, log)
 	go serveChallengeRelay(ctx, lab, m, labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}, log)
 	// Renew this server's lab certificate before it expires.
 	labID := labnet.Identity{Dir: labnet.IdentityDir(lab.Paths.StateDir)}
@@ -425,8 +425,10 @@ func serveGuestAPI(ctx context.Context, local *node.Local, m labnet.Membership, 
 // a walled service it serves directly, and the sign-in's hand-off on the
 // service's address. The controller answers only for this server's own
 // walled services. Its own Caddy alone reaches the listener, as Roostack's
-// pages' (docs/ASSUMPTIONS.md V1b).
-func serveWallRelay(ctx context.Context, lab config.Lab, m labnet.Membership, id labnet.Identity, log *slog.Logger) {
+// pages' (docs/ASSUMPTIONS.md V1b). While it can't reach the controller,
+// the checks let in the people the sign-in page said yes to in the last 24
+// hours, if memory says so (node.WallMemory).
+func serveWallRelay(ctx context.Context, lab config.Lab, m labnet.Membership, id labnet.Identity, memory func() bool, log *slog.Logger) {
 	tlsConf, err := id.ClientTLS(m.ControllerID)
 	if err != nil {
 		log.Error("passing walled services' sign-ins on", "err", err)
@@ -447,10 +449,19 @@ func serveWallRelay(ctx context.Context, lab config.Lab, m labnet.Membership, id
 				}
 			}
 		},
-		Transport: &http.Transport{TLSClientConfig: tlsConf, ResponseHeaderTimeout: 10 * time.Second},
+		// A short dial timeout: while the controller can't be reached, the
+		// wall's memory answers after it rather than after the system's
+		// two minutes.
+		Transport: &http.Transport{
+			TLSClientConfig:       tlsConf,
+			DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+			ResponseHeaderTimeout: 10 * time.Second,
+		},
 	}
+	check := *proxy
+	(&node.WallMemory{On: memory, Log: log}).Wrap(&check)
 	mux := http.NewServeMux()
-	mux.Handle("GET "+sso.PathCheck, proxy)
+	mux.Handle("GET "+sso.PathCheck, &check)
 	mux.Handle(caddy.WallCallbackPath+"/", proxy)
 	srv := &http.Server{Addr: fmt.Sprintf("%s:%d", lab.UIBind, config.SignInPort), Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

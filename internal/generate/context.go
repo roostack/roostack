@@ -69,6 +69,24 @@ type LabContext struct {
 	// devices (config.Lab), for a DNS server such as Pi-hole to answer
 	// them with; "" on a lab on the internet, or before it's known.
 	HomeAddress string
+	// HomeNames, on a lab whose controller is in the cloud, are the names
+	// servers at home serve themselves, each with its home address
+	// (config.Lab.HomeNames), sorted by name, for a DNS server such as
+	// Pi-hole to answer them with; empty otherwise.
+	HomeNames []HomeName
+}
+
+// HomeName is a name a server at home serves itself, and that server's
+// home address.
+type HomeName struct{ Name, Addr string }
+
+// homeNames are names as LabContext.HomeNames.
+func homeNames(names map[string]string) []HomeName {
+	var out []HomeName
+	for _, n := range slices.Sorted(maps.Keys(names)) {
+		out = append(out, HomeName{Name: n, Addr: names[n]})
+	}
+	return out
 }
 
 // RouteContext is a resolved route.
@@ -114,8 +132,9 @@ type DatabaseContext struct {
 
 func buildContext(lab config.Lab, p *pkgspec.Package, in *instance.Instance) *Context {
 	ctx := &Context{
-		Service:    ServiceContext{Name: in.ID()},
-		Lab:        LabContext{Domain: lab.Domain, TimeZone: hosttime.ForApps(lab.Timezone), HomeAddress: lab.HomeAddress},
+		Service: ServiceContext{Name: in.ID()},
+		Lab: LabContext{Domain: lab.Domain, TimeZone: hosttime.ForApps(lab.Timezone), HomeAddress: lab.HomeAddress,
+			HomeNames: homeNames(lab.HomeNames)},
 		Settings:   map[string]any{},
 		Routes:     map[string]RouteContext{},
 		Ports:      map[string]PortContext{},

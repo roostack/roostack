@@ -386,6 +386,10 @@ type LabServers interface {
 	// the controller's (SPEC.md §10.5, "Serving directly").
 	ServeChoiceOf(ctx context.Context, id string) manager.ServeChoice
 	SetServe(ctx context.Context, id, mode string) error
+	// WallsElsewhere: a server other than the controller walls services
+	// itself, so the sign-in page's answers may be remembered there while
+	// it can't reach the controller (manager.WallMemoryKey).
+	WallsElsewhere() bool
 }
 
 // BackupPlan is each server's backups (SPEC.md §6.9): the main one, its

@@ -107,6 +107,20 @@ func (r *Remote) LinkStatus(context.Context) ([]string, map[string]int64) {
 	return st.Addrs, st.Links
 }
 
+// PublicIPv4er is a server that says whether one of its own network
+// interfaces has a public IPv4 address (Local reads its own; Remote
+// reports what the server told it).
+type PublicIPv4er interface{ PublicIPv4() bool }
+
+// PublicIPv4 reads this server's own interfaces (labnet.HasPublicIPv4).
+func (n *Local) PublicIPv4() bool { return labnet.HasPublicIPv4() }
+
+// PublicIPv4 is what the server last said.
+func (r *Remote) PublicIPv4() bool {
+	st, err := r.wireStatus()
+	return err == nil && st.PublicIPv4
+}
+
 // LinkAgent is roostack-agent's WireGuard operations.
 type LinkAgent interface {
 	ApplyWireGuard(ctx context.Context, wg agent.WireGuard) (string, error)

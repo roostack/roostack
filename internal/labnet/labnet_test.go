@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,5 +123,16 @@ func TestJoinCode(t *testing.T) {
 	c.Endpoint = "evil\nPostUp=x:1"
 	if _, err := ParseJoinCode(c.String()); err == nil || errors.Is(err, nil) {
 		t.Error("a code with a bad endpoint must be rejected")
+	}
+}
+
+func TestGatewaysIn(t *testing.T) {
+	table := "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n" +
+		"enp1s0\t00000000\t0156A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n" +
+		"enp1s0\t0056A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n" +
+		"wg0\t00000000\t0100000A\t0003\t0\t0\t50\t00000000\t0\t0\t0\n" +
+		"eth1\t00000000\t01020304\t0003\t0\t0\t200\t00000000\t0\t0\t0\n"
+	if got := gatewaysIn(table); !slices.Equal(got, []string{"192.168.86.1"}) {
+		t.Errorf("gatewaysIn = %v, want [192.168.86.1] (a WireGuard interface's and a public gateway left out)", got)
 	}
 }

@@ -103,6 +103,7 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
   - [ ] Move other labs' backups when the offering server changes
   - [x] Move a service between machines (SPEC.md §10.10, as built 2026-09-28)
   - [ ] Renew the lab CA (20 years); nodes behind a hub that isn't the controller
+  - [x] A home server serving its private routes at home with the controller in the cloud (2026-12-21, docs/SERVING-AT-HOME-PLAN.md, SPEC §10.5): At home and its own network, the cloud-server and router guards, public records left at the controller, the lab's DNS and Pi-hole's and AdGuard Home's per-name answers, the card, and walled services letting people in from memory for 24 hours while the controller can't be reached (a setting, on by default)
 - [ ] **Controller move (planned hand-over), then promotion from a node's replica** ([docs/CONTROLLER-HANDOVER-PLAN.md](docs/CONTROLLER-HANDOVER-PLAN.md); decided 2026-11-30: the job moves between servers, `100.96.0.1` with it, an epoch from the lab's certificate authority, between home and the internet from the start)
   - [x] Step 1: epochs in certificates, servers following a hand-over (2026-11-30)
   - [x] Step 2: the lab's state as a bundle, `roostack controller hand-over`, tried on two VMs there and back (2026-11-30, docs/ASSUMPTIONS.md CH1)
@@ -518,4 +519,5 @@ Phase 1, before direct serving's phase 2 (built 2026-11-22; each step tested bef
 Later:
 
 - [ ] With direct serving's phase 1: the Needs attention note (a cloud node's public route with parts kept private, no home device on the lab's DNS for 7 days), and the controller's Caddy keeping a site for each route a cloud node serves directly
-- [ ] With direct serving's phase 2: per-name answers with a home node's address, and per-name lines in Pi-hole's and AdGuard Home's templates
+- [x] With direct serving's phase 2: per-name answers with a home node's address, and per-name lines in Pi-hole's and AdGuard Home's templates (2026-12-21, with the controller in the cloud: SPEC §10.5 "At home with the controller in the cloud")
+- [ ] Publish `pihole` 2026.11.0-roostack.2 and `adguard-home` 1.0.2-roostack.2 (branch `claude/home-names` in roostack-services) once Roostack 0.1.15 is released

@@ -122,7 +122,7 @@
         tunnel of its own, and its private ones when it's on your home network. The server that runs the lab will still pass them on for devices that go to it.</small>
       {{if eq .Mode "direct"}}<p class="hint">{{if and .Public .Private}}{{$m.Name}} is serving its public and private services itself.
         {{- else if .Public}}{{$m.Name}} is serving its public services itself.
-        {{- else if .Private}}{{$m.Name}} is serving its private services itself.{{end}} {{.Why}}</p>{{end}}
+        {{- else if .Private}}{{$m.Name}} is serving its private services itself.{{end}} {{.Why}}{{with .Note}} {{.}}{{end}}</p>{{end}}
     </dd>
     {{end}}
     <dt>{{icon "server"}}Direct links</dt>

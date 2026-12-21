@@ -589,6 +589,15 @@ func (n *Local) applyFirewall(ctx context.Context, fw agent.Firewall) error {
 	return nil
 }
 
+// WallMemoryOn says whether the newest assignment lets this server's
+// walls let people in from memory while it can't reach the controller
+// (WallMemory).
+func (n *Local) WallMemoryOn() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.assignment.Lab.WallMemory
+}
+
 // closedNow says whether the newest assignment closes public access.
 func (n *Local) closedNow() bool {
 	n.mu.Lock()
@@ -917,7 +926,11 @@ func (n *Local) lab(a Assignment) config.Lab {
 		lab.Pass = a.Edge
 	}
 	lab.EdgeAddrs = a.Lab.EdgeAddrs
-	lab.HomeAddress = a.Lab.HomeAddress
+	lab.HomeOutside = nil
+	if a.Lab.RoutersOutside {
+		lab.HomeOutside = labnet.Gateways()
+	}
+	lab.HomeAddress, lab.HomeNames = a.Lab.HomeAddress, a.Lab.HomeNames
 	lab.LabDNSHere = a.Lab.DNS != nil
 	lab.Monitoring.StatusPage = a.Lab.StatusPage
 	lab.Public.Pause = a.Lab.Pause

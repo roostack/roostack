@@ -1,8 +1,10 @@
 package labnet
 
 import (
+	"encoding/hex"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
 	"strings"
 )
@@ -82,6 +84,76 @@ func HomeAddresses6() []string {
 			if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() == nil && ipn.IP.IsPrivate() {
 				out = append(out, ipn.IP.String())
 			}
+		}
+	}
+	return out
+}
+
+// HasPublicIPv4 reports whether one of this server's real network
+// interfaces has a public IPv4 address: a cloud server, which never
+// serves its private routes at home whatever the Owner says (SPEC.md
+// §10.5, "Serving directly"), since its provider's private network may be
+// shared with other customers. As public.DetectNetwork, IPv6 isn't
+// counted.
+func HasPublicIPv4() bool {
+	ifaces, _ := net.Interfaces()
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || virtualIface(ifc.Name) {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			if ipn, ok := a.(*net.IPNet); ok {
+				if ip, ok := netip.AddrFromSlice(ipn.IP); ok && isPublic4(ip.Unmap()) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// isPublic4 reports whether a is a public IPv4 address: not a home,
+// loopback, link-local or carrier-grade NAT one.
+func isPublic4(a netip.Addr) bool {
+	return a.Is4() && a.IsGlobalUnicast() && !a.IsPrivate() && !cgnat.Contains(a)
+}
+
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// RouteFile is the kernel's IPv4 routing table (tests replace it).
+var RouteFile = "/proc/net/route"
+
+// Gateways are the home addresses of the routers this server's IPv4
+// default routes go through, on its real network interfaces: the home
+// server's private sites count them as outside (SPEC.md §10.5, "Serving
+// directly"), since some routers pass port-forwarded visitors on from
+// their own address.
+func Gateways() []string {
+	data, err := os.ReadFile(RouteFile)
+	if err != nil {
+		return nil
+	}
+	return gatewaysIn(string(data))
+}
+
+// gatewaysIn reads /proc/net/route's default routes' gateways (in hex,
+// in the machine's byte order, which is little-endian on every
+// architecture Roostack runs on).
+func gatewaysIn(table string) []string {
+	var out []string
+	for _, line := range strings.Split(table, "\n")[1:] {
+		f := strings.Fields(line)
+		if len(f) < 3 || f[1] != "00000000" || virtualIface(f[0]) {
+			continue
+		}
+		b, err := hex.DecodeString(f[2])
+		if err != nil || len(b) != 4 {
+			continue
+		}
+		a := netip.AddrFrom4([4]byte{b[3], b[2], b[1], b[0]})
+		if a.IsPrivate() && !slices.Contains(out, a.String()) {
+			out = append(out, a.String())
 		}
 	}
 	return out

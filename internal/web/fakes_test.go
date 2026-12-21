@@ -468,9 +468,11 @@ func (f *fakeCatalog) SetPort(_ context.Context, name, port string, enabled bool
 // fakeServers is the lab's servers (LabServers), and how the last apply
 // went.
 type fakeServers struct {
-	status    manager.ApplyStatus
-	servers   []manager.Server
-	serverOps []string
+	// wallsElsewhere: WallsElsewhere says so.
+	wallsElsewhere bool
+	status         manager.ApplyStatus
+	servers        []manager.Server
+	serverOps      []string
 	// Direct links (links_test.go).
 	linkAddrs  map[string]string
 	linkPath   string
@@ -574,6 +576,10 @@ func (f *fakeServers) SetLinkAddress(_ context.Context, id, addr string) error {
 func (f *fakeServers) LinkPath(_ context.Context, from, to string) string { return f.linkPath }
 
 func (f *fakeServers) LinkFailed(context.Context, string, string) bool { return f.linkFailed }
+
+// WallsElsewhere: a server other than the controller walls services
+// itself, if set.
+func (f *fakeServers) WallsElsewhere() bool { return f.wallsElsewhere }
 
 func (f *fakeServers) ApplyBecause(reason string) {
 	f.serverOps = append(f.serverOps, "apply: "+reason)
