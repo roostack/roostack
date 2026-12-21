@@ -109,9 +109,16 @@ func TestMonitoringOwnChecks(t *testing.T) {
 	if len(checks) != 1 || checks[0].Address != "https://nas.local:5001" || !checks[0].SkipVerify || !checks[0].Alert {
 		t.Fatalf("checks %+v", checks)
 	}
-	h.server.Monitor.Round(context.Background())
-	_, body = h.get("/monitoring")
-	if !strings.Contains(body, "https://nas.local:5001 · 140 ms") {
+	// Adding a check starts a round in the background, and Round returns at
+	// once while another is running, so ask until the result is there.
+	const listed = "https://nas.local:5001 · 140 ms"
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		h.server.Monitor.Round(context.Background())
+		if _, body = h.get("/monitoring"); strings.Contains(body, listed) || time.Now().After(deadline) {
+			break
+		}
+	}
+	if !strings.Contains(body, listed) {
 		t.Errorf("the own check isn't listed:\n%s", body)
 	}
 	if strings.Contains(body, "Turn monitoring off") || strings.Contains(body, "Public status page") {
