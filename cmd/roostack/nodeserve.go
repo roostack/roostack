@@ -435,6 +435,14 @@ func serveWallRelay(ctx context.Context, lab config.Lab, m labnet.Membership, id
 		return
 	}
 	target, _ := url.Parse(labnet.ControllerURL(m))
+	// A short dial timeout: while the controller can't be reached, the
+	// first check falls back to the wall's memory after it rather than
+	// after the system's two minutes.
+	transport := &http.Transport{
+		TLSClientConfig:       tlsConf,
+		DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+		ResponseHeaderTimeout: 10 * time.Second,
+	}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
@@ -449,19 +457,25 @@ func serveWallRelay(ctx context.Context, lab config.Lab, m labnet.Membership, id
 				}
 			}
 		},
-		// A short dial timeout: while the controller can't be reached, the
-		// wall's memory answers after it rather than after the system's
-		// two minutes.
-		Transport: &http.Transport{
-			TLSClientConfig:       tlsConf,
-			DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
-			ResponseHeaderTimeout: 10 * time.Second,
-		},
+		Transport: transport,
+	}
+	// Any answer from the controller's sign-in check, even a refusal,
+	// means it can be reached again.
+	probe := func(ctx context.Context) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.JoinPath(labnet.PathWall, sso.PathCheck).String(), nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set(labnet.WallHostHeader, "probe.invalid")
+		resp, err := transport.RoundTrip(req)
+		if err != nil {
+			return err
+		}
+		return resp.Body.Close()
 	}
 	check := *proxy
-	(&node.WallMemory{On: memory, Log: log}).Wrap(&check)
 	mux := http.NewServeMux()
-	mux.Handle("GET "+sso.PathCheck, &check)
+	mux.Handle("GET "+sso.PathCheck, (&node.WallMemory{On: memory, Log: log, Probe: probe}).Wrap(ctx, &check))
 	mux.Handle(caddy.WallCallbackPath+"/", proxy)
 	srv := &http.Server{Addr: fmt.Sprintf("%s:%d", lab.UIBind, config.SignInPort), Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {

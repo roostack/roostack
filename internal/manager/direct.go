@@ -52,7 +52,7 @@ func (m *Manager) ServeChoiceOf(ctx context.Context, id string) ServeChoice {
 		c.Why = strings.TrimSpace(why + " " + c.Why)
 	}
 	if c.Private && lab.OnInternet() {
-		c.Note = homeNote(m.homeAddrOf(ctx, lab, infos, id), m.Resolver(ctx), m.nameOf(m.Lab.NodeID), m.WallMemoryOn(ctx))
+		c.Note = homeNote(m.homeAddrOf(ctx, lab, infos, id), m.Resolver(ctx), m.nameOf(m.Lab.NodeID), c.Public, m.WallMemoryOn(ctx))
 	}
 	return c
 }
@@ -85,13 +85,20 @@ func (m *Manager) WallMemoryOn(ctx context.Context) bool {
 // home devices reach them there only through the lab's DNS (Roostack's
 // own, or a DNS service among the lab's services), since their public
 // records point at the controller, and its walled services need the
-// controller's sign-in page (or memory, WallMemoryKey).
-func homeNote(addr string, r Resolver, controller string, memory bool) string {
+// controller's sign-in page (or memory, WallMemoryKey). With public, it
+// serves its public routes itself too, and the lab's DNS answers those at
+// home as well.
+func homeNote(addr string, r Resolver, controller string, public, memory bool) string {
 	var s string
-	if r.Own && r.OwnServer != "" || r.Service != nil {
+	switch {
+	case (r.Own && r.OwnServer != "" || r.Service != nil) && public:
+		// Its public names too (directNames).
+		s = "Devices at home that use the lab's DNS reach its services directly, at " + addr +
+			". Elsewhere, they reach its private services through " + controller + ", with the lab's VPN."
+	case r.Own && r.OwnServer != "" || r.Service != nil:
 		s = "Devices at home that use the lab's DNS reach its private services directly, at " + addr +
 			". Elsewhere, they reach them through " + controller + ", with the lab's VPN."
-	} else {
+	default:
 		s = "Devices at home won't reach its private services until they use the lab's DNS: without it, they'll go to " +
 			controller + ", which lets in only the lab's VPN. Choose the lab's DNS under Settings, Where it is and DNS."
 	}

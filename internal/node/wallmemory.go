@@ -1,6 +1,8 @@
 package node
 
 import (
+	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"log/slog"
@@ -20,6 +22,10 @@ const WallMemoryFor = 24 * time.Hour
 // wallMemoryMax is the most answers kept; the oldest go first.
 const wallMemoryMax = 10000
 
+// wallProbeEvery is how often a server asks whether the controller
+// answers again, while it can't be reached.
+const wallProbeEvery = 5 * time.Second
+
 // WallMemory remembers, in memory only, the sign-in page's yes for each
 // visitor of a walled service this server's Caddy serves itself, and gives
 // it again while the controller can't be reached at all, for up to
@@ -28,16 +34,29 @@ const wallMemoryMax = 10000
 // any answer from the controller replaces what it remembered, so a person
 // signed out or removed is refused as soon as the controller answers
 // again.
+//
+// Once a check can't reach the controller, the checks are answered at once
+// from memory, without trying the controller, while Probe asks it every
+// few seconds in the background; the first answer ends that, and the
+// checks go to the controller again.
 type WallMemory struct {
 	// On says whether to let people in from memory now.
 	On  func() bool
 	Log *slog.Logger
+	// Probe asks the controller for any answer at all: nil once it
+	// answers. Without it, every check tries the controller first.
+	Probe func(context.Context) error
+	// every is how often Probe runs (tests shorten it).
+	every time.Duration
 	// now is the time (tests replace it).
 	now func() time.Time
 
 	mu      sync.Mutex
 	yes     map[string]wallYes
 	offline bool
+	// logged are the visitors let in from memory since the controller was
+	// last reached, so that the log says so once for each.
+	logged map[string]bool
 }
 
 type wallYes struct {
@@ -68,26 +87,104 @@ func (w *WallMemory) on() bool { return w.On != nil && w.On() }
 
 // Wrap makes p, the wall relay's proxy for the checks, remember the
 // sign-in page's answers and give them again while the controller can't be
-// reached.
-func (w *WallMemory) Wrap(p *httputil.ReverseProxy) {
+// reached, and returns the handler for the checks. ctx ends its probing.
+func (w *WallMemory) Wrap(ctx context.Context, p *httputil.ReverseProxy) http.Handler {
 	p.ModifyResponse = func(resp *http.Response) error {
 		w.answered(resp.Request, resp)
 		return nil
 	}
 	p.ErrorHandler = func(rw http.ResponseWriter, r *http.Request, err error) {
-		if h, ok := w.recall(r, err); ok {
-			for _, name := range caddy.RemoteHeaders {
-				if v := h.Get(name); v != "" {
-					rw.Header().Set(name, v)
-				}
-			}
-			rw.WriteHeader(http.StatusOK)
+		w.lost(ctx, err)
+		w.answer(rw, r)
+	}
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if w.Probe != nil && w.isOffline() {
+			w.answer(rw, r)
 			return
 		}
-		if w.Log != nil {
-			w.Log.Warn("passing a walled service's sign-in check on", "err", err)
+		p.ServeHTTP(rw, r)
+	})
+}
+
+// answer gives the remembered yes for a check, or refuses it (502).
+func (w *WallMemory) answer(rw http.ResponseWriter, r *http.Request) {
+	if h, ok := w.recall(r); ok {
+		for _, name := range caddy.RemoteHeaders {
+			if v := h.Get(name); v != "" {
+				rw.Header().Set(name, v)
+			}
 		}
-		rw.WriteHeader(http.StatusBadGateway)
+		rw.WriteHeader(http.StatusOK)
+		return
+	}
+	rw.WriteHeader(http.StatusBadGateway)
+}
+
+func (w *WallMemory) isOffline() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.offline
+}
+
+// lost notes that a check couldn't reach the controller (err), and starts
+// asking it in the background until it answers.
+func (w *WallMemory) lost(ctx context.Context, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.offline {
+		return
+	}
+	w.offline, w.logged = true, nil
+	if w.Log != nil {
+		msg := "can't reach the sign-in page, so walled services will refuse everyone until it answers again"
+		if w.on() {
+			msg = "can't reach the sign-in page, so walled services will let in only people it said yes to in the last 24 hours, until it answers again"
+		}
+		w.Log.Warn(msg, "err", err)
+	}
+	if w.Probe != nil {
+		go w.probe(ctx)
+	}
+}
+
+// probe asks the controller every few seconds until it answers.
+func (w *WallMemory) probe(ctx context.Context) {
+	every := cmp.Or(w.every, wallProbeEvery)
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if !w.isOffline() {
+			return // a check reached it first
+		}
+		pctx, cancel := context.WithTimeout(ctx, 2*every)
+		err := w.Probe(pctx)
+		cancel()
+		if err == nil {
+			w.reached()
+			return
+		}
+	}
+}
+
+// reached notes that the controller answers again.
+func (w *WallMemory) reached() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.reachedLocked()
+}
+
+func (w *WallMemory) reachedLocked() {
+	if !w.offline {
+		return
+	}
+	w.offline, w.logged = false, nil
+	if w.Log != nil {
+		w.Log.Info("the sign-in page answers again, so walled services are asking it again")
 	}
 }
 
@@ -97,12 +194,7 @@ func (w *WallMemory) answered(r *http.Request, resp *http.Response) {
 	key := wallKey(r)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.offline {
-		w.offline = false
-		if w.Log != nil {
-			w.Log.Info("the sign-in page answers again, so walled services are asking it again")
-		}
-	}
+	w.reachedLocked()
 	if key == "" {
 		return
 	}
@@ -123,22 +215,12 @@ func (w *WallMemory) answered(r *http.Request, resp *http.Response) {
 	w.pruneLocked()
 }
 
-// recall gives the remembered yes for a check that couldn't reach the
-// controller (err), if remembering is on and it's recent enough.
-func (w *WallMemory) recall(r *http.Request, err error) (http.Header, bool) {
+// recall gives the remembered yes for a check while the controller can't
+// be reached, if remembering is on and it's recent enough.
+func (w *WallMemory) recall(r *http.Request) (http.Header, bool) {
 	key := wallKey(r)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if !w.offline {
-		w.offline = true
-		if w.Log != nil {
-			msg := "can't reach the sign-in page, so walled services will refuse everyone until it answers again"
-			if w.on() {
-				msg = "can't reach the sign-in page, so walled services will let in only people it said yes to in the last 24 hours, until it answers again"
-			}
-			w.Log.Warn(msg, "err", err)
-		}
-	}
 	if !w.on() {
 		w.yes = nil
 		return nil, false
@@ -147,10 +229,16 @@ func (w *WallMemory) recall(r *http.Request, err error) (http.Header, bool) {
 	if !ok || key == "" || w.clock().Sub(y.at) > WallMemoryFor {
 		return nil, false
 	}
-	if w.Log != nil {
-		w.Log.Info("letting someone in without the sign-in page, which can't be reached",
-			"user", y.header.Get(caddy.RemoteUser), "service", r.URL.Query().Get("service"), "address", r.Header.Get("X-Forwarded-Host"),
-			"answered", y.at.Format(time.RFC3339))
+	if !w.logged[key] {
+		if w.logged == nil {
+			w.logged = map[string]bool{}
+		}
+		w.logged[key] = true
+		if w.Log != nil {
+			w.Log.Info("letting someone in without the sign-in page, which can't be reached",
+				"user", y.header.Get(caddy.RemoteUser), "service", r.URL.Query().Get("service"), "address", r.Header.Get("X-Forwarded-Host"),
+				"answered", y.at.Format(time.RFC3339))
+		}
 	}
 	return y.header, true
 }

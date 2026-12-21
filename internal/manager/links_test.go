@@ -702,3 +702,24 @@ func TestServeThroughEdge(t *testing.T) {
 		t.Errorf("a link that didn't connect: %+v", c)
 	}
 }
+
+// TestHomeNote: the card says which of a home server's services devices at
+// home reach directly: its public ones too when it serves them itself.
+func TestHomeNote(t *testing.T) {
+	dns := Resolver{Own: true, OwnServer: "n-0000000002"}
+	for _, c := range []struct {
+		r              Resolver
+		public, memory bool
+		want, not      string
+	}{
+		{dns, false, true, "reach its private services directly, at 192.168.86.48", "reach its services"},
+		{dns, true, true, "reach its services directly, at 192.168.86.48. Elsewhere, they reach its private services through vps-1", "reach its private services directly"},
+		{Resolver{}, true, false, "won't reach its private services until they use the lab's DNS", "directly"},
+		{dns, false, false, "won't open, as the sign-in page is on vps-1", "24 hours"},
+	} {
+		got := homeNote("192.168.86.48", c.r, "vps-1", c.public, c.memory)
+		if !strings.Contains(got, c.want) || strings.Contains(got, c.not) {
+			t.Errorf("public %v, memory %v: %q", c.public, c.memory, got)
+		}
+	}
+}
