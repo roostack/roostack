@@ -47,7 +47,7 @@ What will change when you update:
 - **Signing in at home while the internet is down.** A server that serves
   services behind the lab's sign-in itself will let in people who opened
   them in the last 24 hours while it can't reach the sign-in page. You can
-  turn this off in [Settings → Sign-in](services/single-sign-on.md).
+  turn this off in [Settings → Single sign-on](services/single-sign-on.md).
 - **Several servers:** update them all, since each has its own Updates
   page. Moving the lab to another server needs the same release on each.
 
