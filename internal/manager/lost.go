@@ -30,6 +30,9 @@ type LostService struct {
 	Size int64
 	// Waiting: it already waits to be restored.
 	Waiting bool
+	// Existing: Roostack doesn't run it, so it has no backup, and another
+	// server on its network can pass visitors on to it (SPEC.md §8.6).
+	Existing bool
 }
 
 // LostPlan is what restoring a gone server's services involves.
@@ -60,7 +63,7 @@ func (m *Manager) LostServerPlan(ctx context.Context, id string) (LostPlan, erro
 		if s.Instance.Host != id {
 			continue
 		}
-		ls := LostService{Name: s.Name(), Title: s.Title(), Size: -1, Waiting: s.Instance.Waiting}
+		ls := LostService{Name: s.Name(), Title: s.Title(), Size: -1, Waiting: s.Instance.Waiting, Existing: s.Instance.Existing != nil}
 		if moments, _, err := m.ServiceBackups(ctx, ls.Name); err == nil && len(moments) > 0 {
 			ls.Backup = &moments[0]
 			ls.Size = moments[0].Places[0].Snapshot.Size()
@@ -226,6 +229,13 @@ func (m *Manager) RestoreLostServer(ctx context.Context, id string, names []stri
 // restoreNewest restores a service from its newest backup that can be
 // read, onto a server.
 func (m *Manager) restoreNewest(ctx context.Context, act *activity.Log, name, title, host, to string) error {
+	if _, in, err := m.existing(name); err == nil {
+		// Nothing to restore: another server passes visitors on to it.
+		if _, err := m.checkExisting(ctx, to, *in.Existing); err != nil {
+			return err
+		}
+		return m.switchHost(name, to)
+	}
 	moments, _, err := m.ServiceBackups(ctx, name)
 	if err != nil {
 		return err

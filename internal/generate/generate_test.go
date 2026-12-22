@@ -43,12 +43,18 @@ func TestGolden(t *testing.T) {
 		{"forgejo-sso", "forgejo", "forgejo-sso.instance.yaml"},
 		// A config file with secrets (SPEC.md §8.1): placeholders only.
 		{"pingvin-share-x-sso", "pingvin-share-x", "pingvin-share-x-sso.instance.yaml"},
+		// Something already running at home (SPEC.md §8.6): a forwarder in
+		// place of a container, HTTPS, and behind the lab's sign-in.
+		{"existing-nas", pkgspec.ExistingName, "existing-nas.instance.yaml"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			p, err := pkgspec.Load(pkgtest.File(tc.pkg))
-			if err != nil {
-				t.Fatal(err)
+			p := pkgspec.Existing()
+			if tc.pkg != pkgspec.ExistingName {
+				var err error
+				if p, err = pkgspec.Load(pkgtest.File(tc.pkg)); err != nil {
+					t.Fatal(err)
+				}
 			}
 			in, err := instance.Load(filepath.Join("testdata", tc.instance))
 			if err != nil {

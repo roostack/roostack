@@ -19,6 +19,7 @@ import (
 	"roostack.cloud/roostack/internal/dnsrecords"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/public"
+	"roostack.cloud/roostack/internal/sso"
 	"roostack.cloud/roostack/internal/usererr"
 )
 
@@ -153,8 +154,12 @@ func (s *Server) renderPublic(w http.ResponseWriter, r *http.Request, formErr st
 		return
 	}
 	asked, share := s.Manager.SignalSharing()
-	data := map[string]any{"User": currentUser(r), pageServicesKey: s.sidebarServices(r), "Package": p, "Name": r.PathValue("name"), "Route": ra,
+	data := map[string]any{"User": currentUser(r), pageServicesKey: s.sidebarServices(r), "Package": p, "Name": r.PathValue("name"), "Existing": p.IsExisting(), "Route": ra,
 		"SharingAsked": asked, "Share": share, "Error": formErr}
+	if p.IsExisting() && s.SSO != nil {
+		// Whether to suggest the lab's sign-in in front of it.
+		data["Walled"] = slices.ContainsFunc(s.SSO.SSOClients(), func(c sso.Client) bool { return c.ID == r.PathValue("name") })
+	}
 	s.addPublicUI(data)
 	if !s.onInternet() {
 		if e, ok := s.Manager.Edge(r.Context()); ok {

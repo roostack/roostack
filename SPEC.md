@@ -53,6 +53,7 @@ Status legend: **Locked** = agreed, **Pending** = under discussion, **Open** = n
   - [8.3 Service registry](#83-service-registry--locked-2026-10-13-partly-built)
   - [8.4 Bringing your own data, and moving from Docker Compose](#84-bringing-your-own-data-and-moving-from-docker-compose--locked-2026-10-20-the-owners-choices-as-built-2026-10-21)
   - [8.5 Bringing photos into Immich from other platforms](#85-bringing-photos-into-immich-from-other-platforms--locked-2026-10-21-the-owners-choices-first-version-as-built-2026-10-21)
+  - [8.6 Existing services](#86-existing-services--locked-2026-12-23-the-maintainers-choices-as-built-the-same-day)
 - [9. MVP Scope](#9-mvp-scope--locked)
 - [10. Multiple Servers](#10-multiple-servers--locked-2026-09-27)
   - [10.1 Roles](#101-roles)
@@ -2103,6 +2104,20 @@ Leaving Google Photos or iCloud with a lifetime of photos is the hard part of ha
 - **After the Owner's review (2026-10-21):** "Add a location" (and Add a library… on Media libraries) is a form in a dialog, loaded as it opens (docs/DESIGN.md "Forms"); signing in comes back to the page asked for (§5, "Coming back after logging in"), so the sign-in page's link lands on `/immich-photos`. The card says what the Owner just changed ("Saved.", "Location added.").
 - **Large libraries (tried 2026-10-21, docs/ASSUMPTIONS.md X11–X13):** 50,313 photos took 17 minutes on the VM in two goes, the second after a reboot mid-run; immich-go used 300–320 MB on the first pass and 518 MB carrying on with 29,000 already in Immich, so the 1 GB limit would stop a carry-on of a library over about 80,000 photos. **Decided the same day, the Owner:** immich-go may use half the server's memory (at least 1 GB), or three quarters, the Owner's choice on Immich's card ("Memory for migrations"), explained there as a limit; Go's collector is held under three quarters of it (`GOMEMLIMIT`, which nearly halved what it used: X14) and the kernel stops immich-go first if the server runs short (`--oom-score-adj 1000`). A run that ran out says so, with what to do (raise it, or at three quarters a server with more memory). After a restart a migration carries on by itself once its export is back, never after a failure, nor twice without progress (X15). immich-go runs where the export is when Immich is on another server (not built). Fixed: following a run again after a restart counted its log twice (`PhotoRun.LogRead`); running out of memory (exit 137) says so and that Carry on goes on; Details' times are the server's, not UTC.
 - **Not yet:** Immich on a server other than the controller (refused with a sentence: the node's photo calls have no lab API yet); Apple's export (the fast-follow); immich-go's next release.
+
+### 8.6 Existing services — Locked (2026-12-23), the maintainer's choices; as built the same day
+
+A home often has something already running that Roostack didn't install (a NAS's pages, a camera, a container on another computer) and that deserves an address in the lab. An **existing service** is a service with no containers: Roostack gives it a web address and a certificate and checks that it answers, and never backs it up or updates it. Plan and what was considered: [docs/EXISTING-SERVICES-PLAN.md](docs/EXISTING-SERVICES-PLAN.md); mock-ups: [docs/mockups/existing-services/](docs/mockups/existing-services/README.md); for people: [help/docs/services/existing.md](help/docs/services/existing.md).
+
+- **Decided by the maintainer:** the name ("existing service", not "device", which stays the word for a physical thing); a kind of service, not a list in Settings; public as well as private; the lab's sign-in in front as an option; its own certificate accepted without a check, and said so; Owners only.
+- **The package** is built in (`internal/pkgspec/existing.yaml`, named `existing`), never from the registry or an Owner's own: one route (`web`) and an optional wall (`sso.forward_auth` with `own_sign_in`). Validation allows a package without containers only for it. The instance is `existing-<web address>`, with `existing: {scheme, address, port}` in its file.
+- **The forwarder:** in place of a container, `roostack-<id>-web.socket` and `.service` in the `roostack` user's systemd run `systemd-socket-proxyd`, listening where a container's port would be published. Everything after it (Caddy, the controller's proxying, serving at home, DNS, the edge, monitoring) sees an ordinary port.
+- **Which addresses:** a literal IPv4 address on one of that server's own home networks, and never a lab server's, the server's own, loopback, link-local, or one on Roostack's networks. The controller checks it when it's saved, and the server again whenever it applies, stopping the forwarder and saying why on the service's page if it's refused. A server with a public address of its own can't be chosen.
+- **HTTPS** connects without checking the certificate, with the lab's name as `Host`, so links and redirects the service builds stay in the lab.
+- **Its status** is whether it answers (monitoring's last result), since a listening forwarder says nothing about what's behind it: *Answering*, *Not answering*, or *Not checked* (monitoring is off, or hasn't run yet). Behind the lab's sign-in, monitoring checks the service itself, not only the wall.
+- **When its server is gone or replaced,** another server on the same network passes visitors on instead; there's no data to restore or move.
+- **Roostack Cloud** is told of it as of a package of the Owner's own (§6.11), never its name or address.
+- **Not in the first version:** host names, IPv6, a path in the address, TCP services that aren't web pages, and finding what's on the network.
 
 ## 9. MVP Scope — Locked
 

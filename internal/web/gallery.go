@@ -198,6 +198,9 @@ Network=roostack-immich.network</code></pre>
 {{status "registry-stop"}}
 {{status "awaiting-data"}}
 {{status "held"}}
+{{status "answering"}}
+{{status "not-answering"}}
+{{status "not-checked"}}
 {{status "switching"}}`},
 			{"Badges", "", `
 {{badge "Preview"}}

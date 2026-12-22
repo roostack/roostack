@@ -40,6 +40,7 @@ func Stop(o *Output, p *pkgspec.Package, lastBackup bool) {
 	o.Backup.Prepare = slices.DeleteFunc(o.Backup.Prepare, func(s PrepareStep) bool {
 		return s.Container != "" && !keep[s.Container+".container"]
 	})
+	o.UserUnits = nil
 	o.CaddySite, o.Hosts, o.Ports, o.HostPorts, o.Public = nil, nil, nil, nil, false
 	// No app reads its config files, and a block would wait for one to
 	// make its file: they're written again when it runs (SPEC.md §8.1).
@@ -57,7 +58,7 @@ func Stop(o *Output, p *pkgspec.Package, lastBackup bool) {
 func Off(o *Output) {
 	network := "roostack-" + o.Service + ".network"
 	o.Quadlets = slices.DeleteFunc(o.Quadlets, func(f File) bool { return f.Name != network })
-	o.Units = nil
+	o.Units, o.UserUnits = nil, nil
 	o.Backup.Prepare = slices.DeleteFunc(o.Backup.Prepare, func(s PrepareStep) bool { return s.Container != "" })
 	o.Ports, o.HostPorts, o.Monitors, o.ConfigFiles = nil, nil, nil, nil
 }

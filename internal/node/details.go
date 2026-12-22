@@ -35,6 +35,9 @@ type ServiceDetail struct {
 	DataSize int64 `json:"data_size"`
 	// Install is its install step by step, while it's being installed.
 	Install *InstallProgress `json:"install,omitempty"`
+	// Problem is why this server won't pass visitors on to an existing
+	// service, in a sentence ("" if it does; existing.go).
+	Problem string `json:"problem,omitempty"`
 }
 
 // Container is one of a service's containers.
@@ -180,11 +183,18 @@ func (n *Local) ServiceDetails(ctx context.Context) (map[string]ServiceDetail, e
 			continue
 		}
 		d.Ports = gen.HostPorts
+		if why := existingRefused(s); why != "" && s.Instance.Off == nil {
+			generate.Unforward(gen)
+			d.Problem = why
+		}
 		states := map[string]string{}
 		notWritten := true
 		if n.Units != nil {
 			if units, err := n.Units.Status(ctx, gen.Units...); err == nil {
 				d.Status = Summarize(units)
+				if d.Problem != "" {
+					d.Status = "failed"
+				}
 				for _, u := range units {
 					states[u.Unit] = unitState(u)
 					if u.LoadState != "not-found" {

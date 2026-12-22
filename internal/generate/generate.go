@@ -128,6 +128,9 @@ type Output struct {
 	// goes in config.Paths.UserUnitDir(): set by state.Desired, which
 	// knows the other services on the server; nil elsewhere.
 	Slice *File
+	// UserUnits are an existing service's own systemd units (existing.go),
+	// which go in config.Paths.UserUnitDir(), each named by its path there.
+	UserUnits []File
 	// CaddySite goes in <CaddyDir>/sites/. Nil when the service has no routes.
 	CaddySite *File
 	Secrets   []Secret
@@ -310,7 +313,8 @@ func newGen(lab config.Lab, p *pkgspec.Package, in *instance.Instance, upstream 
 	return &gen{
 		lab: lab, pkg: p, inst: in, ctx: buildContext(lab, p, in), upstream: upstream,
 		name: in.ID(), title: cmp.Or(in.Title, p.Title), out: &Output{Service: in.ID()},
-		included: map[string]bool{}, waf: !in.NoWAF, sso: SSOOn(lab, p, in), ssoReach: SSOReaches(lab, p, in),
+		// An existing service's route has no container.
+		included: map[string]bool{"": p.IsExisting()}, waf: !in.NoWAF, sso: SSOOn(lab, p, in), ssoReach: SSOReaches(lab, p, in),
 		paused:  Paused(lab, p, in),
 		refused: lab.Public.Refused[in.ID()] != "",
 		direct:  lab.ServesDirect(in.Host),
@@ -371,7 +375,11 @@ func (g *gen) run() error {
 		g.included[name] = ok
 	}
 
-	if err := g.network(); err != nil {
+	if p.IsExisting() {
+		if err := g.existing(); err != nil {
+			return err
+		}
+	} else if err := g.network(); err != nil {
 		return err
 	}
 	if err := g.ssoSecretEnv(); err != nil {
@@ -881,7 +889,8 @@ func (g *gen) caddySite() error {
 			PrivateExcept:  except,
 			MaxBodySize:    r.MaxBodySize,
 			ClientIPHeader: r.ClientIPHeader,
-			SelfSigned:     r.SelfSigned,
+			SelfSigned:     g.selfSigned(r),
+			KeepHost:       g.inst.Existing != nil,
 			UploadPaths:    r.UploadPaths,
 			Wall:           g.ssoWall(name),
 			Off:            g.inst.Off != nil,

@@ -139,6 +139,10 @@ type Instance struct {
 	// make settings: given to their containers after the package's own,
 	// which they can't be.
 	Env []EnvVar `yaml:"env,omitempty"`
+	// Existing is where an existing service is on its server's home
+	// network (SPEC.md §8.6), for the built-in package behind those
+	// (pkgspec.ExistingName) and no other.
+	Existing *Existing `yaml:"existing,omitempty"`
 }
 
 // EnvVar is an extra environment variable (Instance.Env).
@@ -434,6 +438,16 @@ func (in *Instance) Validate(p *pkgspec.Package) error {
 		case !typeMatches(s.Type, in.Settings[key]):
 			add("settings.%s: expected a %s", key, s.Type)
 		}
+	}
+	switch {
+	case p.IsExisting() && in.Existing == nil:
+		add("existing: say where it is on the home network")
+	case p.IsExisting():
+		if err := in.Existing.Check(); err != nil {
+			add("existing: %v", err)
+		}
+	case in.Existing != nil:
+		add("existing: only for an existing service (package %s)", pkgspec.ExistingName)
 	}
 	if len(in.Env) > MaxEnv {
 		add("env: at most %d variables", MaxEnv)

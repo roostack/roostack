@@ -21,6 +21,7 @@ nav = [
   { "Services" = [
     "services/index.md",
     "services/add.md",
+    "services/existing.md",
     "services/settings.md",
     "services/public.md",
     "services/single-sign-on.md",

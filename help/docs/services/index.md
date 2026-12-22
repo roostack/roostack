@@ -18,6 +18,7 @@ Everyone with an account can see the list and open the services. Owners
 and Admins can add, change, and remove them.
 
 - [Add a service](add.md)
+- [Add an existing service](existing.md), such as your NAS
 - [Change a service](settings.md)
 - [Remove a service](remove.md)
 

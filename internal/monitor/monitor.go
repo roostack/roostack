@@ -57,6 +57,10 @@ type Check struct {
 	URL, Dial string
 	// Statuses count as up; empty: any below 500.
 	Statuses []int
+	// Behind, if set, is asked as well once URL has answered: the service
+	// itself, when URL's answer comes from the lab's sign-in in front of it.
+	// Its certificate isn't checked.
+	Behind string
 	// SkipVerify doesn't check the certificate (a device's self-signed
 	// one); the check still records its expiry.
 	SkipVerify bool

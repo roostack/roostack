@@ -129,6 +129,9 @@ func (m *Manager) localProblems(p *pkgspec.Package, data []byte) ([]string, erro
 	if !p.RunsOn(m.Version) {
 		problems = append(problems, fmt.Sprintf("%s needs Roostack %s or newer. Update Roostack first, or change requires.roostack if it doesn't need it.", p.Title, p.Requires.Roostack))
 	}
+	if p.IsExisting() {
+		problems = append(problems, fmt.Sprintf("%q is the name of Roostack's own package for existing services: give yours another name.", p.Name))
+	}
 	// Every name is one package (decided by the Owner, 2026-10-14). A
 	// service installed from a package of that name doesn't stop it: it
 	// may have come from this one, removed from the list since.

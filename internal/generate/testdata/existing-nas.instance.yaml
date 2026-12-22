@@ -1,0 +1,9 @@
+package: existing
+name: existing-nas
+title: NAS
+version: 1.0.0-roostack.1
+routes:
+  web: { subdomain: nas, port: 20005 }
+existing: { scheme: https, address: 192.168.1.20, port: 5001 }
+updates: notify
+sso: true

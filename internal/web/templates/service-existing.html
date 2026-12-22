@@ -1,0 +1,113 @@
+{{define "title"}}{{.Service.Title}}{{end}}
+{{define "content"}}
+{{/* An existing service's page (SPEC.md §8.6): Roostack gives it an
+     address and checks that it answers, and does nothing else for it. */}}
+{{$t := .Service.Title}}{{$x := .Existing}}{{$off := .Service.Off}}{{$gone := eq .Service.Status "waiting"}}
+<div class="page-head">
+  <div class="page-head-title">
+    {{logo .Service.IconURL .Service.DrawnIcon}}
+    <div>
+      <div class="title-line"><h1>{{$t}}</h1>{{status .Service.Status}}</div>
+      <p class="lede">An existing service at {{$x.At.Address}}{{if not $gone}}, through {{$x.HostName}}{{end}}</p>
+    </div>
+  </div>
+  <div class="page-head-actions">
+    {{if and $off .CanManage}}<form method="post" action="/services/{{.Service.Name}}/on"><button type="submit">Turn it on</button></form>
+    {{- else if and .Service.URLs (not $gone) (not $off)}}<a class="button" href="{{index .Service.URLs 0}}" target="_blank" rel="noopener">Open {{$t}}{{template "new-window"}}</a>{{end}}
+  </div>
+</div>
+{{with $off}}<div id="off" class="notice notice-warn" role="status">
+  <p><strong>{{$t}} is turned off here.</strong> {{with .By}}{{.}} turned it off{{else}}It was turned off from the server's command line{{end}} {{when .Since}},
+    and Roostack will keep its address closed until someone turns it on again. The existing service itself hasn't been changed.</p></div>{{end}}
+{{if $gone}}<div class="notice notice-warn" role="status">
+  <p><strong>{{$t}} can't be reached: {{or .Service.WasOn "the server that passed visitors on to it"}} is gone.</strong> Another server on the same network can pass visitors on to it instead.</p>
+  {{if .IsOwner}}<p><a class="button" href="/services/{{.Service.Name}}/existing">Choose another server…</a></p>{{end}}</div>{{end}}
+{{with .Service.Problem}}{{if not $off}}<div class="notice notice-error" role="alert">
+  <p><strong>{{$x.HostName}} isn't passing visitors on to {{$t}}.</strong> {{.}}</p>
+  {{if $.IsOwner}}<p><a href="/services/{{$.Service.Name}}/existing">Change where it's running</a></p>{{end}}</div>{{end}}{{end}}
+{{if eq .Service.Status "not-answering"}}<div class="notice notice-warn" role="status">
+  <p><strong>{{$t}} isn't answering.</strong> {{with .Uptime}}{{capitalise .Status.Last.Err}}. {{end}}Check that it's running, and that its address is still {{$x.At.Address}}.</p></div>{{end}}
+{{with .PublicService}}{{if .Paused}}<div id="paused" class="notice notice-warn" role="status">
+  <p><strong>Public access to {{$t}} is paused.</strong> Visitors from the internet are seeing a page saying it's closed for a while,
+    and it's working at home as usual.</p>
+  {{if $.IsOwner}}{{if .Own}}<form method="post" action="/pause/lift">
+    <input type="hidden" name="service" value="{{$.Service.Name}}"><input type="hidden" name="next" value="/services/{{$.Service.Name}}">
+    {{confirmSubmit (printf "Open %s to the internet again? Anyone on the internet will be able to reach it straight away." $t) "Open it again" ""}}
+  </form>{{end}}
+  {{if .ByAll}}<p><a href="/settings/public#paused">{{if .Own}}Open the rest again{{else}}Open it again{{end}} in Settings → Public access</a></p>{{end}}{{end}}</div>{{end}}{{end}}
+<div class="grid">
+  <div class="span-8 grid-column">
+  <section class="card">
+    <div class="card-head"><h2>Address</h2></div>
+    {{if .Service.NoAddress}}<p>{{template "address-waiting" $}}</p>{{end}}
+    {{range $u := .Service.URLs}}{{range $.Access}}{{$kept := and $.CloudKept (has $.CloudKept.Hosts .Host)}}
+    <p><a href="{{$u}}" target="_blank" rel="noopener">{{trimScheme $u}}{{template "new-window"}}</a> {{if $kept}}{{badge "Kept private" "warn"}}{{else if .Public}}{{badge "Public" "highlight"}}{{else}}{{badge "Private"}}{{end}}
+      {{- with $.Old}}{{with .URL $u}}<br><small class="hint">Until {{date $.Old.Until}} also at its old address, {{.}}</small>{{end}}{{end}}</p>
+    <p>{{if $kept}}You made it public, but Roostack Cloud doesn't allow its public access, so it's staying private.
+      {{- else if .Public}}Anyone on the internet can reach it.{{else}}Reachable from: {{template "private-where" $.Internet}}.{{end}}
+      {{- if $.IsOwner}} <a href="/services/{{$.Service.Name}}/public/{{.Route}}">{{if .Public}}Public access…{{else}}Make public…{{end}}</a>{{end}}</p>
+    {{if and .Public (not $kept)}}<div class="notice notice-warn" role="status"><p><strong>Keep it up to date.</strong> Roostack can't update it, so a security problem in it can be used by anyone on the internet until its maker's update is installed.
+      {{- if and $.SSO (not $.SSO.On)}} Asking for the lab's sign-in first will keep strangers out.{{end}}</p></div>{{end}}
+    {{end}}{{end}}
+    {{with .PublicService}}{{if and $.CanManage (not .Paused)}}<p><a class="button outline-danger small" href="/pause?scope=some&amp;service={{$.Service.Name}}&amp;next=/services/{{$.Service.Name}}">{{icon "pause"}}Pause public access to {{$t}}…</a></p>{{end}}{{end}}
+  </section>
+  <section class="card" id="where">
+    <div class="card-head"><h2>Where it's running</h2>{{if .IsOwner}}<a class="more" href="/services/{{.Service.Name}}/existing">Change</a>{{end}}</div>
+    <dl class="facts">
+      <dt>Its address</dt><dd><code>{{$x.At.URL}}</code></dd>
+      <dt>Through</dt><dd>{{if $gone}}None{{else}}{{$x.HostName}}{{end}}</dd>
+      {{if $x.At.HTTPS}}<dt>Certificate</dt><dd>Its own, which Roostack isn't checking<br><small class="hint">Someone already on your home network could pretend to be it.</small></dd>
+      {{else}}<dt>Encryption</dt><dd>None between {{$x.HostName}} and the service<br><small class="hint">Someone already on your home network could read what passes between them. Visitors' connections to Roostack are encrypted.</small></dd>{{end}}
+    </dl>
+    <details class="technical"><summary>Details</summary>
+      <dl class="facts">
+        {{range .Service.Routes}}<dt>Path</dt><dd><code>{{.}}</code> → <code>{{$x.At.HostPort}}</code></dd>{{end}}
+        <dt>Runs</dt><dd><code>{{$x.Unit}}.socket</code> and <code>{{$x.Unit}}.service</code> (<code>systemd-socket-proxyd</code>), only while someone is using it</dd>
+        <dt>It sees</dt><dd>{{$x.HostName}}'s address, with the visitor's in <code>X-Forwarded-For</code></dd>
+      </dl></details>
+  </section>
+  {{with .SSO}}{{template "sso-card" .}}{{end}}
+  </div>
+  <div class="span-4 grid-column">
+    {{with .Uptime}}
+    <section class="card">
+      <div class="card-head"><h2>Uptime</h2><a class="more" href="{{.Href}}">Details</a></div>
+      {{with .History.Month.Text}}<span class="big-figure">{{.}}<small>last 30 days</small></span>{{end}}
+      {{uptimeBar .History.Days}}
+      <div class="bar-ends hint"><span>30 days ago</span><span>Today</span></div>
+      <p class="hint">{{checkState .Status.State}}
+        {{if eq .Status.State "down"}}Not answering since {{when .Status.DownSince}}: {{.Status.Last.Err}}.
+        {{- else if eq .Status.State "paused"}}Not checked while {{.Status.Last.Err}}.
+        {{- else if eq .Status.State "up"}}Answers in {{.Status.Last.Millis}} ms, checked {{when .Status.Last.At}}.
+        {{- else}}Roostack will check it within a minute.{{end}}</p>
+    </section>
+    {{end}}
+    <section class="card">
+      <div class="card-head"><h2>Roostack doesn't run this service</h2></div>
+      <p>Roostack gives it an address and checks that it answers, but doesn't back it up or update it.</p>
+    </section>
+    {{with .WAF}}
+    <section class="card">
+      <div class="card-head"><h2>Known exploits</h2>{{if $.IsOwner}}<a class="more" href="/services/{{$.Service.Name}}/public/{{.Route}}#waf">Manage</a>{{end}}</div>
+      {{if not .On}}<p><span class="dot dot-warn" aria-hidden="true"></span>Not blocked: requests that try a known exploit reach {{$t}}.</p>
+      {{else if .Unknown}}<p class="hint">Blocked, but CrowdSec isn't answering yet, so what it refused can't be shown.</p>
+      {{else}}<span class="big-figure">{{.Count}}<small>refused this week</small></span>
+      <p class="hint">Requests from the internet that tried an exploit of a known vulnerability, refused before they reached {{$t}}.</p>
+      {{with .Latest}}<ul class="plain">{{range .}}
+        <li>{{or .What .Rule}}<br><small class="hint"><code>{{.Path}}</code> · {{when .At}} · from {{.From}}<br>Rule: {{.Rule}}</small></li>{{end}}
+      </ul>{{end}}{{end}}
+    </section>
+    {{end}}
+    <section class="card" id="turn-off">
+      <div class="card-head"><h2>Turn off or remove</h2></div>
+      {{with .OffError}}<p class="error" role="alert">{{.}}</p>{{end}}
+      <p>{{if not (or $off $gone)}}Turning it off will close its address until you turn it on again. {{end}}Removing it will delete the address. {{if or $off $gone}}That won't{{else}}Neither will{{end}} change the existing service itself.</p>
+      {{if not (or $off $gone)}}<form method="post" action="/services/{{.Service.Name}}/off"><button type="submit" class="secondary">Turn off</button></form>{{end}}
+      <p><a class="danger-link" href="/services/{{.Service.Name}}/remove">Remove {{$t}}…</a></p>
+    </section>
+  </div>
+</div>
+{{end}}
+
+{{define "page-help"}}{{help "services/existing" "Existing services"}}{{end}}
+{{define "crumbs"}}<a href="/services">Services</a><strong aria-current="page">{{.Service.Title}}</strong>{{end}}

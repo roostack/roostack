@@ -520,7 +520,7 @@ func (s *Server) removePage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderRemove(w http.ResponseWriter, r *http.Request, p *pkgspec.Package, status int, errMsg string) {
 	name := r.PathValue("name")
 	w.WriteHeader(status)
-	s.render(w, "remove", map[string]any{"User": currentUser(r), pageServicesKey: s.sidebarServices(r), "Package": p, "Name": name, "DataDirs": s.Manager.DataDirs(name),
+	s.render(w, "remove", map[string]any{"User": currentUser(r), pageServicesKey: s.sidebarServices(r), "Package": p, "Name": name, "Existing": p.IsExisting(), "DataDirs": s.Manager.DataDirs(name),
 		"IsOwner": auth.Can(currentUser(r).Role, auth.ManageHost), "StepUp": s.stepUpView(r), "Error": errMsg})
 }
 

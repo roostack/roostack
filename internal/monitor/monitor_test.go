@@ -251,6 +251,45 @@ func TestProbeHTTP(t *testing.T) {
 	}
 }
 
+// An existing service that's off closes the connection (its forwarder
+// accepted it first): said in words, not Go's error.
+func TestProbeClosed(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+		}
+	}()
+	for _, scheme := range []string{"http", "https"} {
+		if r := Probe(context.Background(), Check{URL: scheme + "://" + l.Addr().String()}); r.Up || r.Err != "the connection was closed before it answered" {
+			t.Errorf("%s: %+v", scheme, r)
+		}
+	}
+}
+
+// Behind the lab's sign-in, a service is up only if it answers itself.
+func TestProbeBehind(t *testing.T) {
+	front := httptest.NewServer(http.RedirectHandler("/sign-in", http.StatusFound))
+	defer front.Close()
+	service := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	c := Check{URL: front.URL, Behind: service.URL}
+	if r := Probe(context.Background(), c); !r.Up || r.Status != 302 {
+		t.Errorf("both answer: %+v", r)
+	}
+	service.Close()
+	if r := Probe(context.Background(), c); r.Up || !strings.Contains(r.Err, "the service behind it isn't: ") {
+		t.Errorf("only the sign-in answers: %+v", r)
+	}
+}
+
 // A check's own roots (a test address's, Caddy's own certificate
 // authority, SPEC.md §6.6) are trusted instead of the system's, and the
 // name is still checked.

@@ -11,6 +11,9 @@ func Dump(o *Output) string {
 	for _, f := range o.Quadlets {
 		fmt.Fprintf(&b, "==> quadlet/%s\n%s\n", f.Name, f.Content)
 	}
+	for _, f := range o.UserUnits {
+		fmt.Fprintf(&b, "==> systemd/user/%s\n%s\n", f.Name, f.Content)
+	}
 	if o.CaddySite != nil {
 		fmt.Fprintf(&b, "==> caddy/sites/%s\n%s\n", o.CaddySite.Name, o.CaddySite.Content)
 	}

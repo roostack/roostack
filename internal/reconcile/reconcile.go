@@ -30,6 +30,7 @@ import (
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/fsutil"
 	"roostack.cloud/roostack/internal/generate"
+	"roostack.cloud/roostack/internal/pkgspec"
 	"roostack.cloud/roostack/internal/podman"
 	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/systemd"
@@ -543,6 +544,54 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 		}
 	}
 
+	// Existing services' forwarders (generate/existing.go). A changed one
+	// is stopped before its files are written and started again after: a
+	// socket can't listen again while the service it started still runs.
+	wantUnits := map[string]string{}
+	for _, s := range d.Services {
+		for _, f := range s.UserUnits {
+			wantUnits[f.Name] = f.Content
+		}
+	}
+	haveUnits, err := readOwned(sliceDir, isOwnedForwarder)
+	if err != nil {
+		return nil, err
+	}
+	haveBoot, err := readOwned(filepath.Join(sliceDir, generate.SocketsDropIns), isOwnedForwarder)
+	if err != nil {
+		return nil, err
+	}
+	for name, content := range haveBoot {
+		haveUnits[generate.SocketsDropIns+"/"+name] = content
+	}
+	stopUnit := func(name string) {
+		if base, ok := strings.CutSuffix(strings.TrimSuffix(name, ".service"), ".socket"); ok || strings.HasSuffix(name, ".service") {
+			for _, u := range []string{base + ".socket", base + ".service"} {
+				if !slices.Contains(plan.StopUnits, u) {
+					plan.StopUnits = append(plan.StopUnits, u)
+				}
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(wantUnits)) {
+		old, exists := haveUnits[name]
+		if exists && old == wantUnits[name] {
+			continue
+		}
+		plan.Write = append(plan.Write, FileChange{filepath.Join(sliceDir, name), wantUnits[name]})
+		plan.DaemonReload = true
+		if exists {
+			stopUnit(name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(haveUnits)) {
+		if _, ok := wantUnits[name]; !ok {
+			plan.Remove = append(plan.Remove, FileChange{Path: filepath.Join(sliceDir, name)})
+			plan.DaemonReload = true
+			stopUnit(name)
+		}
+	}
+
 	// Caddy config. A node has none: the controller's Caddy serves its
 	// routes (SPEC.md §10.5).
 	if d.System.Caddyfile.Name != "" {
@@ -1003,6 +1052,14 @@ func sliceProps(content string) []string {
 // isOwnedSlice is a slice Roostack writes (generate/slices.go).
 func isOwnedSlice(name string) bool {
 	return name == generate.RoostackSlice || strings.HasPrefix(name, "roostack-") && strings.HasSuffix(name, ".slice")
+}
+
+// isOwnedForwarder is an existing service's own unit or its drop-in
+// (generate/existing.go): each is named after a service, and theirs are
+// all named after the built-in package.
+func isOwnedForwarder(name string) bool {
+	return strings.HasPrefix(name, "roostack-"+pkgspec.ExistingName+"-") &&
+		(strings.HasSuffix(name, ".socket") || strings.HasSuffix(name, ".service") || strings.HasSuffix(name, ".conf"))
 }
 
 // unitFor maps a Quadlet file name to its systemd service (ASSUMPTIONS A4).

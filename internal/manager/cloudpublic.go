@@ -75,8 +75,9 @@ func cloudHostsOf(lab config.Lab, services []state.Service, ix *registry.Index) 
 	}
 	for _, s := range services {
 		h := cloudapi.PublicHost{Kind: cloudapi.HostOwn}
-		if s.Instance == nil || !s.Instance.Local {
-			// The Owner's own packages are never named.
+		if s.Instance == nil || !s.Instance.Local && s.Instance.Existing == nil {
+			// The Owner's own packages, and what they run themselves
+			// (SPEC.md §8.6), are never named.
 			h = cloudapi.PublicHost{Kind: cloudapi.HostRegistry, Package: s.Package.Name}
 			if ix != nil {
 				h.Approval = ix.Packages[s.Package.Name].NeedsApproval() != ""
@@ -238,7 +239,7 @@ func (m *Manager) cloudLimits() []*CloudRefusal {
 	ix := m.index()
 	var out []*CloudRefusal
 	for _, s := range services {
-		c := &CloudRefusal{Name: s.Name(), Title: s.Title(), Own: s.Instance != nil && s.Instance.Local, State: refused[s.Name()]}
+		c := &CloudRefusal{Name: s.Name(), Title: s.Title(), Own: s.Instance != nil && (s.Instance.Local || s.Instance.Existing != nil), State: refused[s.Name()]}
 		if !c.Own && ix != nil {
 			c.Registry = ix.Packages[s.Package.Name].NeedsApproval()
 		}

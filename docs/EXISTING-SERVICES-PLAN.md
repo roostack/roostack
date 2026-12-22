@@ -1,6 +1,6 @@
 # Web addresses for existing services at home (plan, 2026-12-22)
 
-The design, approved by the maintainer on 2026-12-23. They chose the name "existing service" over "device": it's something already running that Roostack didn't install, and may be a device's own pages, one of several services on a NAS, or a container on another computer. "Device" is kept for the physical thing. Mock-ups: [docs/mockups/existing-services/](mockups/existing-services/README.md).
+The design, approved by the maintainer on 2026-12-23 and built the same day (SPEC §8.6 has it as built). They chose the name "existing service" over "device": it's something already running that Roostack didn't install, and may be a device's own pages, one of several services on a NAS, or a container on another computer. "Device" is kept for the physical thing. Mock-ups: [docs/mockups/existing-services/](mockups/existing-services/README.md).
 
 ## Why
 
@@ -23,7 +23,7 @@ Every web address Roostack serves belongs to a service it runs. A home often has
 
 ## How it would work
 
-**The package.** One package built into Roostack, `existing-service`, not from the registry: no containers, one route (`web`), and an optional wall (`sso.forward_auth`, with `own_sign_in: true`). `pkgspec` will allow a package without containers only for this one. Its address on the home network is in the instance file (`existing: {scheme, address, port}`), so it's in the lab's settings and their backups.
+**The package.** One package built into Roostack, `existing`, not from the registry: no containers, one route (`web`), and an optional wall (`sso.forward_auth`, with `own_sign_in: true`). `pkgspec` will allow a package without containers only for this one. Its address on the home network is in the instance file (`existing: {scheme, address, port}`), so it's in the lab's settings and their backups.
 
 **Reaching it.** The route's port is held by a small forwarder in place of a container: a socket unit and a service unit in the `roostack` user's systemd, running `systemd-socket-proxyd`, which is part of Debian's `systemd` package (no new dependency). It listens where a container's port would be published (`publishAddrs`: loopback, and the server's address on Roostack's network when it isn't the controller) and passes connections to the existing service. Caddy, the controller's proxying, serving at home, DNS, certificates, the edge, and monitoring all see an ordinary port, so none of them change.
 
@@ -47,6 +47,12 @@ Every web address Roostack serves belongs to a service it runs. A home often has
 ## Roostack Cloud
 
 Cloud allows public access through roost.ac names only for services from the registry. An existing service isn't one, so I propose Roostack reports it as it does a package of your own (never its name or address): it stays private on a roost.ac name, and public works on your own domain. Nothing changes in Cloud.
+
+## Found while building
+
+- **Monitoring** follows the lab's sign-in as a visitor does, so a service behind it would have looked fine while it was off. The check now looks behind the sign-in, at the forwarder's port.
+- **A server that's gone or being replaced:** an existing service has nothing to restore, so choosing another server on the same network is all it takes. Both pages say so.
+- **The command line has no list of services,** so nothing changed there.
 
 ## Versions
 

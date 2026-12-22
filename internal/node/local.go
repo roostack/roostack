@@ -108,6 +108,9 @@ type Node interface {
 	LabDNS() LabDNS
 	// Replica keeps its replica of the lab's state (replica.go).
 	Replica() ReplicaKeeper
+	// Existing checks services already running on its home network
+	// (existing.go).
+	Existing() Existing
 }
 
 // Capability is one of n's capabilities, named by a method expression
@@ -540,6 +543,7 @@ func (n *Local) caddyNow(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	n.checkForwarders(a.Services, &desired)
 	r := *n.Reconciler
 	r.Log, r.UserSecret = nil, n.userSecret
 	plan, err := r.Plan(ctx, desired)
@@ -679,6 +683,10 @@ func (n *Local) applyOnce(ctx context.Context) (err error) {
 	desired, err := state.Desired(n.lab(a), n.withInstallValues(ctx, a.Services), a.Proxied...)
 	if err != nil {
 		return err
+	}
+	for _, why := range n.checkForwarders(a.Services, &desired) {
+		act.Printf("%s", why)
+		n.Log.Warn("not passing visitors on to an existing service", "why", why)
 	}
 	if err := n.addStorage(&desired, a.Storage); err != nil {
 		return err
@@ -998,6 +1006,10 @@ func (n *Local) ServiceStates(ctx context.Context) (map[string]string, error) {
 		out[name] = "unknown"
 		gen, err := generate.Service(lab, s.Package, s.Instance)
 		if err != nil {
+			out[name] = "failed"
+			continue
+		}
+		if existingRefused(s) != "" {
 			out[name] = "failed"
 			continue
 		}

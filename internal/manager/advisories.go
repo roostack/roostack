@@ -139,7 +139,7 @@ func AdvisoriesOf(lab config.Lab, ix *registry.Index, services []state.Service) 
 	out := map[string][]*ServiceAdvisory{}
 	for _, s := range services {
 		in := s.Instance
-		if in.Waiting {
+		if in.Waiting || in.Existing != nil {
 			continue
 		}
 		var found []*ServiceAdvisory

@@ -24,7 +24,7 @@
        itself once Cloud allows it. */}}
   {{with .Limit}}
   <p class="notice notice-warn" role="status">
-    {{- if eq .State "own_package"}}You made this address public, but it's staying private: Roostack Cloud only allows public access through free roost.ac names for services from the registry, and {{.Title}} is from one of your own packages.
+    {{- if eq .State "own_package"}}You made this address public, but it's staying private: Roostack Cloud only allows public access through free roost.ac names for services from the registry, and {{.Title}} {{if $.Existing}}isn't one{{else}}is from one of your own packages{{end}}.
     {{- else if eq .State "needs_approval"}}You made this address public, but it's staying private: Roostack Cloud only allows public access for {{.Title}} through roost.ac and its relay for approved accounts.
     {{- else}}Roostack is asking Roostack Cloud whether it allows public access for this address, and it's staying private until Roostack Cloud answers{{if .Registry}}, because Roostack Cloud only allows public access for {{.Title}} through roost.ac for approved accounts{{end}}.{{end}}
     {{- with $.CloudReason}} <em>{{.}}</em>{{end}}</p>
@@ -148,7 +148,8 @@
   <p>Making it public will let <strong>anyone on the internet</strong> reach it: its login page and anything it shares without a login.
     {{template "public-ui" .}} Use strong passwords (and two-factor authentication, if {{.Package.Title}} has it).</p>
   {{with .Limit}}{{if .Registry}}{{notice "info" (printf "Roostack Cloud only allows public access for %s through roost.ac for approved accounts, so if yours isn't approved, this address will stay private after you make it public, and Roostack will make it public by itself once it's approved." .Title)}}
-  {{else}}{{notice "info" (printf "Roostack Cloud only allows public access through free roost.ac names for services from the registry, and %s is from one of your own packages, so if your account isn't approved, this address will stay private after you make it public, and Roostack will make it public by itself once it's approved." .Title)}}{{end}}{{end}}
+  {{else}}{{notice "info" (printf "Roostack Cloud only allows public access through free roost.ac names for services from the registry, and %s %s, so if your account isn't approved, this address will stay private after you make it public, and Roostack will make it public by itself once it's approved." .Title (or (and $.Existing "isn't one") "is from one of your own packages"))}}{{end}}{{end}}
+  {{if .Existing}}{{notice "warn" (printf "Roostack can't update %s, so keep it up to date yourself: a security problem in it could be used by anyone on the internet until its maker's update is installed.%s" .Package.Title (or (and (not .Walled) " Asking for the lab's sign-in first will keep strangers out.") ""))}}{{end}}
   <form method="post" action="/services/{{$.Name}}/public/{{.Route.Route}}">
     <input type="hidden" name="public" value="on">
     {{with .Route.Unsafe}}

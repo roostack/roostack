@@ -26,6 +26,8 @@ type goneService struct {
 	// be read.
 	Label, Place string
 	Waiting      bool
+	// Existing: Roostack never ran it (SPEC.md §8.6), so it has no backup.
+	Existing bool
 }
 
 func (s *Server) serverGonePage(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +57,7 @@ func (s *Server) renderServerGone(w http.ResponseWriter, r *http.Request, errMsg
 	var total int64
 	fits := true
 	for _, ls := range plan.Services {
-		v := goneService{Name: ls.Name, Title: ls.Title, Size: ls.Size, Waiting: ls.Waiting}
+		v := goneService{Name: ls.Name, Title: ls.Title, Size: ls.Size, Waiting: ls.Waiting, Existing: ls.Existing}
 		if ls.Backup != nil {
 			v.Label = momentLabel(ls.Backup.Time, time.Now())
 			p := ls.Backup.Places[0]

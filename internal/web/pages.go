@@ -107,7 +107,7 @@ func (n nav) Section() *crumb {
 // (TestNavTabs checks every template).
 func navTab(page string) string {
 	if tab, ok := map[string]string{
-		"home": "home", "pause": "home", "pause-close": "home", "catalog": "services", "local-add": "services", "local-editor": "services", "install": "services", "remove": "services", "move": "services", "visitors": "services",
+		"home": "home", "pause": "home", "pause-close": "home", "catalog": "services", "existing": "services", "local-add": "services", "local-editor": "services", "install": "services", "remove": "services", "move": "services", "visitors": "services",
 		"import": "services", "import-folders": "services",
 		"restore": "backups", "recovery-key": "settings", "users": "settings", "dns-takeover": "settings",
 		"twofactor": "settings", "account-appearance": "account",
@@ -166,6 +166,9 @@ func (s *Server) withIcons(services []ServiceView, logos bool) {
 	for i := range services {
 		it := items[services[i].Package]
 		services[i].DrawnIcon = categoryIcon(it.Categories)
+		if services[i].Existing {
+			services[i].DrawnIcon = "server"
+		}
 		if logos && it.Icon {
 			services[i].IconURL = "/install/" + it.Name + "/icon.png"
 		}
@@ -257,6 +260,7 @@ func (s *Server) servicesFor(r *http.Request) ([]ServiceView, error) {
 	s.withTiers(services)
 	s.withIcons(services, auth.Can(u.Role, auth.ManageServices))
 	s.withStart(services)
+	s.withExisting(r.Context(), services)
 	return s.usableBy(r.Context(), u, services), nil
 }
 
@@ -646,7 +650,7 @@ func homeFiguresOf(services []ServiceView, servers []serverView) homeFigures {
 	f := homeFigures{Services: len(services), Servers: len(servers)}
 	for _, sv := range services {
 		switch sv.Status {
-		case "running":
+		case "running", StatusAnswering, StatusNotChecked:
 			f.Running++
 		case "installing", "updating", "starting":
 			f.Busy++
@@ -768,7 +772,8 @@ func (s *Server) renderBackups(w http.ResponseWriter, r *http.Request, data map[
 		s.serverError(w, err)
 		return
 	}
-	data["RestoreGroups"] = s.servicesByServer(all)
+	// An existing service has no backups to restore (SPEC.md §8.6).
+	data["RestoreGroups"] = s.servicesByServer(slices.DeleteFunc(slices.Clone(all), func(sv ServiceView) bool { return sv.Existing }))
 	// Where backups go: the plan (SPEC.md §6.9).
 	if auth.Can(currentUser(r).Role, auth.ManageHost) {
 		// Storage at other labs is the whole lab's, shown on every server's page.

@@ -104,6 +104,10 @@ type Route struct {
 	// SelfSigned: the service answers HTTPS with a certificate it made
 	// itself, which Caddy won't check (pkgspec.Route.SelfSigned).
 	SelfSigned bool
+	// KeepHost passes the address visitors used on to a SelfSigned
+	// service, which Caddy otherwise replaces with the upstream's: an
+	// existing service (SPEC.md §8.6) may build links and redirects from it.
+	KeepHost bool
 	// On a public route (SPEC.md §6.11): PrivatePaths (and everything
 	// under them) stay home-only, LoginPaths get a strict rate limit, and
 	// TokenPaths a moderate one (apps swapping codes for tokens, which
@@ -454,6 +458,9 @@ func (r Route) proxyTo(indent, matcher, extra string) string {
 	upstream := r.Upstream
 	if r.SelfSigned {
 		upstream = "https://" + upstream
+		if r.KeepHost {
+			ups = append(ups, "header_up Host {host}")
+		}
 		ups = append(ups, "transport http {", "\ttls_insecure_skip_verify", "}")
 	}
 	if len(ups) == 0 && extra == "" {

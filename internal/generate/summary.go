@@ -108,6 +108,9 @@ func Summarize(lab config.Lab, p *pkgspec.Package, in *instance.Instance) (*Summ
 	for _, f := range out.Quadlets {
 		s.Files = append(s.Files, File{Name: filepath.Join(lab.Paths.QuadletDir(), f.Name), Content: f.Content})
 	}
+	for _, f := range out.UserUnits {
+		s.Files = append(s.Files, File{Name: filepath.Join(lab.Paths.UserUnitDir(), f.Name), Content: f.Content})
+	}
 	if out.CaddySite != nil {
 		s.Files = append(s.Files, File{Name: filepath.Join(lab.Paths.CaddySitesDir(), out.CaddySite.Name), Content: out.CaddySite.Content})
 	}

@@ -1,0 +1,102 @@
+{{define "title"}}{{if .Name}}Change {{.Now.Title}}{{else}}Add an existing service{{end}}{{end}}
+{{define "content"}}
+{{/* An existing service (SPEC.md §8.6, the maintainer's choice of
+     mock-ups, 2026-12-23: docs/mockups/existing-services). */}}
+<div class="page-head">
+  <div>
+    <h1>{{if .Name}}Change {{.Now.Title}}{{else}}Add an existing service{{end}}</h1>
+    <p class="lede">{{if .Name}}Where it is on your home network, and what it's called{{else}}Give something already running on your home network, such as a NAS, a camera, or an app on another computer, a web address in your lab{{end}}</p>
+  </div>
+</div>
+{{if not .Servers}}
+<section class="card medium">
+  {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  <p><strong>None of your lab's servers is on a home network.</strong> Roostack reaches an existing service through a server on the same network, and all of this lab's servers are in the cloud.</p>
+  <p><a href="/servers">Add a server at home</a>, then come back to this page.</p>
+</section>
+{{else}}
+<div class="grid install-grid">
+<section class="card span-7">
+  {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  <form method="post" action="{{if .Name}}/services/{{.Name}}/existing{{else}}/catalog/existing{{end}}" id="existing-form"
+    data-sub="{{.Form.Subdomain}}" data-named="{{if .Name}}yes{{end}}"
+    x-data="{ sub: $el.dataset.sub, own: $el.dataset.named === 'yes' || $el.dataset.sub !== '',
+      titleChanged(t) { if (!this.own) this.sub = t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '') } }">
+    <h2 class="form-section">The existing service</h2>
+    <label>Its address on your home network
+      <input name="address" value="{{.Form.Address}}" required placeholder="http://192.168.1.20:8111" autocapitalize="off" autocomplete="off" spellcheck="false" inputmode="url">
+      <small>As you'd type it in a browser at home, with its port. Keep it from changing: reserve it for the device in your router's settings.</small></label>
+    <label>Server on the same network
+      <select name="host" class="host-select">{{range .Servers}}<option value="{{.ID}}"{{if eq .ID $.Form.Host}} selected{{end}}>{{.Name}}{{if .This}} (this server){{end}}</option>{{end}}</select>
+      <small>This server will pass visitors on to it. Servers in the cloud can't be chosen.</small></label>
+    <p><button type="button" class="secondary" hx-post="/catalog/existing/check" hx-include="#existing-form" hx-target="#existing-check" hx-swap="innerHTML" hx-disabled-elt="this">Check</button></p>
+    <div id="existing-check" aria-live="polite"></div>
+    <hr class="form-rule">
+    <h2 class="form-section">Name and address</h2>
+    <div class="field-row">
+      <label>Title
+        <input name="title" value="{{.Form.Title}}" maxlength="60" required placeholder="NAS" x-on:input="titleChanged($el.value)">
+        <small>What it's called on your pages. You can change it later.</small></label>
+      <label>Web address
+        <span class="with-suffix">
+          <input name="subdomain" value="{{.Form.Subdomain}}" required pattern="[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?" autocapitalize="off" spellcheck="false"
+            x-model="sub" x-on:input="own = true">
+          <span>.{{or .Domain "your lab's address"}}</span></span>
+        {{if not .Domain}}<small>Your lab has no address yet: it will get this one once your lab has one.</small>
+        {{- else if .Name}}<small>If you change it, its old address will stop working.</small>
+        {{- else if not .Internet}}<small>Only reachable from your home network (or VPN). You can make it public once it's added.</small>{{end}}</label>
+    </div>
+    {{if not .Name}}
+    {{if .Internet}}
+    {{/* On a lab on the internet, private means only through an SSH tunnel
+         (SPEC.md §6.12). Not ticked for them: Roostack can't update it. */}}
+    <label class="check"><input type="checkbox" name="public"{{if .Form.Public}} checked{{end}}>
+      <span>Anyone on the internet can reach it<small>CrowdSec will block attackers, but Roostack can't update it, so keep it up to date yourself.
+        Otherwise it will only be reachable through an SSH tunnel, which is for technical users.</small></span></label>
+    {{if not .SharingAsked}}{{template "sharing-question" .}}{{end}}
+    {{end}}
+    {{if .SSOOffered}}
+    <label class="check"><input type="checkbox" class="switch" role="switch" name="sso"{{if .Form.SSO}} checked{{end}}>
+      <span>Ask for the lab's sign-in first<small>People will sign in to your lab, then to the service if it has a login of its own.
+        Leave it off if you use the service's phone or computer apps with this address: they can't get through the lab's sign-in.</small></span></label>
+    {{end}}
+    {{end}}
+    <hr class="form-rule">
+    <button type="submit">{{if .Name}}Save{{else}}Add existing service{{end}}</button>
+    {{with .Name}}<a class="button secondary" href="/services/{{.}}">Cancel</a>{{end}}
+  </form>
+</section>
+<aside class="card span-5 install-aside">
+  <h2>What Roostack will do</h2>
+  <dl class="facts">
+    <dt>Address</dt><dd>Give it one in your lab, with a certificate</dd>
+    <dt>Monitoring</dt><dd>Check every minute that it answers</dd>
+    <dt>Backups</dt><dd>None: <strong>Roostack won't back it up</strong></dd>
+    <dt>Updates</dt><dd>None: keep it up to date yourself</dd>
+  </dl>
+  <details class="technical"><summary>Details</summary>
+    <dl class="facts">
+      <dt>Path</dt><dd>Caddy → a port on the server you choose → the existing service</dd>
+      <dt>Runs</dt><dd><code>systemd-socket-proxyd</code>, as a <code>.socket</code> and a <code>.service</code> of the <code>roostack</code> user, only while someone is using it</dd>
+      <dt>It sees</dt><dd>That server's address, with the visitor's in <code>X-Forwarded-For</code></dd>
+      <dt>Allowed</dt><dd>IPv4 addresses on that server's own home network, except the lab's servers</dd>
+    </dl></details>
+</aside>
+</div>
+{{end}}
+{{end}}
+
+{{/* What Check found. */}}
+{{define "existing-check"}}
+{{if .Refused}}<div class="notice notice-error" role="alert"><p>{{.Refused}}</p></div>
+{{else if .OtherScheme}}<div class="notice notice-error" role="alert"><p><strong>{{.Server}} reached something, but not over {{if .At.HTTPS}}HTTPS{{else}}plain HTTP{{end}}.</strong>
+  Start its address with <code>{{if .At.HTTPS}}http{{else}}https{{end}}://</code> instead.</p></div>
+{{else if .Answered}}<div class="notice notice-ok" role="status"><p><strong>{{.Server}} reached it.</strong>
+  {{with .Title}}It answered with a page called “{{.}}”.{{else}}It answered.{{end}}
+  {{- if .At.HTTPS}} Roostack will connect without checking its certificate, since services at home nearly always make their own.{{end}}</p></div>
+{{else}}<div class="notice notice-error" role="alert"><p><strong>{{.Server}} couldn't reach it.</strong> Nothing answered at {{.At.Address}}, port {{.At.Port}}.
+  Check that it's running and that its address and port are right.</p></div>{{end}}
+{{end}}
+
+{{define "page-help"}}{{help "services/existing" "Existing services"}}{{end}}
+{{define "crumbs"}}<a href="/services">Services</a>{{if .Name}}<a href="/services/{{.Name}}">{{.Now.Title}}</a><strong aria-current="page">Change</strong>{{else}}<a href="/catalog">Add a service</a><strong aria-current="page">Add an existing service</strong>{{end}}{{end}}

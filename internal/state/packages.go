@@ -35,8 +35,12 @@ func KeepPackage(paths config.Paths, name, version string) error {
 	if _, err := os.Stat(src); err != nil {
 		src = paths.CatalogPackageFile(name, version)
 	}
-	data, err := os.ReadFile(src)
-	if err != nil {
+	var data []byte
+	var err error
+	if name == pkgspec.ExistingName {
+		// Built into Roostack, so never from a file of that name.
+		src, data = "Roostack's own package "+name, pkgspec.ExistingFile
+	} else if data, err = os.ReadFile(src); err != nil {
 		return err
 	}
 	p, err := pkgspec.Parse(data)

@@ -48,7 +48,11 @@ type fakeRemote struct {
 	// setup is what it says of every service's install hooks
 	// (setup_test.go).
 	setup node.HookStatus
+	// existing checks existing services on its network (existing_test.go).
+	existing node.Existing
 }
+
+func (f *fakeRemote) Existing() node.Existing { return f.existing }
 
 func (f *fakeRemote) InstallStatus(context.Context, string) node.HookStatus {
 	f.mu.Lock()

@@ -32,7 +32,7 @@ func ServiceViews(ctx context.Context, lab config.Lab, services []state.Service,
 	updates := src.AvailableUpdates(ctx)
 	var views []ServiceView
 	for _, s := range services {
-		v := ServiceView{Name: s.Name(), Title: s.Title(), Package: s.Package.Name, Local: s.Instance.Local, Held: s.Instance.Held}
+		v := ServiceView{Name: s.Name(), Title: s.Title(), Package: s.Package.Name, Local: s.Instance.Local, Held: s.Instance.Held, Existing: s.Instance.Existing != nil}
 		facts := ServiceFacts{Reported: StatusUnknown}
 		if info, ok := infos[s.Name()]; ok {
 			v.ServiceDetail, facts.Reported, v.Server, v.LastBackup = info.ServiceDetail, info.Status, info.Server, info.LastBackup

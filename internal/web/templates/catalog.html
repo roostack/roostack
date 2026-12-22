@@ -62,6 +62,14 @@
   {{if .Items}}<p class="hint" hidden x-bind:hidden="[...$refs.list.children].some(el => match(el))">No services match. <button type="button" class="quiet" x-on:click="q = ''; cat = ''">Show all</button></p>{{end}}
   </div>
   {{end}}
+  {{/* Something already running at home (SPEC.md §8.6). */}}
+  {{if .IsOwner}}
+  <div class="card section">
+    <h2>Already running at home</h2>
+    <p class="hint">Give something Roostack doesn't run, such as a NAS or an app on another computer, a web address in your lab.</p>
+    <a class="button secondary" href="/catalog/existing">Add an existing service…</a>
+  </div>
+  {{end}}
   {{/* The Owner's own packages (SPEC.md §8.3.4): only the Owner adds them. */}}
   {{if .IsOwner}}
   <div class="card section">

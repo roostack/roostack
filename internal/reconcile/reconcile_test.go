@@ -731,3 +731,60 @@ func TestCaddyCheckSkippedForNewUnit(t *testing.T) {
 		t.Errorf("the log: %q", said)
 	}
 }
+
+// An existing service's forwarder (generate/existing.go) is written with
+// the drop-in that opens it at boot; a changed one is stopped, socket and
+// service, before it starts again; and it's removed with its service.
+func TestForwarders(t *testing.T) {
+	e := newEnv(t)
+	sys, err := generate.System(e.lab, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desired := func(addr string) Desired {
+		out, err := generate.Service(e.lab, pkgspec.Existing(), &instance.Instance{Package: pkgspec.ExistingName, Name: "existing-nas",
+			Version: pkgspec.Existing().Version, Updates: "notify", Existing: &instance.Existing{Scheme: "http", Address: addr, Port: 80},
+			Routes: map[string]instance.RouteOverride{"web": {Subdomain: "nas", Port: 20001}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Desired{System: sys, Services: []*generate.Output{out}}
+	}
+	dir := e.lab.Paths.UserUnitDir()
+	files := []string{"roostack-existing-nas-web.socket", "roostack-existing-nas-web.service", "sockets.target.d/roostack-existing-nas-web.conf"}
+	const stop = "stop roostack-existing-nas-web.socket roostack-existing-nas-web.service"
+
+	e.apply(t, desired("192.168.1.20"))
+	for _, f := range files {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Error(err)
+		}
+	}
+	if slices.Contains(e.systemd.calls, stop) {
+		t.Errorf("a new forwarder was stopped: %v", e.systemd.calls)
+	}
+	if plan := e.apply(t, desired("192.168.1.20")); !plan.Empty() || plan.DaemonReload {
+		t.Errorf("nothing changed, but:\n%s", plan)
+	}
+
+	e.systemd.calls = nil
+	e.apply(t, desired("192.168.1.21"))
+	stopped := slices.Index(e.systemd.calls, stop)
+	started := slices.IndexFunc(e.systemd.calls, func(c string) bool {
+		return strings.HasPrefix(c, "start ") && strings.Contains(c, "roostack-existing-nas-web.socket")
+	})
+	if stopped < 0 || started < stopped {
+		t.Errorf("a changed forwarder isn't stopped and then started: %v", e.systemd.calls)
+	}
+
+	e.systemd.calls = nil
+	e.apply(t, Desired{System: sys})
+	if !slices.Contains(e.systemd.calls, stop) {
+		t.Errorf("a removed forwarder isn't stopped: %v", e.systemd.calls)
+	}
+	for _, f := range files {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			t.Errorf("%s is still there", f)
+		}
+	}
+}

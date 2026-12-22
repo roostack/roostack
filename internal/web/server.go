@@ -82,6 +82,10 @@ type ServiceView struct {
 	// Held: it's held stopped after a restore (or a move) that didn't
 	// finish (Status is StatusHeld; SPEC.md §6.9).
 	Held *instance.Hold
+	// Existing: it's something already running on the home network that
+	// Roostack doesn't run (SPEC.md §8.6). Its Status is whether it answers
+	// (StatusAnswering and the others; withExisting).
+	Existing bool
 	// Start is where its Open links go while single sign-on is on and its
 	// package says where the app starts signing in through the lab
 	// (sso.oidc.start_path), "" for its address. Filled in by the web
@@ -227,6 +231,7 @@ type LabSettings struct {
 // ServiceManager is what the UI needs from internal/manager, by area.
 type ServiceManager interface {
 	ServiceCatalog
+	ExistingServices
 	LabServers
 	BackupPlan
 	StorageAtOtherLabs
@@ -574,7 +579,7 @@ func NewServer(st *store.Store, log *slog.Logger, services func(context.Context)
 		"handover", "handover-moving", "replace-add", "replace-plan", "replace-progress", "settings-domain", "settings-vpn", "settings-network", "settings-email", "settings-history", "settings-history-event", "settings-updates", "settings-servers", "move", "settings-storage", "settings-look", "settings-sign-in", "settings-cleanup",
 		"backups-recovery-key", "service-public", "service-settings", "settings-public", "backups-key-change", "settings-cloud", "cloud-open", "cloud-linked", "visitors",
 		"backups-junk", "setup-finished", "settings-media", "settings-media-add", "settings-media-folders", "settings-media-library", "monitoring", "monitoring-check", "monitoring-server",
-		"import", "import-folders", "photos", "photos-home", "photos-folders", "pause", "pause-close"} {
+		"import", "import-folders", "photos", "photos-home", "photos-folders", "pause", "pause-close", "existing", "service-existing"} {
 		t, err := parsePage(page, shared)
 		if err != nil {
 			return nil, err
@@ -848,6 +853,11 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("GET /catalog/add", s.requireOwner(s.localAddPage))
 	mux.Handle("GET /catalog/editor", s.requireOwner(s.localEditorPage))
 	mux.Handle("POST /catalog/editor/check", s.requireOwner(s.localEditorCheck))
+	mux.Handle("GET /catalog/existing", s.requireOwner(s.existingAddPage))
+	mux.Handle("POST /catalog/existing", s.requireOwner(s.existingAddSubmit))
+	mux.Handle("POST /catalog/existing/check", s.requireOwner(s.existingCheckSubmit))
+	mux.Handle("GET /services/{name}/existing", s.requireOwner(s.existingChangePage))
+	mux.Handle("POST /services/{name}/existing", s.requireOwner(s.existingChangeSubmit))
 	mux.Handle("POST /catalog/add", s.requireOwner(s.localAddSubmit))
 	mux.Handle("POST /catalog/{name}/remove", s.requireOwner(s.localRemoveSubmit))
 	mux.Handle("GET /install/{name}", s.require(auth.ManageServices, s.installPage))

@@ -66,7 +66,9 @@ func (p *Package) Validate() error {
 	} else if !ValidVersion(p.Version) {
 		v.addf("version: %q must be letters, digits, dots, dashes, underscores, and plus signs, starting with a letter or digit", p.Version)
 	}
-	if len(p.Containers) == 0 {
+	if p.IsExisting() {
+		p.validateExisting(v)
+	} else if len(p.Containers) == 0 {
 		v.addf("containers: at least one container is required")
 	}
 
@@ -511,11 +513,14 @@ func (p *Package) validateRoute(v *validator, name string, r *Route) {
 		v.addf("%s: container and port are required", at)
 		return
 	}
-	if p.Containers[r.Container] == nil {
-		v.addf("%s.container: unknown container %q", at, r.Container)
-	}
-	if !validPort(r.Port) {
-		v.addf("%s.port: must be 1-65535", at)
+	// An existing service's route leads to where its instance says.
+	if !p.IsExisting() {
+		if p.Containers[r.Container] == nil {
+			v.addf("%s.container: unknown container %q", at, r.Container)
+		}
+		if !validPort(r.Port) {
+			v.addf("%s.port: must be 1-65535", at)
+		}
 	}
 	if !subdomainRe.MatchString(r.Subdomain) {
 		v.addf("%s.subdomain: %q is not a valid DNS label", at, r.Subdomain)

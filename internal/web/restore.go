@@ -25,10 +25,11 @@ func (s *Server) restoreService(w http.ResponseWriter, r *http.Request) (Service
 		s.serverError(w, err)
 		return ServiceView{}, false
 	}
-	if !ok {
+	if !ok || svc.Existing { // Roostack doesn't back up an existing service
 		http.NotFound(w, r)
+		return ServiceView{}, false
 	}
-	return svc, ok
+	return svc, true
 }
 
 func (s *Server) restorePage(w http.ResponseWriter, r *http.Request) {

@@ -25,6 +25,9 @@ import (
 func (p *Package) Policy() []string {
 	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
+	if p.IsExisting() {
+		add("name: %q is Roostack's own package for existing services, so give this one another name.", ExistingName)
+	}
 	p.aboutPolicy(add)
 	for _, name := range slices.Sorted(maps.Keys(p.Containers)) {
 		if p.Containers[name].Memory == "" {
@@ -92,7 +95,8 @@ func (p *Package) Risks() []string {
 		if r.Exposure != ExposurePrivate {
 			add("%s.exposure: must be private; only the Owner can make an address public.", at)
 		}
-		if r.Public.Unsafe == "" && len(r.Public.LoginPaths) == 0 {
+		// Roostack can't know where an existing service's people sign in.
+		if r.Public.Unsafe == "" && len(r.Public.LoginPaths) == 0 && !p.IsExisting() {
 			add("%s.public: name the pages where people sign in (login_paths), or say why the address shouldn't be public at all (unsafe).", at)
 		}
 	}

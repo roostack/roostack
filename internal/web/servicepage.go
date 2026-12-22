@@ -263,6 +263,11 @@ func (s *Server) renderServiceWith(w http.ResponseWriter, r *http.Request, extra
 	if u := s.serviceUse(name); u != nil && u.Held && u.Limit > 0 {
 		data["MemoryHeld"] = u
 	}
+	if x := s.Manager.ExistingService(name); x != nil {
+		data["Existing"] = x
+		s.render(w, "service-existing", data)
+		return
+	}
 	if data["EditSettings"] == true {
 		page = "service-settings"
 		if data["Memory"] == nil {

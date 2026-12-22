@@ -14,6 +14,21 @@ before you update: a new series can change how things work.
      release (docs/RELEASING.md). Its id must be roostack-<series>: the
      Updates page links to it (osupdate.Series.WhatsNew). -->
 
+## Roostack 0.3 { #roostack-0.3 }
+
+What's new:
+
+- **Web addresses for what's already running at home.** Give your NAS, a
+  camera, or an app on another computer
+  [an address in your lab](services/existing.md), with a certificate, and
+  put the lab's sign-in in front of it if you like. Roostack will check that
+  it answers, but won't back it up or update it.
+
+What will change when you update:
+
+- **Several servers:** update them all. A server on an older release can't
+  pass visitors on to an existing service.
+
 ## Roostack 0.2 { #roostack-0.2 }
 
 **Update soon if your lab's server is on the internet:** this release fixes

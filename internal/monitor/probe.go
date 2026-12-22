@@ -32,6 +32,12 @@ func Probe(ctx context.Context, c Check) store.MonitorResult {
 	switch {
 	case c.URL != "":
 		r = probeHTTP(ctx, c)
+		if r.Up && c.Behind != "" {
+			if b := probeHTTP(ctx, Check{URL: c.Behind, SkipVerify: true}); !b.Up {
+				r.Up, r.Status = false, b.Status
+				r.Err = "the lab's sign-in is answering, but the service behind it isn't: " + b.Err
+			}
+		}
 	case c.TCP != "":
 		r = probeTCP(ctx, c.TCP)
 	case c.Ping != "":
@@ -277,6 +283,8 @@ func netError(err error, host string) string {
 		return "nothing is listening there"
 	case errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH):
 		return "the network can't reach it"
+	case errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF):
+		return "the connection was closed before it answered"
 	case strings.Contains(err.Error(), "tls:"):
 		return "the secure connection failed"
 	}

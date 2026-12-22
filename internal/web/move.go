@@ -25,6 +25,11 @@ func (s *Server) renderMove(w http.ResponseWriter, r *http.Request, errMsg strin
 		http.NotFound(w, r)
 		return
 	}
+	if p.IsExisting() {
+		// There's nothing to move: another server is chosen on its form.
+		redirect(w, r, "/services/"+name+"/existing")
+		return
+	}
 	info, err := s.Manager.MoveInfo(r.Context(), name)
 	if errors.Is(err, manager.ErrNotFound) {
 		http.NotFound(w, r)

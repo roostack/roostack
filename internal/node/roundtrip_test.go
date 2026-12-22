@@ -20,6 +20,7 @@ import (
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/importer"
+	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/kept"
 	"roostack.cloud/roostack/internal/labdns"
 	"roostack.cloud/roostack/internal/labnet"
@@ -185,6 +186,7 @@ func (f rtNode) History() History       { return f }
 func (f rtNode) Linked() Linked         { return f }
 func (f rtNode) GuestHost() GuestHost   { return f }
 func (f rtNode) Replica() ReplicaKeeper { return f }
+func (f rtNode) Existing() Existing     { return f }
 func (f rtNode) SaveReplica(_ context.Context, info ReplicaInfo, r io.Reader) error {
 	data, err := io.ReadAll(r)
 	f.rec("SaveReplica", info.Made.Unix(), info.Sum, info.Controller, info.Epoch, string(data))
@@ -339,6 +341,10 @@ func (f rtNode) Usage(context.Context) (Usage, error) {
 func (f rtNode) LeftDataDirs(_ context.Context, s string) ([]string, error) {
 	f.rec("LeftDataDirs", s)
 	return []string{"/srv/old"}, nil
+}
+func (f rtNode) CheckExisting(_ context.Context, e instance.Existing) (ExistingCheck, error) {
+	f.rec("CheckExisting", e)
+	return ExistingCheck{Answered: true, Title: "NAS"}, nil
 }
 func (f rtNode) CleanUpReport(context.Context) (CleanUpReport, error) {
 	f.rec("CleanUpReport")
@@ -602,7 +608,10 @@ var (
 	_ GuestHost = rtNode{}
 	_ Linked    = rtNode{}
 	_ Processor = rtNode{}
+	_ Existing  = rtNode{}
 )
+
+var rtExisting = instance.Existing{Scheme: "http", Address: "192.168.1.20", Port: 8111}
 
 // rtServer starts a Server for the recording node and returns a Remote
 // that calls it as the controller.
@@ -884,6 +893,8 @@ func TestRoundTrip(t *testing.T) {
 		{"LabDNSStatus", func() (any, error) { return r.LabDNSStatus(ctx) }, []rtCall{call("LabDNSStatus")}, rtDNSStatus},
 		{"LabDNSSeen", func() (any, error) { return r.LabDNSSeen(ctx, "check-ab.lab.example.com") }, []rtCall{call("LabDNSSeen", "check-ab.lab.example.com")}, true},
 		{"LeftDataDirs", func() (any, error) { return r.LeftDataDirs(ctx, "immich") }, []rtCall{call("LeftDataDirs", "immich")}, []string{"/srv/old"}},
+		{"CheckExisting", func() (any, error) { return r.CheckExisting(ctx, rtExisting) }, []rtCall{call("CheckExisting", rtExisting)},
+			ExistingCheck{Answered: true, Title: "NAS"}},
 		{"LeftServices", func() (any, error) { return r.LeftServices(ctx) }, []rtCall{call("LeftServices")}, rtLeft},
 		{"CleanUpReport", func() (any, error) { return r.CleanUpReport(ctx) }, []rtCall{call("CleanUpReport")}, rtCleanUp},
 		{"RemoveImages", func() (any, error) { return r.RemoveImages(ctx, []string{"sha256:abc"}) }, []rtCall{call("RemoveImages", []string{"sha256:abc"})}, RemovedImages{Removed: 1, Freed: 99}},
@@ -970,7 +981,7 @@ func TestRoundTrip(t *testing.T) {
 	local := map[string]bool{"Identity": true, "Address": true, "Close": true, "Pending": true, "SetUpWaiting": true, "DataDirs": true,
 		"Backups": true, "Restores": true, "Updates": true, "Settings": true, "Media": true, "Imports": true,
 		"Mover": true, "Updater": true, "Disks": true, "Memory": true, "LeftData": true, "CleanUp": true, "History": true,
-		"Linked": true, "GuestHost": true, "Processor": true, "Photos": true, "LabDNS": true, "Replica": true,
+		"Linked": true, "GuestHost": true, "Processor": true, "Photos": true, "LabDNS": true, "Replica": true, "Existing": true,
 		// From the server's status, as Linked's are.
 		"VPNStatus": true, "RelayStatus": true, "Vitals": true, "RoostackRelease": true, "PublicIPv4": true}
 	for prefix, v := range map[string]any{"": r, "Backups.": remoteBackups{}, "Restores.": remoteRestores{},
@@ -1008,6 +1019,7 @@ func (bareNode) History() History       { return nil }
 func (bareNode) Linked() Linked         { return nil }
 func (bareNode) GuestHost() GuestHost   { return nil }
 func (bareNode) Replica() ReplicaKeeper { return nil }
+func (bareNode) Existing() Existing     { return nil }
 func (bareNode) Processor() Processor   { return nil }
 func (bareNode) LabDNS() LabDNS         { return nil }
 func (bareNode) Photos() Photos         { return nil }
@@ -1104,6 +1116,7 @@ func TestRoundTripWithout(t *testing.T) {
 		"Usage":            func() error { _, err := r.Usage(ctx); return err },
 		"LabDNSStatus":     func() error { _, err := r.LabDNSStatus(ctx); return err },
 		"LeftDataDirs":     func() error { _, err := r.LeftDataDirs(ctx, "immich"); return err },
+		"CheckExisting":    func() error { _, err := r.CheckExisting(ctx, rtExisting); return err },
 		"DeleteLeftData":   func() error { return r.DeleteLeftData(ctx, "immich") },
 		"CleanUpReport":    func() error { _, err := r.CleanUpReport(ctx); return err },
 		"HistoryPage":      func() error { _, err := r.HistoryPage(ctx, time.Time{}, "", 10); return err },

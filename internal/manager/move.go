@@ -124,6 +124,9 @@ func (m *Manager) prepareMove(ctx context.Context, name, to, way string) (func(c
 	if to == from {
 		return nil, usererr.New("%s is already running there.", p.Title)
 	}
+	if in.Existing != nil {
+		return m.prepareExistingMove(ctx, name, to)
+	}
 	if why := m.ssoRequiredProblem(p, to); why != "" {
 		return nil, usererr.New("%s", why)
 	}

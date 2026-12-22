@@ -210,8 +210,8 @@ func (m *Manager) AvailableUpdates(ctx context.Context) map[string]*Update {
 	out := map[string]*Update{}
 	for _, s := range services {
 		in := s.Instance
-		if in.Waiting {
-			continue // runs nowhere; restoring it comes first
+		if in.Waiting || in.Existing != nil {
+			continue // runs nowhere; restoring it comes first. Or Roostack doesn't run it
 		}
 		p := m.updateSource(in)
 		if p == nil || pkgspec.CompareVersions(p.Version, in.Version) <= 0 {

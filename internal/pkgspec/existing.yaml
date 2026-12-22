@@ -1,0 +1,19 @@
+# The package behind every existing service: something already running on the
+# home network that Roostack gives a web address but doesn't run (SPEC.md
+# §8.6). Built into Roostack, not in the service registry. Where the service
+# is, and whether it answers HTTPS, is in each instance's existing: field.
+schema: roostack/v1alpha1
+name: existing
+title: Existing service
+description: Already running on your home network, and not run by Roostack
+version: 1.0.0-roostack.1
+routes:
+  web:
+    subdomain: existing
+sso:
+  forward_auth:
+    route: web
+    # What's behind the wall may have a login of its own, and Roostack can't
+    # know.
+    own_sign_in: true
+  note: Phone and computer apps that use this address can't get through the lab's sign-in.

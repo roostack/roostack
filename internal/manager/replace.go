@@ -105,6 +105,10 @@ func (m *Manager) ReplaceFacts(ctx context.Context, old, new string) (ReplaceFac
 		case waiting[s.Name()] != "":
 			rs.Problem = fmt.Sprintf("%s reads %s, which isn't on %s yet: see Media libraries below, or remove %s here.",
 				s.Title(), waiting[s.Name()], m.nameOf(new), s.Title())
+		case s.Instance.Existing != nil:
+			if _, err := m.checkExisting(ctx, new, *s.Instance.Existing); err != nil {
+				rs.Problem = err.Error()
+			}
 		case s.Package != nil:
 			if err := m.checkArch(ctx, s.Package, s.Title(), new); err != nil {
 				rs.Problem = err.Error()

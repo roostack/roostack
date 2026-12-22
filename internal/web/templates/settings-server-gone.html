@@ -25,9 +25,9 @@
       <legend>Its services</legend>
       {{range .Services}}
       <label class="check"><input type="checkbox" name="service" value="{{.Name}}" data-size="{{.Size}}"
-          {{- if not .Label}} disabled{{else if $.TickAll}} checked{{end}}>
+          {{- if not (or .Label .Existing)}} disabled{{else if $.TickAll}} checked{{end}}>
         <span>{{.Title}}{{if ge .Size 0}} · {{size .Size}}{{end}}{{if .Waiting}} {{status "waiting"}}{{end}}
-          <small>{{if .Label}}{{.Label}} (read from {{.Place}}){{else}}No backup of it can be read, so it can't be restored.
+          <small>{{if .Label}}{{.Label}} (read from {{.Place}}){{else if .Existing}}Not run by Roostack, so there's nothing to restore: the server you choose will pass visitors on to it instead. It must be on the same network.{{else}}No backup of it can be read, so it can't be restored.
             Remove it from its page, and install it again if you need it.{{end}}</small></span></label>
       {{end}}
     </fieldset>

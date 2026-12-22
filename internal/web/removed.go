@@ -168,8 +168,8 @@ func (s *Server) removedBackups(ctx context.Context, row removedRow) (int, time.
 // name then).
 func (s *Server) removedRecord(r *http.Request, name string, p *pkgspec.Package) *store.RemovedService {
 	n := s.Manager.NodeFor(name)
-	if n == nil {
-		return nil
+	if n == nil || p.IsExisting() {
+		return nil // an existing service leaves nothing here
 	}
 	rec := &store.RemovedService{Server: n.Identity().ID, Name: name, Package: p.Name, Title: p.Title, Version: p.Version,
 		At: time.Now(), By: currentUser(r).Username}

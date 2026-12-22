@@ -49,6 +49,7 @@ import (
 // server.
 type fakeManager struct {
 	fakeCatalog
+	fakeExisting
 	fakeServers
 	fakeBackupPlan
 	fakeStorage
@@ -236,6 +237,11 @@ func (f *fakeCatalog) Catalog() ([]manager.CatalogItem, error) {
 }
 
 func (f *fakeCatalog) Package(name string) (*pkgspec.Package, error) {
+	if name == "existing-nas" { // fakeExisting's
+		p := pkgspec.Existing()
+		p.Title = "NAS"
+		return p, nil
+	}
 	if name != "immich" && name != "vaultwarden" && name != "forgejo" && name != "pingvin-share-x" {
 		return nil, manager.ErrNotFound
 	}
@@ -1003,6 +1009,9 @@ type fakePublic struct {
 }
 
 func (f *fakePublic) Access(name string) ([]manager.RouteAccess, error) {
+	if name == "existing-nas" { // fakeExisting's
+		return []manager.RouteAccess{{Route: "web", Host: "nas.lab.example.com"}}, nil
+	}
 	if name != "vaultwarden" {
 		return nil, manager.ErrNotFound
 	}
@@ -1850,6 +1859,9 @@ func (f *fakeSSO) SSOOff(name string) string {
 
 func (f *fakeSSO) SSOClients() []sso.Client {
 	var out []sso.Client
+	if f.on["existing-nas"] {
+		out = append(out, sso.Client{ID: "existing-nas", Title: "NAS"})
+	}
 	if f.on["mealie"] {
 		out = append(out, sso.Client{ID: "mealie", Title: "Mealie", RedirectURIs: []string{"https://recipes.lab.example.com/login"}})
 	}
