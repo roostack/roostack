@@ -400,6 +400,12 @@ func (s *Server) runUpdates(w http.ResponseWriter, r *http.Request) {
 	// half-installed.
 	err := s.Host.RunUpdates(context.WithoutCancel(r.Context()), req.Series, st)
 	st.close()
+	if errors.Is(err, ErrUpdatesCut) {
+		// No ending: the caller sees the output stop, as when the agent is
+		// gone, and follows the run with UpdatesStatus.
+		s.Log.Info("stopped following the OS updates, which are continuing", "uid", uid, "series", req.Series, "why", err)
+		return
+	}
 	end := UpdatesMessage{Done: true}
 	if err != nil {
 		s.Log.Error("OS updates failed", "uid", uid, "series", req.Series, "err", err)

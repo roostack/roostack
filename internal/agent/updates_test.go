@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -42,5 +43,24 @@ func TestUpdatesScriptSeries(t *testing.T) {
 		if !strings.Contains(updatesScript, want) {
 			t.Errorf("updatesScript lacks %q", want)
 		}
+	}
+}
+
+// A signal ending systemd-run isn't the run failing (RunUpdates): upgrading
+// Roostack restarts the agent, and systemd kills systemd-run with it.
+func TestKilled(t *testing.T) {
+	for script, want := range map[string]bool{
+		"kill -TERM $$": true,
+		"kill -KILL $$": true,
+		"exit 100":      false,
+		"exit 143":      false, // a shell's word for a killed child: the run's own status
+		"exit 0":        false,
+	} {
+		if err := exec.Command("sh", "-c", script).Run(); killed(err) != want {
+			t.Errorf("killed after %q (%v) = %v, want %v", script, err, !want, want)
+		}
+	}
+	if killed(errors.New("signal: terminated")) {
+		t.Error("an error that isn't a command's counts as killed")
 	}
 }

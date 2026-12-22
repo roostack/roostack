@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"roostack.cloud/roostack/internal/systemd"
@@ -112,12 +113,28 @@ func (h LinuxHost) RunUpdates(ctx context.Context, series string, w io.Writer) e
 	out := &lineFilter{w: w, drop: dpkgLogMarker}
 	err := followFile(UpdatesLog, out, done, 500*time.Millisecond)
 	out.flush()
+	if ctx.Err() == nil && killed(err) {
+		// systemd-run is in the agent's own cgroup, so systemd kills it with
+		// the agent when upgrading Roostack restarts the agent. The unit is
+		// still running, so this isn't how the run ended.
+		return fmt.Errorf("%w: systemd-run: %w", ErrUpdatesCut, err)
+	}
 	if err != nil {
 		if msg := strings.TrimSpace(runOut.String()); msg != "" {
 			return fmt.Errorf("%w: %s", err, msg)
 		}
 	}
 	return err
+}
+
+// killed reports whether err is a command's that a signal ended.
+func killed(err error) bool {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	ws, ok := exit.Sys().(syscall.WaitStatus)
+	return ok && ws.Signaled()
 }
 
 // UpdatesRun is the latest run of OS updates as the host has it.

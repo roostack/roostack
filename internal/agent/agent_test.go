@@ -264,6 +264,13 @@ func TestAPI(t *testing.T) {
 	if err := c.RunUpdates(ctx, "", io.Discard); err == nil || err.Error() != "exit status 100" {
 		t.Errorf("failed updates: %v", err)
 	}
+	// An agent that's stopping while the run continues says nothing about
+	// how it ended, so that the caller follows it (UpdatesStatus).
+	host.updateErr = fmt.Errorf("%w: signal: terminated", ErrUpdatesCut)
+	out.Reset()
+	if err := c.RunUpdates(ctx, "", &out); !errors.Is(err, ErrUpdatesCut) || !strings.HasPrefix(out.String(), "==> Installing updates\n") {
+		t.Errorf("updates the agent stopped following: %v, output %q", err, out.String())
+	}
 	if run, err := c.UpdatesStatus(ctx); err != nil || run.Running || run.Status != 100 || !run.Ended.Equal(time.Unix(1760000000, 0)) ||
 		run.Output != "==> Installing updates\n" {
 		t.Errorf("last updates: %+v %v", run, err)
