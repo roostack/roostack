@@ -65,9 +65,9 @@ It protects the way in, so only the people you choose can even reach the
 app, but it doesn't sign them in: they'll sign in on your lab's page, then
 again with the app's own account.
 
-Some apps can't take single sign-on: Jellyfin, Plex, ntfy, and Radicale,
-whose phone, TV, and desktop apps sign in by themselves, and, for now,
-Uptime Kuma, PhotoPrism, Lychee, and Ghost.
+Some apps can't take single sign-on or go behind the sign-in page: Jellyfin,
+Plex, ntfy, and Radicale, whose phone, TV, and desktop apps sign in by
+themselves, and, for now, Ghost.
 
 ### Apps set through their own settings pages
 

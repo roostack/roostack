@@ -88,8 +88,8 @@ emails, sent or refused.
 
 ## Who gets email
 
-Each person adds their own address on their account's **Email and
-notifications** page (click your name at the top). Leave it empty to get
+Each person adds their own address on the **Account** tab of
+[Your account](people.md#your-account). Leave it empty to get
 no email, except as an Owner: every Owner has an address so that the lab
 can reach them. Someone made an Owner without one will be asked for it
 before anything else.

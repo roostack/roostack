@@ -186,11 +186,10 @@ someone who visits on several days counts once each day.
 
 A **free roost.ac name** only gives public access to services from the
 **service registry**: if you've added a package of your own, its service
-will stay private on a roost.ac name. A few registry services that anyone
-can upload anything to, such as Zipline, are a favourite for hiding phishing,
-so Roostack Cloud only allows public access for them through roost.ac names
-and the relay for **approved accounts**. The service registry flags those, and
-says why.
+will stay private on a roost.ac name. Some apps that anyone can upload to are
+a favourite for hiding phishing. The service registry can flag one, saying
+why, and Roostack Cloud will then allow it to be public through a roost.ac
+name or the relay only for **approved accounts**.
 
 If you make one of these public, its page will say **Kept private** and why,
 and so will Home. Your choice stands: Roostack will make it public by itself
@@ -234,14 +233,15 @@ ones Roostack can check itself.
    *CGNAT*, common on mobile broadband and some fibre plans). Your router's
    status page shows its internet (WAN) address: if it starts with `100.`,
    or differs from what a "what is my IP" search says, you're behind CGNAT.
-   Ask your provider for a public address, or wait for public access
-   through a cloud server.
+   Ask your provider for a public address, or let visitors come in
+   [through a cloud server](#through-a-cloud-server-without-touching-your-router).
 
 !!! warning "Port 443 already used at home?"
 
     A router can forward port 443 to only one device. If another device at
-    home already has it, Roostack can't share it. Public access through a
-    cloud server, which needs no router changes, is planned.
+    home already has it, Roostack can't share it. [Visitors can come in
+    through a cloud server](#through-a-cloud-server-without-touching-your-router)
+    instead, which needs no router changes.
 
 ## What CrowdSec has stopped
 

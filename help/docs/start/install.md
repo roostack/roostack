@@ -97,10 +97,11 @@ short version.
 
     !!! note "A cloud server isn't at home"
 
-        Roostack's services are private: only for devices on your home
-        network (or a VPN into it). So a cloud server works best as an
-        extra server in a lab that has one at home, for example to keep
-        your backups away from home. Making services public comes later.
+        On a cloud server, Roostack's own pages are public, and so are most
+        services an Owner installs, unless you choose otherwise
+        ([On a cloud server](../services/public.md#on-a-cloud-server)). You
+        can run your whole lab on one, or add one to a lab at home, for
+        example to keep your backups away from home.
 
 ## Install Roostack
 

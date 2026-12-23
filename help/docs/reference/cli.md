@@ -128,8 +128,8 @@ the new package versions for the registry's maintainers to review.
 sudo roostack node join <code> [-name <name>]
 ```
 
-Joins this server to a lab, with a join code from the lab's **Settings →
-Servers**. See [Add a server](../servers/add.md).
+Joins this server to a lab, with a join code from the lab's **Servers**
+page. See [Add a server](../servers/add.md).
 
 ## Drives
 

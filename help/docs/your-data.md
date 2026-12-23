@@ -140,7 +140,7 @@ Also sent to Roostack Cloud, but not through the request log:
 
 | To | What, and when | Why |
 |---|---|---|
-| **The service registry** (`registry.roostack.cloud`) | Downloads only: the signed list of services every 4 hours and when you open **Add a service**, then the files of what you install. Nothing about your lab is sent | To offer services and their updates. Every file is checked against Roostack's signature |
+| **The service registry** (`registry.roostack.cloud`) | Downloads only: the signed list of services every hour and when you open **Add a service**, then the files of what you install. Nothing about your lab is sent | To offer services and their updates. Every file is checked against Roostack's signature |
 | **Roostack's updates** (`apt.roostack.cloud`) and **Debian's** (your server's Debian mirror) | Downloads, each night after the backup; the list of Roostack's releases every 6 hours | Updates, checked against Roostack's and Debian's signing keys |
 | **Container registries** (such as `docker.io`, `ghcr.io`) | Downloads of each service's images, exactly the versions its package names, and of Roostack's own web proxy (Caddy, from `ghcr.io/roostack/roostack-caddy`), exactly the version your Roostack release names | To run your services |
 | **Let's Encrypt** (or ZeroSSL, if it can't) | The lab's email address (from setup) and the names on the certificate | HTTPS certificates |

@@ -8,7 +8,7 @@ backup plan.
 
 If the app you want isn't in the list of services, you can write its
 package yourself. It's a YAML file, usually under 100 lines, and the
-three in Roostack's [service registry](https://github.com/roostack/services)
+ones in Roostack's [service registry](https://github.com/roostack/services)
 make good starting points.
 
 This section is for technical users: you'll need to be at home with

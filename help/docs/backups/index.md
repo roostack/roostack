@@ -94,7 +94,7 @@ its backups. Where it can't delete them, it may still **hide** them or
 **overwrite** their files. Backblaze B2, and online storage that keeps old
 versions, keep what was there, so Roostack can put it back.
 
-1. First, remove the server from your lab (Settings → Servers) or wipe it
+1. First, remove the server from your lab (on the **Servers** page) or wipe it
    so that it can't change anything again.
 2. On its Backups page, open **Manage** on the backup, then **Bring back
    what was hidden or changed…**
@@ -166,7 +166,7 @@ main backup (its other backups will continue meanwhile).
       key isn't allowed to (in AWS's terms, a policy without
       `s3:DeleteObjectVersion`). It checks when a backup is added there,
       when the key changes, and weekly. When you remove a
-      server, Settings → Servers lists the shared keys and passwords it
+      server, the **Servers** page lists the shared keys and passwords it
       still holds; change an account's key under **Manage** on a backup
       there.
     - **Going back to a time:** Roostack lists every version of the files

@@ -142,9 +142,16 @@ already off. Change any of this later in **Settings → Remote access**
 
     Keys only is one file, `/etc/ssh/sshd_config.d/10-roostack.conf`
     (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`,
-    `PermitRootLogin no`), checked with `sshd -t` before SSH reloads. What
+    `PermitRootLogin no`), checked with `sshd -t` before SSH reloads (the old file is put back
+    if sshd refuses it, and logged-in sessions stay connected). What
     Roostack reports is what sshd really does (`sshd -T`), so a file of
-    your own that turns passwords back on shows up too. A `Match` block
+    your own that turns passwords back on shows up too. Debian's
+    `sshd_config` reads that folder first and sshd keeps the first value it
+    reads, so Roostack's file wins over later ones such as cloud images'
+    `50-cloud-init.conf`. A key login counts only if sshd's own `Accepted
+    publickey` line says so (`_UID=0`,
+    `_EXE=/usr/lib/openssh/sshd-session`), for an account that still exists,
+    isn't `root`, and is in the `sudo` group. A `Match` block
     overrides that file for the connections it matches, so Roostack also
     asks `sshd -T -C` about connections from your home network, your other
     servers, and the internet, and from the addresses and users your
@@ -251,28 +258,8 @@ seconds, and then the page will open the home page by itself, ready for [your fi
 
 ??? note "For technical users"
 
-    **Opening the UI the first time.** The UI listens on `127.0.0.1:8480`
-    on the server only. During first-run setup, Roostack also serves the
-    setup pages, and only those, on port 8443 over HTTPS to the home
-    network (private addresses, opened in the firewall for them only), with
-    a self-signed certificate (`/var/lib/roostack/setup-tls.crt`). The
-    browser must use the server's address, not a name: a name gets
-    *421 Misdirected Request*, which stops other sites reaching the page
-    through a name pointed at your server (DNS rebinding). Once the Owner
-    exists, everything there needs the Owner signed in there; a session
-    from there doesn't work on Roostack's other pages, nor the other way
-    round. When setup is finished, or 24 hours after the Owner was made,
-    the listener will stop (when setup is finished, a few seconds later so
-    that the page saying so loads in full; reloading it after that won't
-    work), the firewall will close the port, the certificate will be deleted,
-    and everything signed in there will be signed out. Until the lab has an
-    address, the UI will then be reached with an SSH tunnel from your
-    computer, then
-    <http://127.0.0.1:8480>, which works during setup too:
-
-    ```bash
-    ssh -L 8480:127.0.0.1:8480 you@your-server
-    ```
+    The setup page, and opening Roostack through SSH, are described in
+    [Install Roostack](install.md#not-on-the-same-network).
 
     **The setup code** is shown when the package finishes installing (run
     `sudo /usr/share/roostack/installed-message` to see it again, with the
@@ -293,18 +280,3 @@ seconds, and then the page will open the home page by itself, ready for [your fi
 
     Settings from steps 3 to 6 will take effect together at the restart at
     the end so that you don't watch Roostack restart after every step.
-
-    **Keys only** is one file, `/etc/ssh/sshd_config.d/10-roostack.conf`,
-    with `PasswordAuthentication no`, `KbdInteractiveAuthentication no`,
-    and `PermitRootLogin no`. Debian's `sshd_config` reads that folder
-    first and sshd keeps the first value it reads, so it wins over later
-    files such as cloud images' `50-cloud-init.conf`. `roostack-agent`
-    checks each change with `sshd -t` (putting the old file back if sshd
-    refuses it) and then reloads SSH; logged-in sessions stay connected.
-    What Roostack shows and warns about is what sshd really does, from
-    `sshd -T`, so another file turning passwords back on is caught too
-    (a `Match` block isn't). The key check reads sshd's `Accepted
-    publickey` lines from the journal, only those journald says came from
-    root running sshd (`_UID=0`, `_EXE=/usr/lib/openssh/sshd-session`),
-    which nobody else can fake; the account must still exist, not be
-    root, and be in the `sudo` group.

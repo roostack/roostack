@@ -52,7 +52,7 @@ Roostack runs containers through the `roostack` user's own systemd manager (root
 ## Requirements
 
 - A dedicated machine running **Debian 13**, on x86_64 or ARM64 (ARM mini PCs and cloud servers that run Debian's own images). Raspberry Pi and Ubuntu 26.04 support are planned.
-- A domain you own, with a DNS provider Roostack supports, for HTTPS certificates: Cloudflare, Amazon Route 53, Porkbun, Gandi, GoDaddy, Namecheap, or Spaceship.
+- For web addresses with HTTPS, either a domain you own, with a DNS provider Roostack supports (Cloudflare, Amazon Route 53, Porkbun, Gandi, GoDaddy, Namecheap, or Spaceship), or a free roost.ac name through Roostack Cloud.
 
 ## Installing
 

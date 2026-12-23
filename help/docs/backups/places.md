@@ -6,7 +6,7 @@ should go. There are five kinds of place.
 ## A drive
 
 A **USB drive**, a **second disk** inside the server, or a **network share**
-(such as a folder on a NAS). Roostack lists the drives it can see, best
+(such as a folder on a NAS) that's already connected to the server. Roostack lists the drives it can see, best
 first, and the list updates by itself: plug a drive in and it will appear
 within a few seconds.
 
