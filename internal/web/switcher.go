@@ -118,7 +118,7 @@ func summarizeBackups(r *http.Request, n ServiceNode) (string, string) {
 	case !st.Configured:
 		return "Not set up", "problem"
 	case st.Last != nil && !st.Last.OK:
-		return "The last backup didn't finish", "problem"
+		return "The last backup had a problem", "problem"
 	case st.LastOK == nil:
 		return "Not backed up yet", "warn"
 	case manager.BackupStale(st.LastOK.Finished):

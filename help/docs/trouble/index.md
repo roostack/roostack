@@ -13,7 +13,7 @@ Backups aren't set up
 :   Until they are, a failed disk means losing everything. Set up
     [your backup plan](../backups/index.md).
 
-The last backup didn't finish / No backup has finished in the last two days
+The last backup had a problem / No backup has finished in the last two days
 :   The message says why. Often a backup drive that isn't plugged in, or a
     full disk. **View backups** shows the details; fix the cause, then
     **Back up now**.

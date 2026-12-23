@@ -146,7 +146,7 @@
     {{if .Running}}{{notice "info" (printf "%s… %s" (or .Step "Backing up") (percent .Progress))}}
     {{else if .Queued}}{{notice "info" "A backup is waiting to start."}}{{end}}
     {{with .Last}}{{if not .OK}}
-      {{notice "error" (printf "The last backup (%s) didn't finish: %s%s" (when .Finished) (firstLine .Error) (retryText $.Backup.Retry))}}
+      {{notice "error" (printf "The last backup (%s) had a problem: %s%s" (when .Finished) (firstLine .Error) (retryText $.Backup.Retry))}}
       {{with otherLines .Error}}<details class="plan-error"><summary>Details</summary><pre class="output">{{.}}</pre></details>{{end}}
     {{end}}{{end}}
     {{with .LastOK}}{{$w := whenParts .Finished}}
@@ -496,7 +496,7 @@
         {{end}}
         {{with .Last}}{{if .OK}}<p class="plan-ok"><span class="dot dot-{{if stale .Finished}}warn{{else}}ok{{end}}" aria-hidden="true"></span>Backed up {{when .Finished}}
           <span class="hint">· {{.FilesNew}} new or changed files, {{bytes .DataAdded}} added</span></p>
-        {{- else}}<p class="error"><span class="dot dot-problem" aria-hidden="true"></span>The last backup here ({{when .Finished}}) didn't finish: {{firstLine .Error}}{{retryText $e.Retry}}</p>
+        {{- else}}<p class="error"><span class="dot dot-problem" aria-hidden="true"></span>The last backup here ({{when .Finished}}) had a problem: {{firstLine .Error}}{{retryText $e.Retry}}</p>
           {{- with otherLines .Error}}<details class="plan-error"><summary>Details</summary><pre class="output">{{.}}</pre></details>{{end}}{{end}}
         {{- else}}<p class="hint">Not backed up here yet: the first backup will run {{if $.Plan.Next.IsZero}}tonight{{else}}{{when $.Plan.Next}}{{end}}.</p>{{end}}
         {{if or .Stored (ge .Free 0) .Lab .Cloud}}<p class="hint plan-space">

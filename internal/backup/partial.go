@@ -29,15 +29,15 @@ type ServiceFailure struct {
 	Err error
 }
 
-// Error is one line, as the UI shows a backup error's first.
+// Error is one line, as the UI shows a backup error's first. Why a
+// database couldn't be copied is in the run's log.
 func (e *PartialError) Error() string {
 	var out []string
 	for _, f := range e.Failed {
 		if u, ok := f.Err.(*UnreadableError); ok {
 			out = append(out, fmt.Sprintf("the backup of %s is missing %s", snapshotTitle(f.Service), u.what()))
 		} else {
-			out = append(out, fmt.Sprintf("%s wasn't backed up because its database couldn't be copied (%s)",
-				f.Service, strings.Join(strings.Fields(f.Err.Error()), " ")))
+			out = append(out, f.Service+" wasn't backed up because its database couldn't be copied")
 		}
 	}
 	return strings.Join(out, "; ")

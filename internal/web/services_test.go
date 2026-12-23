@@ -653,7 +653,7 @@ func TestServers(t *testing.T) {
 	fm.backups = &fakeBackups{status: backup.Status{Configured: true, Progress: -1,
 		Last: &store.BackupRun{OK: false, Error: "repository locked"}}}
 	fm.settings = &fakeSetup{ssh: "lan"}
-	if _, body := h.get("/partials/home"); !strings.Contains(body, "The last backup on vps didn&#39;t finish: repository locked") ||
+	if _, body := h.get("/partials/home"); !strings.Contains(body, "The last backup on vps had a problem: repository locked") ||
 		!strings.Contains(body, `href="/settings/servers/n-9876543210/backups"`) {
 		t.Errorf("home should flag vps's backups:\n%s", body)
 	}

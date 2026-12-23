@@ -55,11 +55,11 @@ func TestBackupCard(t *testing.T) {
 	if body := card(); !strings.Contains(body, "couldn&#39;t reach vps&#39;s disk in 2m0s Roostack will try again "+words.When(at)+".") {
 		t.Errorf("retry on the card:\n%s", body)
 	}
-	if _, body := h.get("/partials/home"); strings.Contains(body, "The last backup didn") {
+	if _, body := h.get("/partials/home"); strings.Contains(body, "The last backup had a problem") {
 		t.Error("no attention item while a retry is planned")
 	}
 	fb.status.Retry = nil
-	if _, body := h.get("/partials/home"); !strings.Contains(body, "The last backup didn") {
+	if _, body := h.get("/partials/home"); !strings.Contains(body, "The last backup had a problem") {
 		t.Error("once the retries are over, it needs attention")
 	}
 	fb.status.Retry = &backup.Retry{Drive: true}

@@ -86,9 +86,11 @@ func TestFailedDumpLeavesOutOnlyItsService(t *testing.T) {
 		if !errors.As(got.err, &p) || len(p.Failed) != 1 || p.Failed[0].Service != "a" {
 			t.Fatalf("%s: %v, want a's failure", where, got.err)
 		}
-		if msg := got.err.Error(); !strings.HasPrefix(msg, "a wasn't backed up because its database couldn't be copied (") ||
-			!strings.Contains(msg, "pg_dump: error: permission denied") || strings.Contains(msg, "\n") {
+		if msg := got.err.Error(); msg != "a wasn't backed up because its database couldn't be copied" {
 			t.Errorf("%s: %q", where, msg)
+		}
+		if why := p.Failed[0].Err.Error(); !strings.Contains(why, "permission denied") {
+			t.Errorf("%s: the reason, for the log: %q", where, why)
 		}
 		if got.sum == nil || !slices.Equal(got.sum.Services, []string{"b", "c"}) {
 			t.Errorf("%s: summary %+v, want b and c", where, got.sum)

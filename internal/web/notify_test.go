@@ -50,7 +50,7 @@ func TestNotifyProblems(t *testing.T) {
 		t.Fatalf("too new to email: %+v", fm.sent)
 	}
 	h.notify(ctx, t0.Add(11*time.Minute))
-	if len(fm.sent) != 1 || !strings.HasPrefix(fm.sent[0].Subject, "[") || !strings.Contains(fm.sent[0].Subject, "Needs attention: The last backup didn't finish") ||
+	if len(fm.sent) != 1 || !strings.HasPrefix(fm.sent[0].Subject, "[") || !strings.Contains(fm.sent[0].Subject, "Needs attention: The last backup had a problem") ||
 		!strings.Contains(fm.sent[0].Body, "https://roost.lab.example.com/backups") || fm.sent[0].To[0] != "sam@example.com" {
 		t.Fatalf("first email: %+v", fm.sent)
 	}

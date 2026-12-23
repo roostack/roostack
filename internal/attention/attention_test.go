@@ -232,7 +232,7 @@ func TestBackupItems(t *testing.T) {
 		t.Errorf("tried again soon: not yet: %+v", it)
 	}
 	b.st.Retry = nil
-	if it := find(lab.For(ctx, owner()), "backup-failed:n-1"); it == nil || it.Text != "The last backup didn't finish: no space left on device" {
+	if it := find(lab.For(ctx, owner()), "backup-failed:n-1"); it == nil || it.Text != "The last backup had a problem: no space left on device" {
 		t.Errorf("failed: %+v", it)
 	}
 	b.st.Retry = &backup.Retry{Drive: true}

@@ -177,7 +177,7 @@ Network=roostack-immich.network</code></pre>
 			{"Warning", "Should be dealt with soon. Options link= and linkText= add a link.", `
 {{notice "warn" "Backups are only stored on this server." "link=/backups" "linkText=Improve backups"}}`},
 			{"Error", "Something is broken.", `
-{{notice "error" "The last backup didn't finish: the disk is full."}}`},
+{{notice "error" "The last backup had a problem: the disk is full."}}`},
 			{"With a list", "noticeList KIND TEXT ITEMS: a notice whose text leads into a list (each item plain text, which may be long and technical: it wraps anywhere). For several things to read before deciding, such as what a package of your own asks for.", `
 {{noticeList "warn" "It asks for things packages from the service registry can't have:" .PolicyProblems}}`},
 			{"The registry's words", "blockquote.registry-says: the service registry's own reason, quoted after a notice that leads into it, such as why it flags a package as needing Roostack Cloud's approval for roost.ac (SPEC.md §6.11).", `

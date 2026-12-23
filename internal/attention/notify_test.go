@@ -69,8 +69,8 @@ func TestNotifierFollowsProblems(t *testing.T) {
 		t.Fatalf("sent %d", len(fm.sent))
 	}
 	m := fm.sent[0]
-	if !slices.Equal(m.To, []string{"sam@example.com"}) || m.Subject != "[Smith family] Needs attention: The last backup didn't finish: boom" ||
-		m.Body != "Hello sam,\n\nNeeds attention:\n\n- The last backup didn't finish: boom\n  https://roost.lab.example.com/backups\n\n"+
+	if !slices.Equal(m.To, []string{"sam@example.com"}) || m.Subject != "[Smith family] Needs attention: The last backup had a problem: boom" ||
+		m.Body != "Hello sam,\n\nNeeds attention:\n\n- The last backup had a problem: boom\n  https://roost.lab.example.com/backups\n\n"+
 			"-- \nRoostack, for Smith family.\nChoose which emails you get: https://roost.lab.example.com/account/notifications\n" {
 		t.Errorf("email: %+v", m)
 	}
@@ -85,7 +85,7 @@ func TestNotifierFollowsProblems(t *testing.T) {
 	if n.Notify(ctx, t0.Add(26*time.Hour)); len(fm.sent) != 2 {
 		t.Error("fixed only once it has stayed fixed")
 	}
-	if n.Notify(ctx, t0.Add(26*time.Hour+11*time.Minute)); len(fm.sent) != 3 || fm.sent[2].Subject != "[Smith family] Fixed: The last backup didn't finish: boom" {
+	if n.Notify(ctx, t0.Add(26*time.Hour+11*time.Minute)); len(fm.sent) != 3 || fm.sent[2].Subject != "[Smith family] Fixed: The last backup had a problem: boom" {
 		t.Errorf("fixed: %+v", fm.sent[len(fm.sent)-1])
 	}
 }
@@ -284,7 +284,7 @@ func TestNotifierKeepsUnsent(t *testing.T) {
 	fm.sent, fm.failFor = nil, nil
 	n.Notify(ctx, t0.Add(26*time.Minute))
 	if len(fm.sent) != 1 || strings.Count(fm.sent[0].Body, "kim's password was reset") != 1 ||
-		strings.Count(fm.sent[0].Body, "The last backup didn't finish: boom") != 1 {
+		strings.Count(fm.sent[0].Body, "The last backup had a problem: boom") != 1 {
 		t.Fatalf("sam's next email: %+v", fm.sent)
 	}
 	if n.Notify(ctx, t0.Add(27*time.Minute)); len(fm.sent) != 1 {

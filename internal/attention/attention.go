@@ -557,7 +557,7 @@ func (lab *Lab) backups(ctx context.Context, m Server, n Node, owner bool, l *Li
 	case lost:
 	case st.Last != nil && !st.Last.OK:
 		l.add(Item{Key: "backup-failed:" + m.ID, Level: Problem,
-			Text: "The last backup" + m.on() + " didn't finish: " + words.FirstLine(st.Last.Error) + RetryText(st.Retry),
+			Text: "The last backup" + m.on() + " had a problem: " + words.FirstLine(st.Last.Error) + RetryText(st.Retry),
 			Link: link, LinkText: "View backups"})
 	}
 	// Extra copies (a first one is made with the next backup).
@@ -567,7 +567,7 @@ func (lab *Lab) backups(ctx context.Context, m Server, n Node, owner bool, l *Li
 		case c.Last != nil && !c.Last.OK && retrySoon(c.Retry):
 		case c.Last != nil && !c.Last.OK:
 			l.add(Item{Key: "copy-failed:" + m.ID + ":" + c.Name, Level: Warning,
-				Text: "The last copy of backups" + m.on() + " to " + c.Title + " didn't finish: " + words.FirstLine(c.Last.Error) + RetryText(c.Retry),
+				Text: "The last copy of backups" + m.on() + " to " + c.Title + " had a problem: " + words.FirstLine(c.Last.Error) + RetryText(c.Retry),
 				Link: link, LinkText: "View backups"})
 		case c.LastOK != nil && manager.BackupStale(c.LastOK.Finished):
 			l.add(Item{Key: "copy-stale:" + m.ID + ":" + c.Name, Level: Warning,
