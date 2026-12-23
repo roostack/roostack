@@ -1481,6 +1481,7 @@ Either way, **services will get their email settings from Roostack** rather than
 - Each email says what happened, what Roostack already tried, and what to do, with a link to the page (the "needs attention" sentence, plus detail). Plain text, and HTML beside it since 2026-10-22 (below); no tracking.
 - Security emails go straight away, without waiting or grouping.
 - Members never get lab problems: they can't act on them.
+- **Without email,** Needs attention tells Owners so (information) once the lab's first backup has finished, and Settings → Email's card is a warning, until email is set up or an Owner chooses **Don't use email** there (the setting `email.unused`, cleared when email is set up).
 
 *Configurability (proposed):* each person chooses, on their account page, which **groups** they get (Problems, Waiting for you, Security, Weekly summary), with the defaults above; Security about their own account can't be turned off. Per-event switches considered and not proposed: too many choices for the people Roostack is for; groups cover "too much email". Owners can see who gets what on Settings → Email. Later: other channels (ntfy or similar push) as another way to receive the same notifications.
 

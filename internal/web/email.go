@@ -30,6 +30,40 @@ type MailSender interface {
 	Send(ctx context.Context, msg mail.Message) error
 }
 
+// emailUnusedKey is "yes" once an Owner chose to go without email, until
+// it's set up.
+const emailUnusedKey = "email.unused"
+
+// emailUnused reports whether an Owner chose to go without email.
+func (s *Server) emailUnused(ctx context.Context) bool {
+	v, _ := s.Store.Setting(ctx, emailUnusedKey)
+	return v == "yes"
+}
+
+// emailMissing reports whether Roostack can't send email and no Owner has
+// chosen that: Needs attention and the Email card say so.
+func (s *Server) emailMissing(ctx context.Context) bool {
+	if s.Mail == nil {
+		return false
+	}
+	m, _ := s.Mail.Settings()
+	return !m.Configured() && !s.emailUnused(ctx)
+}
+
+// emailUnusedSubmit is "Don't use email", while it isn't set up.
+func (s *Server) emailUnusedSubmit(w http.ResponseWriter, r *http.Request) {
+	if !s.emailMissing(r.Context()) {
+		redirect(w, r, "/settings/email")
+		return
+	}
+	if err := s.Store.SetSetting(r.Context(), emailUnusedKey, "yes"); err != nil {
+		s.serverError(w, err)
+		return
+	}
+	s.Store.Audit(r.Context(), currentUser(r), "email", "chose not to use email")
+	redirect(w, r, "/settings/email")
+}
+
 func (s *Server) emailPage(w http.ResponseWriter, r *http.Request) {
 	s.renderEmail(w, r, nil)
 }
@@ -49,6 +83,7 @@ func (s *Server) renderEmail(w http.ResponseWriter, r *http.Request, extra map[s
 		m.From = "no_reply@" + s.Domain
 	}
 	data["Mail"], data["HasPassword"] = m, hasPassword
+	data["Missing"], data["Unused"] = s.emailMissing(r.Context()), !m.Configured() && s.emailUnused(r.Context())
 	data["TestTo"], data["Saved"] = currentUser(r).Email, r.URL.Query().Get("saved")
 	// Who gets what: each person's address and groups, and how those
 	// getting problems stand with Roostack Cloud (SPEC.md §6.6).
@@ -160,6 +195,9 @@ func (s *Server) emailViaCloud(w http.ResponseWriter, r *http.Request) {
 func (s *Server) emailSaved(w http.ResponseWriter, r *http.Request, before, after config.Mail) {
 	if s.Manager != nil {
 		s.Manager.SetMailReady(after.Configured())
+	}
+	if after.Configured() {
+		s.Store.SetSetting(r.Context(), emailUnusedKey, "")
 	}
 	if !before.Configured() && after.Configured() {
 		redirect(w, r, "/settings/email?saved=ready")

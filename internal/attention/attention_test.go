@@ -480,3 +480,23 @@ func TestVPNNewSettings(t *testing.T) {
 		t.Errorf("%+v", it)
 	}
 }
+
+// While email isn't set up, Owners are told once a backup has finished.
+func TestNoEmailItem(t *testing.T) {
+	ctx := context.Background()
+	lab, _, fn := newLab()
+	if find(lab.For(ctx, owner()), "no-email") != nil {
+		t.Error("said although email is set up or not wanted")
+	}
+	lab.NoEmail = true
+	if it := find(lab.For(ctx, owner()), "no-email"); it == nil || it.Level != Info || it.Link != "/settings/email" {
+		t.Errorf("for the Owner: %+v", it)
+	}
+	if find(lab.For(ctx, admin()), "no-email") != nil || find(lab.For(ctx, member()), "no-email") != nil {
+		t.Error("only Owners can set email up")
+	}
+	fn.backups.st.LastOK = nil
+	if find(lab.For(ctx, owner()), "no-email") != nil {
+		t.Error("said before the first backup has finished")
+	}
+}

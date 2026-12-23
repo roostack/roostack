@@ -70,6 +70,14 @@ doesn't arrive, look in your spam folder; if Roostack shows an error, it
 will say which step failed (reaching the server, the password, or the
 sender address).
 
+## Going without email { #without }
+
+Until email is set up, Home will say so to Owners under **Needs
+attention** once the first backup has finished, since nobody will hear
+about a failed backup unless they look. If you don't want email, choose
+**Don't use email** in **Settings → Email** and it will stop asking. You
+can still set email up there later.
+
 ## Services' email
 
 Some services send email of their own, such as Forgejo's notifications

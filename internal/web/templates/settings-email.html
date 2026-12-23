@@ -10,6 +10,7 @@
   {{- else if .Saved}}{{notice "ok" "Saved. Send a test email to check it works."}}{{end}}
   {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
   {{if and (eq .Mail.Via "cloud") (not .CloudLinked)}}{{notice "warn" "Email is set to go through Roostack Cloud, but this lab isn't linked to it, so Roostack can't send email until you link it again or choose your own mail server."}}{{end}}
+  {{if .Unused}}{{notice "info" "This lab doesn't use email, as an Owner chose, so problems will only show on Home. To start using it, set it up here."}}{{end}}
   {{with .Mail}}
   <form method="post" action="/settings/email" data-via="{{if eq .Via "cloud"}}cloud{{else}}own{{end}}" x-data="{ via: $el.dataset.via }">
     <fieldset>
@@ -52,6 +53,13 @@
   </form>
   {{end}}
 </section>
+{{if .Missing}}
+<section class="card section" id="unused">
+  <h2>Don't use email</h2>
+  <p>Roostack will stop asking you to set it up. You'll only hear about a problem, such as a failed backup, if you look at Home.</p>
+  {{confirm "/settings/email/unused" "Go without email? Roostack won't be able to tell anyone when a backup fails or a service stops working. You can set email up here later." "Don't use email" "secondary"}}
+</section>
+{{end}}
 <section class="card section" id="test">
   <h2>Send a test email</h2>
   {{with .TestSent}}{{notice "ok" (printf "Sent to %s. If it doesn't arrive in a few minutes, look in the spam folder." .)}}{{end}}

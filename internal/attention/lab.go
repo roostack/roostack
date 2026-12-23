@@ -41,6 +41,9 @@ type Lab struct {
 	LabName, Domain, UIHost string
 	OldAddress              *config.OldAddress
 	Maintenance             config.Maintenance
+	// NoEmail: Roostack can't send email, and no Owner has chosen to go
+	// without it (Settings → Email).
+	NoEmail bool
 	// RestorePending says a restored lab's services' databases are still
 	// being put back.
 	RestorePending func() bool

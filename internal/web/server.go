@@ -726,6 +726,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("POST /settings/history/delete", s.requireOwner(s.historyDeleteSubmit))
 	mux.Handle("GET /settings/email", s.requireOwner(s.emailPage))
 	mux.Handle("POST /settings/email", s.requireOwner(s.emailSubmit))
+	mux.Handle("POST /settings/email/unused", s.requireOwner(s.emailUnusedSubmit))
 	mux.Handle("POST /settings/email/test", s.requireOwner(s.emailTestSubmit))
 	mux.Handle("GET /appearance", s.require(auth.ManageServices, s.appearancePage))
 	mux.Handle("GET /settings/storage", s.requireOwner(s.storagePage))

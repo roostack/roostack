@@ -150,8 +150,10 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 			set("email", "Sends through Roostack Cloud", "ok")
 		} else if m.Configured() {
 			set("email", "Sends from "+m.From, "ok")
+		} else if s.emailMissing(r.Context()) {
+			set("email", "Not set up: Roostack can't send email", "warn")
 		} else {
-			set("email", "Not set up: Roostack can't send email", "")
+			set("email", "Not used, as an Owner chose", "")
 		}
 	}
 	if s.server(r) != nil {

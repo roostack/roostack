@@ -516,6 +516,14 @@ func (lab *Lab) backups(ctx context.Context, m Server, n Node, owner bool, l *Li
 			Link: link, LinkText: "What to do"})
 		return
 	}
+	// Without email, nobody hears of a failed backup unless they look, so
+	// Owners are told once there's a backup to fail. Choosing to go without
+	// email ends it.
+	if owner && m.This && lab.NoEmail && st.LastOK != nil {
+		l.add(Item{Key: "no-email", Level: Info,
+			Text: "Email isn't set up, so you'll only hear about a failed backup or another problem if you look here.",
+			Link: "/settings/email", LinkText: "Set up email"})
+	}
 	// The main backup's server left the lab: its nightly backups there
 	// fail until it has a new place, so say why at once rather than each
 	// failure.
