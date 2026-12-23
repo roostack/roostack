@@ -413,6 +413,33 @@ func TestClaimKeepsEarlier(t *testing.T) {
 	}
 }
 
+// TestClaimAgainFails: claiming the name in use again (a retry, or for new
+// credentials) and failing to use it never gives the working address back,
+// nor forgets the name kept from the switch before.
+func TestClaimAgainFails(t *testing.T) {
+	ctx := context.Background()
+	f, s, _ := fakeCloud(t)
+	var useErr error
+	s.UseName = func(context.Context, cloudapi.NameClaim) error { return useErr }
+	link(t, f, s, "")
+	for _, name := range []string{"smiths", "jones"} {
+		if err := s.ClaimName(ctx, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	useErr = errors.New("couldn't restart")
+	if err := s.ClaimName(ctx, "jones"); err == nil {
+		t.Fatal("no error")
+	}
+	if k := s.st.Kept; s.Status().Address != "jones.roost.test" || k == nil || k.Name != "smiths.roost.test" ||
+		len(f.Released) != 0 || s.st.GiveBack != "" {
+		t.Errorf("address %q, kept %+v, released %v, give back %q", s.Status().Address, k, f.Released, s.st.GiveBack)
+	}
+	if s.Status().AddressError == "" {
+		t.Error("the failure isn't shown")
+	}
+}
+
 // fakeWG is the agent's WireGuard for the relay.
 type fakeWG struct {
 	applied []agent.WireGuard

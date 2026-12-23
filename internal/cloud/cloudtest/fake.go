@@ -698,10 +698,15 @@ func (f *Fake) labAPI(w http.ResponseWriter, r *http.Request, rt cloudapi.Route)
 		}
 		c := &claimed{fqdn: req.Name + "." + f.NameSuffix, user: hex.EncodeToString(serial().Bytes()[:8]),
 			pass: hex.EncodeToString(serial().Bytes()), sub: hex.EncodeToString(serial().Bytes()[:8])}
-		// The earlier name kept, as Cloud keeps it: one at most.
+		// The earlier name kept, as Cloud keeps it: one at most. Claiming
+		// the name in use again leaves it kept, and says so.
 		prev := f.names[id]
-		delete(f.kept, id)
 		var kept *cloudapi.KeptName
+		if k := f.kept[id]; k != nil && prev != nil && prev.fqdn == c.fqdn {
+			kept = &cloudapi.KeptName{Name: k.fqdn, Until: time.Now().Add(cloudapi.KeptFor)}
+		} else {
+			delete(f.kept, id)
+		}
 		if req.KeepEarlier && !f.NoKeep && prev != nil && prev.fqdn != c.fqdn {
 			f.kept[id] = prev
 			kept = &cloudapi.KeptName{Name: prev.fqdn, Until: time.Now().Add(cloudapi.KeptFor)}
