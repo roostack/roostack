@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -153,6 +154,45 @@ func (m *movingServer) PruneData(_ context.Context, _ string, dir int, keep []st
 		}
 	}
 	return nil
+}
+
+// Its lists are JSON too, and what differs is what has other data.
+func (m *movingServer) ListFiles(_ context.Context, _ string, dir int, w io.Writer) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return json.NewEncoder(w).Encode(m.data[dir])
+}
+func (m *movingServer) StartCopy(ctx context.Context, name string, dir int, list io.Reader) error {
+	io.Copy(io.Discard, list)
+	return m.PruneData(ctx, name, dir, nil)
+}
+func (m *movingServer) CompareData(ctx context.Context, name string, dir int, list io.Reader, names io.Writer) error {
+	var want map[string]file
+	if err := json.NewDecoder(list).Decode(&want); err != nil {
+		return err
+	}
+	io.Copy(io.Discard, list)
+	m.PruneData(ctx, name, dir, slices.Collect(maps.Keys(want)))
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for p, f := range want {
+		if have, ok := m.staged[dir][p]; !ok || have.Data != f.Data {
+			io.WriteString(names, "./"+p+"\x00")
+		}
+	}
+	_, err := io.WriteString(names, "\x00")
+	return err
+}
+func (m *movingServer) ExportFiles(_ context.Context, _ string, dir int, names io.Reader, w io.Writer) error {
+	out := map[string]file{}
+	m.mu.Lock()
+	err := node.ReadNames(names, func(p string) error {
+		p = strings.TrimPrefix(p, "./")
+		out[p] = m.data[dir][p]
+		return nil
+	})
+	m.mu.Unlock()
+	return errors.Join(err, json.NewEncoder(w).Encode(out))
 }
 func (m *movingServer) CommitData(_ context.Context, _ string, why kept.Why) ([]string, error) {
 	if err := m.did("commit"); err != nil {

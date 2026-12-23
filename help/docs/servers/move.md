@@ -37,9 +37,13 @@ copies**, with its size. **Delete** it once you're sure you don't.
 ??? note "For technical users"
 
     **Copy directly** streams the service's folders from the old server to
-    the new one over the lab's network while it runs, then stops it, copies
-    what changed (including deletions) and its Podman secrets, and switches
-    the instance's `host`. **Through a backup** runs a fresh backup, then the
+    the new one over the lab's network while it runs, then stops it and
+    compares the files on both servers (kind, owner, permissions, size, and
+    time to the second, whatever their dates say). It copies what differs,
+    deletes what's gone from the old server, and compares again before
+    continuing. Then it copies the service's Podman secrets and switches the
+    instance's `host`. Both servers need Roostack from 24 December 2026 or
+    later. **Through a backup** runs a fresh backup, then the
     controller streams the service's folders out of it (`restic dump`, with
     the recovery key) to the new server, which loads the database dumps.
 

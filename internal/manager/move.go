@@ -1,11 +1,14 @@
 package manager
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 	"time"
 
 	"roostack.cloud/roostack/internal/activity"
@@ -19,19 +22,17 @@ import (
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/usererr"
+	"roostack.cloud/roostack/internal/words"
 	"roostack.cloud/roostack/units"
 )
 
 // Moving a service to another server by copying its data directly
-// (SPEC.md §10.10): copy while it runs, stop it, copy what changed, bring
+// (SPEC.md §10.10): copy while it runs, stop it, copy what differs, bring
 // its secrets, then switch where it runs. The old server's copy is kept.
 
 // dataDirs is how many data folders a service has on every server
 // (node.Local.DataDirs: its services folder and its media folder).
 const dataDirs = 2
-
-// mtimeMargin covers files changed in the same second as the first copy.
-const mtimeMargin = 2 * time.Second
 
 // MoveInfo describes a possible move, for the move page.
 type MoveInfo struct {
@@ -143,8 +144,15 @@ func (m *Manager) prepareMove(ctx context.Context, name, to, way string) (func(c
 		}
 	}
 	var target store.BackupTarget
+	var sync [2]node.DataSyncer // from's and to's
 	switch way {
 	case MoveCopy:
+		for i, id := range []string{from, to} {
+			if sync[i] = node.SyncerOf(node.Capability(m.node(id), node.Node.Mover)); sync[i] == nil {
+				return nil, usererr.New("%s has an older Roostack, which can't check that a direct copy is complete. "+
+					"Update Roostack on it first, or move %s through a backup.", m.serverName(id), p.Title)
+			}
+		}
 	case MoveBackup:
 		t, _, ok := m.BackupTargetOf(ctx, from)
 		if !ok || t.Provider == destination.Setup || m.node(from).Backups() == nil {
@@ -163,7 +171,7 @@ func (m *Manager) prepareMove(ctx context.Context, name, to, way string) (func(c
 		if way == MoveBackup {
 			err = j.moveViaBackup(ctx, target)
 		} else {
-			err = j.moveDirectly(ctx)
+			err = j.moveDirectly(ctx, sync[0], sync[1])
 		}
 		if err != nil {
 			m.Log.Error("moving a service", "service", name, "err", err)
@@ -173,34 +181,70 @@ func (m *Manager) prepareMove(ctx context.Context, name, to, way string) (func(c
 	}, nil
 }
 
-// moveDirectly copies the service's data while it runs, stops it, copies
-// what changed since, and finishes the move.
-func (j *transferJob) moveDirectly(ctx context.Context) (err error) {
+// moveDirectly copies the service's data while it runs, stops it, brings
+// what differs since, and finishes the move (node/datasync.go).
+func (j *transferJob) moveDirectly(ctx context.Context, src, dst node.DataSyncer) (err error) {
 	defer func() { j.startAgainIfFailed(ctx, err) }()
-	first := time.Now().Add(-mtimeMargin)
 	j.act.Step("Copying %s's data to %s while it keeps running", j.title, j.m.nameOf(j.to))
 	for dir := range dataDirs {
-		if err := copyData(ctx, j.src, j.dst, j.name, dir, time.Time{}); err != nil {
+		err := pipe(ctx, func(w io.Writer) error { return src.ListFiles(ctx, j.name, dir, w) },
+			func(r io.Reader) error { return dst.StartCopy(ctx, j.name, dir, r) })
+		if err != nil {
+			return err
+		}
+		err = pipe(ctx, func(w io.Writer) error { return j.src.ExportData(ctx, j.name, dir, time.Time{}, w) },
+			func(r io.Reader) error { return j.dst.ImportData(ctx, j.name, dir, r, 0) })
+		if err != nil {
 			return err
 		}
 	}
 	if err := j.stop(ctx); err != nil {
 		return err
 	}
-	j.act.Step("Copying what changed since")
+	j.act.Step("Copying what changed since, and checking that nothing is missing")
 	for dir := range dataDirs {
-		if err := copyData(ctx, j.src, j.dst, j.name, dir, first); err != nil {
-			return err
-		}
-		keep, err := j.src.ListData(ctx, j.name, dir)
-		if err != nil {
-			return err
-		}
-		if err := j.dst.PruneData(ctx, j.name, dir, keep); err != nil {
+		if err := j.copyDifferences(ctx, src, dst, dir); err != nil {
 			return err
 		}
 	}
 	return j.finishMove(ctx)
+}
+
+// copyDifferences makes the copy of a data folder of the stopped service
+// the same as the original, and fails if it still isn't after that.
+func (j *transferJob) copyDifferences(ctx context.Context, src, dst node.DataSyncer, dir int) error {
+	for try := 0; ; try++ {
+		var names bytes.Buffer
+		err := pipe(ctx, func(w io.Writer) error { return src.ListFiles(ctx, j.name, dir, w) },
+			func(r io.Reader) error { return dst.CompareData(ctx, j.name, dir, r, &names) })
+		if err != nil {
+			return err
+		}
+		differ := 0
+		var first []string
+		err = node.ReadNames(bytes.NewReader(names.Bytes()), func(name string) error {
+			if differ++; differ <= 3 {
+				first = append(first, strconv.Quote(strings.TrimPrefix(name, "./")))
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if differ == 0 {
+			return nil
+		}
+		if try > 0 {
+			return fmt.Errorf("%d of %s's files on %s still differ from the ones on %s after copying them again, such as %s",
+				differ, j.title, j.m.nameOf(j.to), j.m.nameOf(j.from), words.And(first))
+		}
+		j.act.Printf("%d files and folders changed", differ)
+		err = pipe(ctx, func(w io.Writer) error { return src.ExportFiles(ctx, j.name, dir, &names, w) },
+			func(r io.Reader) error { return j.dst.ImportData(ctx, j.name, dir, r, 0) })
+		if err != nil {
+			return err
+		}
+	}
 }
 
 // ownSecrets keeps only the secrets the service's generated files use. The
@@ -405,12 +449,6 @@ func pipe(ctx context.Context, write func(io.Writer) error, read func(io.Reader)
 		werr = fmt.Errorf("the receiving side stopped before the end of the data: %w", werr)
 	}
 	return errors.Join(werr, err)
-}
-
-// copyData streams one data folder from one server to the other.
-func copyData(ctx context.Context, src, dst node.Mover, name string, dir int, since time.Time) error {
-	return pipe(ctx, func(w io.Writer) error { return src.ExportData(ctx, name, dir, since, w) },
-		func(r io.Reader) error { return dst.ImportData(ctx, name, dir, r, 0) })
 }
 
 // switchHost places the service on another server: its routes get ports

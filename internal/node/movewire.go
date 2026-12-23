@@ -224,25 +224,32 @@ func dirOf(r *http.Request) int {
 	return d
 }
 
-// moveRoutes serves Mover on the lab API. The data itself goes as a tar
-// stream, out and in, straight on mux.
-func (s *Server) moveRoutes(mux *http.ServeMux, handle handleFunc) {
-	mover := offered(s.Node.Mover)
-	stream := func(pattern string, fn func(w http.ResponseWriter, r *http.Request, mv Mover) error) {
+// streamRoute returns a function that adds routes needing one of the node's
+// capabilities (get finds it), as capRoute does, for data that goes as a
+// stream straight on mux.
+func streamRoute[T any](s *Server, mux *http.ServeMux, get func() (T, bool)) func(pattern string, fn func(w http.ResponseWriter, r *http.Request, x T) error) {
+	return func(pattern string, fn func(w http.ResponseWriter, r *http.Request, x T) error) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if !s.fromController(w, r) {
 				return
 			}
-			mv, ok := mover()
+			x, ok := get()
 			if !ok {
 				writeErr(w, ErrNotFound)
 				return
 			}
-			if err := fn(w, r, mv); err != nil {
+			if err := fn(w, r, x); err != nil {
 				writeErr(w, err)
 			}
 		})
 	}
+}
+
+// moveRoutes serves Mover on the lab API. The data itself goes as a tar
+// stream, out and in, straight on mux.
+func (s *Server) moveRoutes(mux *http.ServeMux, handle handleFunc) {
+	mover := offered(s.Node.Mover)
+	stream := streamRoute(s, mux, mover)
 	stream("GET /v1/services/{service}/data", func(w http.ResponseWriter, r *http.Request, mv Mover) error {
 		var since time.Time
 		if v := r.URL.Query().Get("since"); v != "" {
