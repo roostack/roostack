@@ -4,7 +4,7 @@
 <div class="live" hx-get="/partials/home" hx-trigger="{{if .Loading}}load, {{end}}every 10s [document.visibilityState === 'visible'], visibilitychange[document.visibilityState === 'visible'] from:document" hx-swap="innerHTML">
   {{if .Loading}}
   {{/* Until the live part arrives (homePage). */}}
-  <div class="page-head"><div><h1>{{.Greeting}}</h1><p class="lede" aria-live="polite">Checking on your services and servers…</p></div></div>
+  <div class="page-head"><div><h1>{{.Greeting}}</h1><p class="lede" aria-live="polite">Checking your services and servers…</p></div></div>
   {{else}}{{template "home-live" .}}{{end}}
 </div>
 {{end}}
@@ -34,7 +34,7 @@
   {{if .DiskTotal}}<li class="card"><span class="figure-label">Disk space</span><span class="figure-value">{{size .DiskUsed}} <small>of {{size .DiskTotal}} used</small></span>
     <span class="figure-note{{if .DiskWarning}} warn{{end}}">{{with .DiskWarning}}{{.}}{{else}}On {{.Disks}} {{if eq .Disks 1}}disk{{else}}disks{{end}}{{end}}</span></li>{{end}}
   {{if .UsageServers}}<li class="card"><span class="figure-label">Memory</span><span class="figure-value">{{size .MemUsed}} <small>of {{size .MemTotal}} used</small></span>
-    <span class="figure-note{{if .MemLevel}} warn{{end}}" title="In memory, plus what programs hold that the kernel has moved out to swap, on disk, where they wait for it when they next use it">
+    <span class="figure-note{{if .MemLevel}} warn{{end}}" title="Memory in use, plus what's been moved to swap on the disk, which is slower">
       {{- if .MemOver}}Programs need more than {{if gt .UsageServers 1}}they have{{else}}it has{{end}}: {{size .MemSwapped}} is on disk (swap)
       {{- else if .MemLevel}}Nearly all in use
       {{- else}}{{size .MemFree}} free{{if .MemShown}}, and {{size .MemSwapped}} on disk (swap){{end}}{{end}}

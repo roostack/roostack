@@ -1752,7 +1752,7 @@ func TestRemovedServicesData(t *testing.T) {
 	}
 	_, body := h.get("/services?removed=1")
 	for _, want := range []string{"Passwords<small>vaultwarden 1.34.0</small>", "2 November 2026, by sam", "2.4 GB", "<code>seafile</code>",
-		"Removed before Roostack kept a record", "Counting…", `href="/install/vaultwarden?host=n-0123456789&amp;name=vaultwarden-2&amp;title=Passwords"`,
+		"Roostack has no record of what this was", "Counting…", `href="/install/vaultwarden?host=n-0123456789&amp;name=vaultwarden-2&amp;title=Passwords"`,
 		`data-dialog="delete-n-0123456789-seafile"`, `action="/services/removed/n-0123456789/seafile/delete"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the removed view lacks %q", want)
@@ -1919,11 +1919,11 @@ func TestTurnServiceOff(t *testing.T) {
 func TestHomeFrameFirst(t *testing.T) {
 	h, _ := loggedIn(t, auth.RoleOwner)
 	_, body := h.get("/")
-	if !strings.Contains(body, `hx-trigger="load, every 10s`) || !strings.Contains(body, "Checking on your services and servers") ||
+	if !strings.Contains(body, `hx-trigger="load, every 10s`) || !strings.Contains(body, "Checking your services and servers") ||
 		strings.Contains(body, "Everything&#39;s working") {
 		t.Errorf("frame:\n%s", body)
 	}
-	if _, live := h.get("/partials/home"); !strings.Contains(live, `<h2>Services</h2>`) || strings.Contains(live, "Checking on your services") {
+	if _, live := h.get("/partials/home"); !strings.Contains(live, `<h2>Services</h2>`) || strings.Contains(live, "Checking your services") {
 		t.Error("the live part isn't the whole of it")
 	}
 }

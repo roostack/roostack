@@ -193,7 +193,7 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 			switch st := mc.Status; {
 			case st.Running:
 				l.add(Item{Key: "applying:" + mc.ID, Level: Info,
-					Text: "Applying changes" + on + "… Downloading a new service can take a few minutes.",
+					Text: "Applying changes" + on + "… A new service can take a few minutes to download.",
 					Link: "/servers#changes-" + mc.ID, LinkText: "See what it's doing"})
 			case errors.Is(st.LastErr, node.ErrUnreachable):
 				// Its own item, in words that don't change with each attempt's

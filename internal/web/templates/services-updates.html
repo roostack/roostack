@@ -3,15 +3,15 @@
 <div class="page-head">
   <div>
     <h1>Updates</h1>
-    <p class="lede">New versions of your services, and what each one changes. Choose the ones you want, then update them now or tonight.</p>
+    <p class="lede">Choose the updates you want, then install them now or tonight.</p>
   </div>
 </div>
 {{with .Error}}{{notice "error" .}}{{end}}
 {{template "updates-running" .}}
 {{with .TonightTitles}}
 <div class="notice notice-ok" role="status">
-  <p><strong>Roostack will update {{joinAnd .}} tonight</strong> after the nightly backup. If a server's backup doesn't finish,
-    Roostack will try them again the next night.</p>
+  <p><strong>Roostack will update {{joinAnd .}} tonight</strong> after the nightly backup, or the next night
+    if a server's backup doesn't finish.</p>
 </div>
 {{end}}
 {{if .Rows}}
@@ -61,7 +61,7 @@
       <button type="submit" name="when" value="tonight" class="secondary">Update tonight</button>
     </div>
   </div>
-  <p class="hint">Roostack will back up each server once, then update its services one at a time and check that each one works.
+  <p class="hint">Each server will be backed up first, then its services updated and checked one at a time.
     If one doesn't start, Roostack will put its previous version back and continue with the others.
     <strong>Update tonight</strong> will run them after the nightly backup, as automatic updates do.</p>
   </form>
@@ -74,7 +74,7 @@
 <dialog class="dialog form-dialog update-notes" id="notes-{{.Service.Name}}" aria-labelledby="notes-{{.Service.Name}}-title">
   <div class="dialog-head"><h2 id="notes-{{.Service.Name}}-title">Before updating {{.Title}} to {{.ToApp}}</h2></div>
   <ul>{{range .Notes}}<li><strong>{{appVersion .Version}}:</strong> {{.Note}}</li>{{end}}</ul>
-  {{if .NoBackups}}<p>{{.Title}}'s server has no backups set up, so if the update changes its data, there's no copy to go back to.</p>
+  {{if .NoBackups}}<p>{{.Title}}'s server has no backups set up, so if the update changes its data, you won't be able to get the old data back.</p>
   {{else}}<p>Once {{.Title}} has changed its data for {{.ToApp}}, only the backup Roostack takes first can take you back.</p>{{end}}
   <label class="check"><input type="checkbox" data-read-ok><span>I've read these notes</span></label>
   <div class="dialog-actions"><button type="button" data-pick="{{.Service.Name}}" disabled>Choose {{.Title}}</button>

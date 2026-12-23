@@ -271,7 +271,7 @@ func TestServerItems(t *testing.T) {
 	fm.nodes = map[string]node.Node{}
 	items := lab.For(ctx, owner())
 
-	if it := find(items, "applying:n-1"); it == nil || it.Text != "Applying changes on nuc… Downloading a new service can take a few minutes." {
+	if it := find(items, "applying:n-1"); it == nil || it.Text != "Applying changes on nuc… A new service can take a few minutes to download." {
 		t.Errorf("applying, named among several: %+v", it)
 	}
 	if it := find(items, "unreachable:n-2"); it == nil || !strings.HasPrefix(it.Text, "Roostack hasn't reached pi since ") ||
