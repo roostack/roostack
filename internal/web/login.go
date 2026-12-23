@@ -80,13 +80,13 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	username := strings.TrimSpace(r.FormValue("username"))
-	if wait := s.passwordTries.wait(username, time.Now()); wait > 0 {
+	u, err := s.Store.UserByUsername(r.Context(), username)
+	ok, known := false, err == nil
+	if wait := s.passwordTries.wait(username, time.Now()); wait > 0 && !(known && s.knownDevice(r, u, "")) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		s.renderLogin(w, r, map[string]any{"Error": slowedMessage(wait), "Username": username, "Next": localNext(r.FormValue("next"))})
 		return
 	}
-	u, err := s.Store.UserByUsername(r.Context(), username)
-	ok, known := false, err == nil
 	switch {
 	case err == nil:
 		ok, err = authkit.VerifyPassword(u.PasswordHash, r.FormValue("password"))
@@ -336,32 +336,67 @@ func isHTTPS(r *http.Request) bool {
 }
 
 // deviceCookie marks a browser someone has logged in from, so a login
-// from a new one can be a security email.
+// from a new one can be a security email, and wrong passwords from
+// elsewhere don't hold this one up (passwordTries). The sign-in page has
+// one of its own, as its address is another.
 const deviceCookie = "roostack_device"
 
-// noteDevice remembers the browser u just logged in from; a new one, for
-// someone who has logged in before, is audited (and so emailed).
-func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u *store.User) {
-	if fromSetupListener(r) {
-		return // no cookie that outlives the setup pages (SPEC.md §6.3.2)
-	}
-	token := ""
+// deviceHash is how a browser's mark is stored: at is "" on Roostack's own
+// pages, or store.SignInDevice on the sign-in page.
+func deviceHash(at, token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return at + hex.EncodeToString(sum[:])
+}
+
+// deviceToken is the mark r's browser has, or "".
+func deviceToken(r *http.Request) string {
 	if c, err := r.Cookie(deviceCookie); err == nil && len(c.Value) == 32 {
-		token = c.Value
-	} else {
+		return c.Value
+	}
+	return ""
+}
+
+// knownDevice says whether u has logged in from r's browser before, there
+// (at, as for deviceHash).
+func (s *Server) knownDevice(r *http.Request, u *store.User, at string) bool {
+	token := deviceToken(r)
+	if token == "" {
+		return false
+	}
+	known, err := s.Store.HasDevice(r.Context(), u.ID, deviceHash(at, token))
+	if err != nil {
+		s.Log.Error("looking for a known device", "err", err)
+	}
+	return known
+}
+
+// rememberDevice marks the browser u just logged in from. It reports
+// whether that's another browser for someone who has logged in before.
+func (s *Server) rememberDevice(w http.ResponseWriter, r *http.Request, u *store.User, at string) bool {
+	token := deviceToken(r)
+	if token == "" {
 		b := make([]byte, 16)
 		rand.Read(b)
 		token = hex.EncodeToString(b)
 	}
-	sum := sha256.Sum256([]byte(token))
-	isNew, hadOthers, err := s.Store.KnownDevice(r.Context(), u.ID, hex.EncodeToString(sum[:]), time.Now())
+	isNew, hadOthers, err := s.Store.KnownDevice(r.Context(), u.ID, deviceHash(at, token), time.Now())
 	if err != nil {
 		s.Log.Error("remembering a device", "err", err)
-		return
+		return false
 	}
 	http.SetCookie(w, &http.Cookie{Name: deviceCookie, Value: token, Path: "/", MaxAge: 400 * 24 * 3600,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)})
-	if isNew && hadOthers {
+	return isNew && hadOthers
+}
+
+// noteDevice remembers the browser u just logged in to Roostack's pages
+// from; a new one, for someone who has logged in before, is audited (and so
+// emailed).
+func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u *store.User) {
+	if fromSetupListener(r) {
+		return // no cookie that outlives the setup pages (SPEC.md §6.3.2)
+	}
+	if s.rememberDevice(w, r, u, "") {
 		s.Store.Audit(r.Context(), u, attention.AuditNewDevice, deviceDescription(r))
 	}
 }

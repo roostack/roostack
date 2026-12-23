@@ -394,15 +394,15 @@ func (s *Server) signInSubmit(w http.ResponseWriter, r *http.Request) {
 	again := func(status int, msg string) {
 		s.renderSignIn(w, r, status, signInView{State: "sign-in", Next: next, Error: msg, Username: name, Remember: remember})
 	}
-	if wait := s.passwordTries.wait(name, time.Now()); wait > 0 {
-		again(http.StatusTooManyRequests, slowedMessage(wait))
-		return
-	}
 	u, err := s.Store.UserByUsername(ctx, name)
 	if errors.Is(err, store.ErrNotFound) && strings.Contains(name, "@") {
 		u, err = s.Store.UserByEmail(ctx, name)
 	}
 	ok, known := false, err == nil
+	if wait := s.passwordTries.wait(name, time.Now()); wait > 0 && !(known && s.knownDevice(r, u, store.SignInDevice)) {
+		again(http.StatusTooManyRequests, slowedMessage(wait))
+		return
+	}
 	switch {
 	case err == nil:
 		ok, err = authkit.VerifyPassword(u.PasswordHash, r.FormValue("password"))
@@ -610,6 +610,8 @@ func (s *Server) startSignIn(w http.ResponseWriter, r *http.Request, u *store.Us
 		s.serverError(w, err)
 		return
 	}
+	// No email about a new browser: Roostack's own pages send that.
+	s.rememberDevice(w, r, u, store.SignInDevice)
 	s.Store.Audit(r.Context(), u, "signed in", strings.TrimSpace("on the sign-in page for services "+how))
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }

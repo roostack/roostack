@@ -104,3 +104,76 @@ func TestLoginSlowed(t *testing.T) {
 		t.Errorf("no security event at 50: %+v", logs)
 	}
 }
+
+// A browser someone has logged in from before isn't held up by wrong
+// passwords from elsewhere, on Roostack's login page and on the sign-in page.
+// A new browser is, and so is one that only another person has used.
+func TestKnownBrowserNotSlowed(t *testing.T) {
+	h := newHarness(t, "")
+	srv, known := withSignIn(t, h, &fakeSSO{})
+	addPerson(t, h.store, "mum", auth.RoleAdmin)
+	addPerson(t, h.store, "sam", auth.RoleMember)
+	slow := func(name string) {
+		h.server.passwordTries.clear(name)
+		for range passwordFreeTries + 5 {
+			h.server.passwordTries.fail(name, "203.0.113.1", time.Now())
+		}
+	}
+	form := func(name, password string) url.Values {
+		return url.Values{"username": {name}, "password": {password}}
+	}
+
+	login := func(name, password string) int {
+		code, _ := h.post("/login", form(name, password), h.srv.URL)
+		return code
+	}
+	login("mum", "a long password")
+	slow("mum")
+	slow("sam")
+	if code := login("sam", "a long password"); code != http.StatusTooManyRequests {
+		t.Errorf("someone else on that browser: %d, want 429", code)
+	}
+	if code := login("mum", "wrong"); code != http.StatusUnauthorized {
+		t.Errorf("a wrong password on a known browser: %d, want 401", code)
+	}
+	if n := h.server.passwordTries.byName["mum"].n; n != passwordFreeTries+6 {
+		t.Errorf("a known browser's wrong password isn't counted: %d", n)
+	}
+	if code := login("mum", "a long password"); code != http.StatusOK {
+		t.Errorf("the right password on a known browser: %d, want 200", code)
+	}
+
+	signIn := func(c *http.Client, name, password string) int {
+		resp, _ := call(t, srv, c, "POST", signInHost, "/sign-in", form(name, password))
+		return resp.StatusCode
+	}
+	h.server.passwordTries.clear("mum")
+	if code := signIn(known, "mum", "a long password"); code != http.StatusSeeOther {
+		t.Fatalf("signing in: %d", code)
+	}
+	slow("mum")
+	stranger := &http.Client{Jar: &plainJar{}, CheckRedirect: known.CheckRedirect}
+	if code := signIn(stranger, "mum", "a long password"); code != http.StatusTooManyRequests {
+		t.Errorf("the sign-in page on a new browser: %d, want 429", code)
+	}
+	if code := signIn(known, "mum", "a long password"); code != http.StatusSeeOther {
+		t.Errorf("the sign-in page on a known browser: %d, want 303", code)
+	}
+}
+
+// Signing in on the sign-in page first doesn't make a person's first login
+// to Roostack's pages one from another browser.
+func TestSignInPageNotAnotherBrowser(t *testing.T) {
+	h := newHarness(t, "")
+	srv, c := withSignIn(t, h, &fakeSSO{})
+	addPerson(t, h.store, "mum", auth.RoleAdmin)
+	form := url.Values{"username": {"mum"}, "password": {"a long password"}}
+	call(t, srv, c, "POST", signInHost, "/sign-in", form)
+	h.post("/login", form, h.srv.URL)
+	logs, _ := h.store.RecentAudit(context.Background(), 20)
+	for _, e := range logs {
+		if e.Action == attention.AuditNewDevice {
+			t.Errorf("a new browser: %+v", e)
+		}
+	}
+}

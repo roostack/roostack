@@ -12,8 +12,9 @@ import (
 // passwordFreeTries in an hour, each try must wait longer after the last
 // wrong one (doubling up to passwordLongestWait), and it's refused before
 // the password is checked, which saves the check's memory too. Nothing is
-// ever locked, so nobody can shut someone out by guessing badly on
-// purpose. Counted by the name typed, an account's or not, so the wait
+// ever locked, and a browser someone has logged in from before doesn't wait
+// (Server.knownDevice), so a stranger's guesses don't hold them up there; on
+// a browser new to them they do. Its own wrong ones still count. Counted by the name typed, an account's or not, so the wait
 // doesn't tell anyone which accounts exist; kept in memory, since it only
 // slows guessing down.
 const (
