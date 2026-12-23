@@ -13,10 +13,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -513,20 +515,89 @@ func (r *Repo) Snapshots(ctx context.Context, tags ...string) ([]Snapshot, error
 	return snaps, nil
 }
 
-// Forget applies the retention policy and removes unreferenced data. Each
-// service's snapshots and the server's own are kept by the policy on their
-// own (grouped by tags), so a service that's no longer backed up (its
-// server lost, waiting to be restored) keeps its last backups rather than
-// losing them to other services' newer ones (SPEC.md §10.10). Not by
-// host too: a server that replaced another carries on in its repository,
-// and the old server's backups of a service age out as the new one's
-// come, rather than staying for good in a group of their own.
-func (r *Repo) Forget(ctx context.Context, keep Retention) error {
-	_, err := r.run(ctx, "forget", "--prune", "--group-by", "tags",
+// Forget applies the retention policy, then removes the data nothing uses
+// any more. It returns how many snapshots it removed.
+//
+// The policy is applied to the server's own snapshots and to each
+// service's separately, chosen by their TagServer or ServiceTag, so a
+// service that's no longer backed up (removed, or its server lost and
+// waiting to be restored) keeps its last backups rather than losing them
+// to other services' newer ones (SPEC.md §10.10). Never by all of a
+// snapshot's tags: RunTag differs in every run, so each would be alone in
+// its group and kept. Not by host either: a server that replaced another
+// carries on in its repository, and the old server's backups of a service
+// age out as the new one's come, rather than staying for good in a group
+// of their own. Any other snapshot (a fence's mark, or one someone made
+// with restic themselves) is left alone.
+//
+// A group that fails doesn't stop the others; its error is returned with
+// theirs.
+func (r *Repo) Forget(ctx context.Context, keep Retention) (int, error) {
+	snaps, err := r.Snapshots(ctx, TagRoostack)
+	if err != nil {
+		return 0, err
+	}
+	groups := map[string]string{} // the group's tag: what it's of
+	for _, s := range snaps {
+		if name := s.Service(); name != "" {
+			groups[ServiceTag(name)] = name
+		} else if hasTag(s, TagServer) {
+			groups[TagServer] = "the server itself"
+		}
+	}
+	removed := 0
+	var errs []error
+	for _, tag := range slices.Sorted(maps.Keys(groups)) {
+		n, err := r.forgetGroup(ctx, tag, keep)
+		removed += n
+		if err != nil {
+			errs = append(errs, fmt.Errorf("removing old backups of %s: %w", groups[tag], err))
+		}
+		if ctx.Err() != nil || errors.Is(err, ErrLocked) {
+			return removed, errors.Join(errs...) // the rest would fail the same way
+		}
+	}
+	// Even with nothing removed: a backup or prune that was cut short
+	// leaves data nothing uses (docs/ASSUMPTIONS.md N10).
+	if _, err := r.run(ctx, "prune"); err != nil {
+		errs = append(errs, err)
+	}
+	return removed, errors.Join(errs...)
+}
+
+// forgetGroup applies the policy to the snapshots with a tag (and
+// TagRoostack), as one group, and returns how many it removed. Their data
+// stays until the next prune.
+func (r *Repo) forgetGroup(ctx context.Context, tag string, keep Retention) (int, error) {
+	out, err := r.run(ctx, "forget", "--json", "--tag", TagRoostack+","+tag, "--group-by", "",
 		"--keep-daily", strconv.Itoa(keep.Daily),
 		"--keep-weekly", strconv.Itoa(keep.Weekly),
 		"--keep-monthly", strconv.Itoa(keep.Monthly))
-	return err
+	if err != nil {
+		return 0, err
+	}
+	var groups []struct {
+		Remove []struct{} `json:"remove"`
+	}
+	if err := json.Unmarshal(out, &groups); err != nil {
+		return 0, fmt.Errorf("restic forget: %w", err)
+	}
+	n := 0
+	for _, g := range groups {
+		n += len(g.Remove)
+	}
+	return n, nil
+}
+
+// RemovedText says how many old backups Forget removed, for its log.
+func RemovedText(n int) string {
+	switch n {
+	case 0:
+		return "No backups were old enough to remove"
+	case 1:
+		return "Removed 1 old backup"
+	}
+	return fmt.Sprintf("Removed %d old backups", n)
 }
 
 // Unlock removes stale locks: those of a restic that crashed or was

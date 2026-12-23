@@ -1,18 +1,23 @@
 package backup
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"roostack.cloud/roostack/cloudapi"
 	"roostack.cloud/roostack/internal/backup/restictest"
+	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/testwait"
 )
 
@@ -111,7 +116,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	if err := r.Check(ctx, "100%"); err != nil {
 		t.Errorf("check: %v", err)
 	}
-	if err := r.Forget(ctx, DefaultRetention); err != nil {
+	if _, err := r.Forget(ctx, DefaultRetention); err != nil {
 		t.Errorf("forget: %v", err)
 	}
 }
@@ -314,13 +319,13 @@ func TestUnlockClearsStaleLocks(t *testing.T) {
 	}
 	cmd.Process.Kill()
 	cmd.Wait()
-	if err := r.Forget(ctx, DefaultRetention); !errors.Is(err, ErrLocked) {
+	if _, err := r.Forget(ctx, DefaultRetention); !errors.Is(err, ErrLocked) {
 		t.Fatalf("a killed backup's lock blocks a prune: %v", err)
 	}
 	if n, err := r.Unlock(ctx); err != nil || n != 1 {
 		t.Errorf("Unlock = %d, %v; want 1 removed", n, err)
 	}
-	if err := r.Forget(ctx, DefaultRetention); err != nil {
+	if _, err := r.Forget(ctx, DefaultRetention); err != nil {
 		t.Errorf("prune after Unlock: %v", err)
 	}
 }
@@ -457,5 +462,207 @@ func TestLearnKey(t *testing.T) {
 	info, err := os.Stat(r.Hints.File)
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("hints file: %v %v", info, err)
+	}
+}
+
+// policyKeeps is what 7 daily, 4 weekly and 6 monthly keep of one group's
+// times: the newest of each of the last days, weeks and months that have
+// any, and the oldest of all while one of those isn't full (restic's
+// rule).
+func policyKeeps(times []time.Time) map[int64]bool {
+	times = slices.SortedFunc(slices.Values(times), func(a, b time.Time) int { return b.Compare(a) })
+	kept := map[int64]bool{}
+	for _, b := range []struct {
+		n   int
+		key func(time.Time) string
+	}{
+		{7, func(t time.Time) string { return t.Format("2006-01-02") }},
+		{4, func(t time.Time) string { y, w := t.ISOWeek(); return fmt.Sprint(y, w) }},
+		{6, func(t time.Time) string { return t.Format("2006-01") }},
+	} {
+		last := ""
+		for i, t := range times {
+			if k := b.key(t); b.n > 0 && (k != last || i == len(times)-1) {
+				kept[t.Unix()], last = true, k
+				b.n--
+			}
+		}
+	}
+	return kept
+}
+
+// Forget keeps 7 daily, 4 weekly and 6 monthly of each service and of the
+// server itself, tagged as the job tags them (each run differently), and
+// removes nothing else.
+func TestForgetKeepsThePolicyOfEachGroup(t *testing.T) {
+	t.Parallel()
+	r := testRepo(t)
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "file")
+	writeFile(t, src, "data")
+	paths := config.Paths{StateDir: t.TempDir()}
+
+	type made struct {
+		at   time.Time
+		host string
+		tags []string
+	}
+	var all []made
+	// run adds a run's snapshots, tagged by the job's own code.
+	run := func(at time.Time, host string, gen int, server bool, services ...string) {
+		plan := Plan{}
+		if server {
+			plan.Paths = []string{src}
+		}
+		for _, s := range services {
+			plan.Services = append(plan.Services, ServicePlan{Name: s, Paths: []string{src}})
+		}
+		snaps, err := JobDeps{Paths: paths}.snapshots(ctx, plan, RunTag(at), GenTag(gen))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range snaps {
+			all = append(all, made{at, host, s.tags})
+		}
+	}
+	day := func(d int) time.Time { return time.Date(2026, 3, 2+d, 2, 0, 0, 0, time.Local) }
+	// A server's nights, until another replaced it (and the lab was
+	// restored there, so its generation is newer).
+	for d := range 12 {
+		host, gen := "old", 0
+		if d >= 8 {
+			host, gen = "new", 1
+		}
+		run(day(d), host, gen, true, "photos")
+	}
+	// Two more the same day: before an update, and Back up now.
+	run(day(5).Add(8*time.Hour), "old", 0, true, "photos")
+	run(day(11).Add(9*time.Hour), "new", 1, true, "photos")
+	// Services that are no longer backed up, one with a name that starts
+	// with another's.
+	run(day(-90), "old", 0, false, "photos-old", "wiki")
+	run(day(-89), "old", 0, false, "photos-old", "wiki")
+	run(day(-60), "gone", 0, false, "wiki")
+	// Not Roostack's to remove: someone's own, two on one day, with and
+	// without its tag.
+	var others []made
+	for _, tags := range [][]string{nil, {"mine"}, {TagRoostack}} {
+		others = append(others, made{day(-200), "laptop", tags}, made{day(-200).Add(time.Hour), "laptop", tags})
+	}
+
+	var wg sync.WaitGroup
+	limit := make(chan struct{}, 6)
+	for _, m := range slices.Concat(all, others) {
+		wg.Go(func() {
+			limit <- struct{}{}
+			defer func() { <-limit }()
+			args := []string{"backup", "--quiet", "--time", m.at.Format("2006-01-02 15:04:05"), "--host", m.host}
+			for _, tag := range m.tags {
+				args = append(args, "--tag", tag)
+			}
+			if _, err := r.run(ctx, append(args, src)...); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	for range 2 { // the marks fences leave, more than one a day
+		if err := r.MarkRemoved(ctx, "old"); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.MarkPromoted(ctx, "new"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	group := func(tags []string) string {
+		s := Snapshot{Tags: tags}
+		if s.Service() == "" && !hasTag(s, TagServer) {
+			return ""
+		}
+		return cmp.Or(s.Service(), TagServer)
+	}
+	times := map[string][]time.Time{}
+	for _, m := range all {
+		times[group(m.tags)] = append(times[group(m.tags)], m.at)
+	}
+	want := map[string]map[int64]bool{}
+	keep := 0
+	for name, ts := range times {
+		want[name] = policyKeeps(ts)
+		keep += len(want[name])
+	}
+	if len(want["wiki"]) != 3 || len(want["photos-old"]) != 2 || len(want["photos"]) >= len(times["photos"]) {
+		t.Fatalf("the test's own policy: %v", want)
+	}
+
+	n, err := r.Forget(ctx, DefaultRetention)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != len(all)-keep {
+		t.Errorf("removed %d, want %d of %d", n, len(all)-keep, len(all))
+	}
+	snaps, err := r.Snapshots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]map[int64]bool{}
+	left := 0
+	for _, s := range snaps {
+		g := group(s.Tags)
+		if g == "" {
+			left++
+			continue
+		}
+		if got[g] == nil {
+			got[g] = map[int64]bool{}
+		}
+		got[g][s.Time.Unix()] = true
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("kept %v\nwant %v", got, want)
+	}
+	if left != len(others)+4 {
+		t.Errorf("%d snapshots of no service or server left, want all %d", left, len(others)+4)
+	}
+	if err := r.Check(ctx, "100%"); err != nil {
+		t.Errorf("check: %v", err)
+	}
+	// Nothing more goes the next week if no new backups were made.
+	if n, err := r.Forget(ctx, DefaultRetention); n != 0 || err != nil {
+		t.Errorf("again: removed %d, %v", n, err)
+	}
+}
+
+// One service whose old backups can't be removed doesn't keep the
+// others', and is reported.
+func TestForgetContinuesPastAFailedGroup(t *testing.T) {
+	t.Parallel()
+	r := testRepo(t)
+	ctx := context.Background()
+	src := filepath.Join(t.TempDir(), "file")
+	writeFile(t, src, "data")
+	for _, name := range []string{"a", "b"} {
+		for range 3 { // on one day: the policy keeps the newest and the oldest
+			if _, err := r.Backup(ctx, BackupOptions{Paths: []string{src}, Tags: []string{TagRoostack, ServiceTag(name), RunTag(time.Now())}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	real := r.Bin
+	r.Bin = filepath.Join(t.TempDir(), "restic")
+	script := "#!/bin/sh\ncase \"$*\" in forget*service=a*) echo broken >&2; exit 1;; esac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(r.Bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	n, err := r.Forget(ctx, DefaultRetention)
+	if n != 1 || err == nil || !strings.Contains(err.Error(), "removing old backups of a: ") || strings.Contains(err.Error(), "of b") {
+		t.Errorf("removed %d, %v; want b's one, and a's error", n, err)
+	}
+	for name, want := range map[string]int{"a": 3, "b": 2} {
+		if snaps, _ := r.Snapshots(ctx, ServiceTag(name)); len(snaps) != want {
+			t.Errorf("%s has %d backups, want %d", name, len(snaps), want)
+		}
 	}
 }

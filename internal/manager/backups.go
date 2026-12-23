@@ -797,7 +797,10 @@ func (m *Manager) pruneJob(only map[string]bool, try int) maintenance.Job {
 				} else if n > 1 {
 					act.Printf("Cleared %d old locks left by backups that didn't finish", n)
 				}
-				err = repo.Forget(ctx, backup.DefaultRetention)
+				n, err := repo.Forget(ctx, backup.DefaultRetention)
+				if n > 0 || err == nil {
+					act.Printf("%s", backup.RemovedText(n))
+				}
 				switch {
 				case errors.Is(err, backup.ErrLocked) && try < pruneTries && m.Submit != nil:
 					act.Printf("Busy (a backup is running there): Roostack will try again in %s", retry)

@@ -538,7 +538,7 @@ func TestPruneRetriesLocked(t *testing.T) {
 	locked := filepath.Join(dir, "locked-restic")
 	os.WriteFile(locked, []byte("#!/bin/sh\nexit 11\n"), 0o755)
 	fine := filepath.Join(dir, "fine-restic")
-	os.WriteFile(fine, []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	os.WriteFile(fine, []byte("#!/bin/sh\necho '[]'\n"), 0o755)
 	var ran []string
 	m.OpenRepo = func(url string, _ []string) *backup.Repo {
 		ran = append(ran, filepath.Base(url))

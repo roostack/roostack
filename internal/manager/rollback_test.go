@@ -106,7 +106,9 @@ func TestS3BucketKeepsWhatsDeleted(t *testing.T) {
 
 	// The weekly prune checks again, and says so.
 	m.NewS3 = s3
-	m.OpenRepo = func(url string, env []string) *backup.Repo { return &backup.Repo{Bin: "true", URL: url} }
+	empty := filepath.Join(t.TempDir(), "restic") // a repository with no backups
+	os.WriteFile(empty, []byte("#!/bin/sh\necho '[]'\n"), 0o755)
+	m.OpenRepo = func(url string, env []string) *backup.Repo { return &backup.Repo{Bin: empty, URL: url} }
 	if err := m.PruneJob().Run(ctx, nil); err != nil {
 		t.Fatal(err)
 	}

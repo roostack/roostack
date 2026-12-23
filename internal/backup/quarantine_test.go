@@ -100,7 +100,7 @@ func TestCleanJunk(t *testing.T) {
 	if _, err := r.Backup(ctx, BackupOptions{Paths: []string{src}}); err != nil {
 		t.Fatalf("backup after cleaning: %v", err)
 	}
-	if err := r.Forget(ctx, DefaultRetention); err != nil {
+	if _, err := r.Forget(ctx, DefaultRetention); err != nil {
 		t.Fatalf("prune after cleaning: %v", err)
 	}
 	if err := r.Check(ctx, ""); err != nil {

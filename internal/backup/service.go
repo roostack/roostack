@@ -145,11 +145,19 @@ func (s *Service) MaintenanceJob() maintenance.Job {
 				act.Step("Not removing old backups here: the controller will do that")
 			} else {
 				act.Step("Removing old backups (keeping 7 daily, 4 weekly, and 6 monthly)")
-				if err := s.Deps.Repo.Forget(ctx, DefaultRetention); err != nil {
+				n, err := s.Deps.Repo.Forget(ctx, DefaultRetention)
+				if n > 0 || err == nil {
+					act.Printf("%s", RemovedText(n))
+				}
+				if err != nil {
 					return err
 				}
 				for _, c := range s.Deps.Copies {
-					if err := c.Repo.Forget(ctx, DefaultRetention); err != nil {
+					n, err := c.Repo.Forget(ctx, DefaultRetention)
+					if n > 0 || err == nil {
+						act.Printf("At %s: %s", c.Title, RemovedText(n))
+					}
+					if err != nil {
 						return fmt.Errorf("the copy at %s: %w", c.Title, err)
 					}
 				}

@@ -179,9 +179,10 @@ main backup (its other backups will continue meanwhile).
       also works with a key that can't erase versions.
     - **Keeping:** old backups are removed on Sunday by the lab's
       controller (first `restic unlock`, which clears only stale locks,
-      such as those of a backup that crashed; then `restic forget --prune --group-by host,tags --keep-daily 7
-      --keep-weekly 4 --keep-monthly 6`: each service is kept on its own, as
-      each has its own snapshot, tagged `service=<name>`), then 5% of the data is read back
+      such as those of a backup that crashed; then, for each service, `restic forget --tag roostack,service=<name>
+      --group-by '' --keep-daily 7 --keep-weekly 4 --keep-monthly 6`, the
+      same with `--tag roostack,server` for the server's own snapshots, and
+      one `restic prune`), then 5% of the data is read back
       (`restic check --read-data-subset=5%`).
 
     "Every night" is 2 am on each server's clock. On the nights the clocks
