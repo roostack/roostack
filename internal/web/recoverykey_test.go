@@ -102,8 +102,9 @@ func TestShowRecoveryKey(t *testing.T) {
 		t.Fatalf("right password and code: key shown %v, cache %q", strings.Contains(string(body), "the-recovery-key"),
 			resp.Header.Get("Cache-Control"))
 	}
-	// The same code can't be used twice.
-	if status, _ := h.post("/backups/recovery-key", url.Values{"password": {"a long password"}, "code": {good}}, h.srv.URL); status != http.StatusBadRequest {
+	// The same code can't be used twice, and says so.
+	if status, body := h.post("/backups/recovery-key", url.Values{"password": {"a long password"}, "code": {good}}, h.srv.URL); status != http.StatusBadRequest ||
+		!strings.Contains(body, usedCodeMessage) || strings.Contains(body, "the-recovery-key") {
 		t.Errorf("a used code: %d", status)
 	}
 	logs, _ := h.store.RecentAudit(context.Background(), 10)
@@ -116,14 +117,18 @@ func TestShowRecoveryKey(t *testing.T) {
 			wrong++
 		}
 	}
-	if shown != 1 || wrong != 3 {
+	if shown != 1 || wrong != 2 {
 		t.Errorf("audit: shown %d, wrong %d", shown, wrong)
 	}
-	// Showing it reset the count: the used code was 1 wrong try, and four
-	// more make five, which ends the session.
+	// Showing it reset the count, and the used code wasn't a wrong try: five
+	// wrong ones end the session, not four.
 	for range 4 {
 		h.post("/backups/recovery-key", url.Values{"password": {"guess"}, "code": {wrongCode(u.TOTPSecret)}}, h.srv.URL)
 	}
+	if _, body := h.get("/backups"); strings.Contains(body, "Log in") {
+		t.Error("logged out after four wrong tries")
+	}
+	h.post("/backups/recovery-key", url.Values{"password": {"guess"}, "code": {wrongCode(u.TOTPSecret)}}, h.srv.URL)
 	if _, body := h.get("/backups"); !strings.Contains(body, "Log in") {
 		t.Error("five wrong tries should end the session")
 	}

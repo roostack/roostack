@@ -99,6 +99,11 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, action string, a
 			again(http.StatusTooManyRequests, lockedMessage(until))
 			return false
 		}
+		if res == codeUsed {
+			// The right code, so not a wrong try (codeUsed).
+			again(http.StatusBadRequest, codeMessage(res, until))
+			return false
+		}
 		ok = res == codeOK
 	}
 	if !ok {
