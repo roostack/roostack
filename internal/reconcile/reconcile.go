@@ -279,6 +279,9 @@ type Plan struct {
 	// Pulls are the registry images of new containers, by unit, downloaded
 	// before they start (Reconciler.Pull).
 	Pulls map[string]string
+	// RestartPulls are the registry images that changed units will move
+	// to, by unit, downloaded before anything is restarted.
+	RestartPulls map[string]string
 	// StartNotes say what a new container's first start involves (a
 	// download, or waiting for Caddy's image), for the log: starting them
 	// can take minutes, and people should know why.
@@ -550,6 +553,7 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 		}
 		if exists {
 			plan.RestartUnits = append(plan.RestartUnits, unitFor(name))
+			plan.pullBeforeRestart(name, old, content)
 		} else {
 			startNew(name, content)
 		}
@@ -748,6 +752,15 @@ func (r *Reconciler) Apply(ctx context.Context, p *Plan) (err error) {
 			return err
 		}
 	}
+	var down NotStarted
+	fail := func(errs ...UnitError) {
+		for _, e := range errs {
+			e.Service = p.ServiceOf[e.Unit]
+			log.Printf("%v", e.Err)
+			down = append(down, e)
+		}
+	}
+	fail(r.pullChanged(ctx, p)...)
 	if len(p.Dirs) > 0 {
 		log.Step("Creating folders")
 	}
@@ -834,22 +847,12 @@ func (r *Reconciler) Apply(ctx context.Context, p *Plan) (err error) {
 		r.SlicesSet.Store(true)
 	}
 	r.removeNetworks(ctx, log, p.RemoveNetworks)
-	var down NotStarted
-	fail := func(errs ...UnitError) {
-		for _, e := range errs {
-			e.Service = p.ServiceOf[e.Unit]
-			log.Printf("%v", e.Err)
-			down = append(down, e)
-		}
-	}
-	isDown := func(unit string) bool {
-		return slices.ContainsFunc(down, func(e UnitError) bool { return e.Unit == unit })
-	}
 	if len(p.RestartUnits) > 0 {
 		log.Step("Restarting changed services")
 		log.Printf("%s", strings.Join(p.RestartUnits, " "))
 	}
-	fail(r.settle(ctx, log, r.Systemd.Restart(ctx, p.RestartUnits...), p.RestartUnits)...)
+	notRestarted := r.settle(ctx, log, r.Systemd.Restart(ctx, p.RestartUnits...), p.RestartUnits)
+	fail(notRestarted...)
 	if len(p.ImageUnits) > 0 {
 		log.Step("Downloading images in the background")
 		log.Printf("%s", strings.Join(p.ImageUnits, " "))
@@ -866,7 +869,8 @@ func (r *Reconciler) Apply(ctx context.Context, p *Plan) (err error) {
 	var running, fresh []string
 	for _, u := range p.StartUnits {
 		switch _, ok := p.StartNotes[u]; {
-		case isDown(u): // it has had its time to start, above
+		case slices.ContainsFunc(notRestarted, func(e UnitError) bool { return e.Unit == u }):
+			// It has had its time to start, above.
 		case ok && u == caddy:
 		case ok:
 			fresh = append(fresh, u)

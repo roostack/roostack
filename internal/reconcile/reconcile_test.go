@@ -898,3 +898,65 @@ func TestFailedDownloadHoldsItsServiceOnly(t *testing.T) {
 		t.Errorf("Vaultwarden wasn't started: %q", e.systemd.calls)
 	}
 }
+
+// A changed image is downloaded before its unit restarts. If the download
+// fails, the unit keeps its old file and isn't restarted, and it's the
+// unit's service that failed.
+func TestPullBeforeRestart(t *testing.T) {
+	e := newEnv(t)
+	e.apply(t, e.desired(t, "vaultwarden"))
+	ctx := context.Background()
+	const unit = "roostack-vaultwarden-app.service"
+	const image = "docker.io/vaultwarden/server:9.9.9"
+	d := e.desired(t, "vaultwarden")
+	name := strings.TrimSuffix(unit, ".service") + ".container"
+	var was string
+	for i, f := range d.Services[0].Quadlets {
+		if f.Name == name {
+			was = quadletImage(f.Content)
+			d.Services[0].Quadlets[i].Content = strings.Replace(f.Content, "Image="+was, "Image="+image, 1)
+		}
+	}
+	if was == "" {
+		t.Fatalf("no %s to change", name)
+	}
+	file := func() string {
+		have, err := readOwned(e.lab.Paths.QuadletDir(), isOwnedQuadlet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return quadletImage(have[name])
+	}
+	restarted := func() bool {
+		return slices.ContainsFunc(e.systemd.calls, func(c string) bool {
+			return strings.HasPrefix(c, "restart ") && strings.Contains(c, unit)
+		})
+	}
+
+	pull := e.r.Pull
+	e.r.Pull = func(context.Context, string, io.Writer) error { return errors.New("no network") }
+	e.systemd.calls = nil
+	plan, err := e.r.Plan(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = e.r.Apply(ctx, plan)
+	var down NotStarted
+	if !errors.As(err, &down) || len(down) != 1 || down[0].Service != "vaultwarden" || !strings.Contains(err.Error(), "no network") {
+		t.Fatalf("apply: %#v", err)
+	}
+	if restarted() || file() != was {
+		t.Errorf("after a failed download: restarted %v, image %s", restarted(), file())
+	}
+	// It's still started as it was, in case it wasn't running.
+	if !slices.ContainsFunc(e.systemd.calls, func(c string) bool { return strings.HasPrefix(c, "start ") && strings.Contains(c, unit) }) {
+		t.Errorf("not started on its old image: %q", e.systemd.calls)
+	}
+
+	e.r.Pull = pull
+	e.systemd.calls, e.pulled = nil, nil
+	e.apply(t, d)
+	if !slices.Equal(e.pulled, []string{image}) || !restarted() || file() != image {
+		t.Errorf("pulled %v, restarted %v, image %s", e.pulled, restarted(), file())
+	}
+}
