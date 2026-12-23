@@ -15,7 +15,7 @@ import (
 )
 
 const nodeUsage = `Usage:
-  roostack node join <code> [-name <name>]   join a lab (the code comes from its Settings → Servers)
+  roostack node join <code> [-name <name>]   join a lab (the code comes from its Servers page)
 
 Run as root: the join itself will run as the roostack user, and root will
 restart Roostack afterwards.
@@ -48,7 +48,7 @@ func nodeCmd(args []string) error {
 		if out, err := exec.Command("systemctl", "restart", "roostack").CombinedOutput(); err != nil {
 			return fmt.Errorf("restarting roostack: %w: %s", err, out)
 		}
-		say("Done. Manage this server from the lab's Settings → Servers.")
+		say("Done. Manage this server from the lab's Servers page.")
 		return nil
 	}
 	lab, err := config.Load(*labPath)

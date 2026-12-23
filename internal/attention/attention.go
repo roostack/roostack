@@ -313,7 +313,7 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 			// Public access paused (SPEC.md §6.16).
 			pp, err := lab.Manager.PublicPauses()
 			if err == nil {
-				for _, it := range pauseItems(pp, owner) {
+				for _, it := range pauseItems(pp, owner, lab.onInternet()) {
 					l.add(it)
 				}
 			}

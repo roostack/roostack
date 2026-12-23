@@ -268,7 +268,7 @@ func (n *Notifier) Notify(ctx context.Context, now time.Time) error {
 		}
 		for _, e := range entries {
 			last = e.ID
-			own, labWide, subject := securityEvent(e)
+			own, labWide, subject := securityEvent(e, lab.onInternet())
 			if own != "" {
 				if u := byName[strings.ToLower(subject)]; u != nil {
 					mailFor(u).security = append(mailFor(u).security, own)
@@ -323,7 +323,8 @@ func (n *Notifier) Notify(ctx context.Context, now time.Time) error {
 
 // securityEvent turns an audit row into what to tell the person it's
 // about (own) and the lab's Owners (labWide), and whose account it is.
-func securityEvent(e store.AuditEntry) (own, labWide, subject string) {
+// internet says the lab is on the internet.
+func securityEvent(e store.AuditEntry, internet bool) (own, labWide, subject string) {
 	when := e.At.Local().Format("2 January at 15:04")
 	by := "by " + e.Username
 	if e.Username == "system" || strings.HasSuffix(e.Detail, "via command line") {
@@ -392,20 +393,20 @@ func securityEvent(e store.AuditEntry) (own, labWide, subject string) {
 		return "", "Another lab started storing its backups here: " + e.Detail + " (" + when + ").", ""
 	case AuditPublicPaused:
 		if paused == manager.ClosedWhat {
-			return "", "Public access was closed completely " + by + " (" + when + "). Visitors from the internet can't connect at all, " +
-				"and everything is still working at home.", ""
+			return "", "Public access was closed completely " + by + " (" + when + "). Visitors from the internet can't connect at all." +
+				stillAtHome("Everything", internet), ""
 		}
 		if paused == RelayPauseWhat {
-			return "", "Public access to " + paused + " was paused " + by + " (" + when + "). Visitors from the internet are getting a connection " +
-				"error, and everything is still working at home.", ""
+			return "", "Public access to " + paused + " was paused " + by + " (" + when + "). Visitors from the internet are getting a connection error." +
+				stillAtHome("Everything", internet), ""
 		}
 		return "", "Public access to " + paused + " was paused " + by + " (" + when + "). Visitors from the internet are seeing a page " +
-			"saying it's closed for a while, and it's still working at home.", ""
+			"saying it's closed." + stillAtHome("It", internet), ""
 	case manager.AuditAdvisoryPaused:
 		svc, what, _ := strings.Cut(e.Detail, ": ")
 		return "", "Roostack paused public access to " + svc + " (" + when + ") because the service registry published a security problem in it: " +
-			what + ". Visitors from the internet are seeing a page saying it's closed for a while, and it's still working at home. " +
-			"Updating it will fix it.", ""
+			what + ". Visitors from the internet are seeing a page saying it's closed." + stillAtHome("It", internet) +
+			" Updating it will fix it.", ""
 	case manager.AuditAdvisoryOpened:
 		svc, why, _ := strings.Cut(e.Detail, ": ")
 		if svc == manager.ClosedWhat {

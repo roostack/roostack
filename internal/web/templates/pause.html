@@ -43,8 +43,8 @@
   <hr class="form-rule">
   <h2 class="form-section">What will happen</h2>
   <ul class="plain will-list">
-    <li>{{icon "globe"}}Within a few seconds, visitors from the internet will see a page saying it's closed for a while, whichever way they come in.</li>
-    <li>{{icon "home"}}At home and on your lab's VPN, everything will keep working as it is.</li>
+    <li>{{icon "globe"}}Within a few seconds, visitors from the internet will see a page saying it's closed, whichever way they come in.</li>
+    <li>{{icon "home"}}{{if .Internet}}On{{else}}At home and on{{end}} your lab's VPN, everything will keep working as it is.</li>
     <li>{{icon "check"}}Nothing else will change: the services will keep running, and their addresses, settings, and certificates will stay as they are.</li>
     <li>{{icon "pause"}}It will stay paused until an Owner opens it again, and Roostack will email the Owners now to say who paused it.</li>
   </ul>

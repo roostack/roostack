@@ -89,7 +89,7 @@
       {{- else if eq $a.Severity "high"}}The registry rates it high: using it would take more than a visit, such as an account.
       {{- else}}The registry rates it low.{{end}}{{if $a.Exploited}} It's being used in attacks now.{{end}}
       {{- if $a.Possibly}} {{$t}} is from one of your own packages, which says it's built with {{$a.BuiltWith}}, so Roostack can't tell whether it's affected.{{end}}</p>
-    {{if $a.Paused}}<p>Visitors from the internet are seeing a page saying it's closed for a while, and it's working at home as usual.</p>
+    {{if $a.Paused}}<p>Visitors from the internet are seeing a page saying it's closed.{{if not $.Internet}} It still works at home.{{end}}</p>
     {{else if $a.KeptPublic}}<p>You chose to keep this version public anyway.</p>{{end}}
     <p><strong>What to do:</strong> {{if $a.Fixed}}update it to {{appVersion $a.Fixed}}, which fixes it{{if $a.Paused}}: once the update has worked, {{$t}} will be public again{{end}}.
       {{- else if $a.Possibly}}check with whoever wrote the package.{{else}}there's no fixed version yet{{if $a.Paused}}, so Roostack will keep it paused until there is{{end}}.{{end}}</p>
@@ -113,8 +113,7 @@
   {{with .PublicService}}{{if or .Own .ByAll .ByBuiltWith}}{{$t := $.Service.Title}}{{$ps := .}}
   {{/* Its public access is paused (SPEC.md §6.16). */}}
   <div id="paused" class="notice notice-warn" role="status">
-    <p><strong>Public access to {{$t}} is paused.</strong> Visitors from the internet are seeing a page saying it's closed for a while,
-      and it's working at home as usual.</p>
+    <p><strong>Public access to {{$t}} is paused.</strong> Visitors from the internet are seeing a page saying it's closed.{{if not $.Internet}} It still works at home.{{end}}</p>
     <p class="hint">{{with .Own}}Paused {{when .Since}}{{with .By}} by {{.}}{{else}} from the server's command line{{end}}.{{end}}
       {{- if .ByAll}} Everything public is paused{{if .Own}} too{{end}}.{{end}}
       {{- with $.PausedByTitles}} Services built with {{joinAnd .}} are paused{{if or $ps.Own $ps.ByAll}} too{{end}}.{{end}}</p>

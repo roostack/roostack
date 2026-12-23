@@ -190,7 +190,7 @@ func (h *handoverPages) check(ctx context.Context, server string, a web.Handover
 	}
 	if res := c.mgr.Resolver(ctx); res.Own && !lab.OnInternet() && (res.OwnServer == "" || res.OwnServer == c.id.ID) {
 		check.Stays = append(check.Stays, web.HandoverStay{What: "Your lab's DNS server",
-			Text: fmt.Sprintf("Home devices ask it at %s's address, so it will stay there. You can move it later in Settings → Home network.", c.id.Name)})
+			Text: fmt.Sprintf("Home devices ask it at %s's address, so it will stay there. You can move it later in Settings → Where it is and DNS.", c.id.Name)})
 	}
 	if lab.VPN.On && (lab.VPN.Server == "" || lab.VPN.Server == c.id.ID) {
 		text := fmt.Sprintf("Your devices connect to %s, so it will stay there too. You can move it later in Settings → VPN.", c.id.Name)

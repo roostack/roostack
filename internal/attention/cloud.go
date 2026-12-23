@@ -115,7 +115,7 @@ func (lab *Lab) cloudStanding(l *List) {
 	if at := lab.Cloud.RelayPaused(); !at.IsZero() {
 		l.add(Item{Key: "cloud-relay-paused", Level: Info,
 			Text: "Public access is paused at Roostack Cloud's relay, since " + words.When(at) + ", from Roostack Cloud's website. " +
-				"Visitors coming through the relay are getting a connection error, and everything is working at home as usual.",
+				"Visitors coming through the relay are getting a connection error." + stillAtHome("Everything", lab.onInternet()),
 			Link: "/settings/public#way-in", LinkText: "Public access"})
 	}
 }

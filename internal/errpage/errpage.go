@@ -72,11 +72,12 @@ var (
 // public access is paused (SPEC.md §6.16): 503.html shows it when the
 // route set caddy.BlockedVar, and the starting page otherwise. It doesn't
 // say why: that would tell an attacker what to try once it's open again,
-// and a pause placed for another reason would say something false. No
+// and a pause placed for another reason would say something false. Nor
+// does it say when it will open, which nobody knows, or that it still
+// works at home, which it doesn't on a lab on the internet. No
 // "Try again" and no reloading: it won't be back in a minute.
 var pausedPage = Page{503, "asleep", "Resting its wings.",
-	"{service} is closed to visitors from the internet for a while. Its owner will open it again soon. " +
-		"If you're at home, it's working as usual."}
+	"{service} is closed to visitors from the internet for now."}
 
 // offPage is what anyone reaching a service someone turned off sees
 // (SPEC.md §6.3.5): 503.html shows it when the

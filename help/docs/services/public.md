@@ -470,7 +470,7 @@ access…**, then what to pause:
   **Pause public access to…** as well.
 
 Within a few seconds, visitors from the internet will see a page saying
-the service is closed for a while, whichever way they come in. It won't say
+the service is closed for now, whichever way they come in. It won't say
 why. At home and on your lab's VPN, everything will keep working as it is,
 and nothing else will change: the services will keep running, and their
 addresses, settings, and certificates will stay as they are. Roostack's own

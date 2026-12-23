@@ -93,7 +93,7 @@ func (s *Server) setupData(extra map[string]any) map[string]any {
 }
 
 // setupJoinSubmit adds this server to a lab the person already has: the
-// code from that lab's Settings → Servers, and this server's name. On
+// code from that lab's Servers page, and this server's name. On
 // success Roostack restarts as part of the lab, and the page says where
 // to manage it.
 func (s *Server) setupJoinSubmit(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +118,7 @@ func (s *Server) setupJoinSubmit(w http.ResponseWriter, r *http.Request) {
 	c, err := labnet.ParseJoinCode(code)
 	switch {
 	case err != nil:
-		fail(http.StatusBadRequest, words.Capitalise(err.Error())+". Copy it again from your lab's Settings → Servers → Add a server.")
+		fail(http.StatusBadRequest, words.Capitalise(err.Error())+". Copy it again from your lab's Servers → Add a server.")
 		return
 	case name == "" || len([]rune(name)) > 40 || strings.ContainsFunc(name, unicode.IsControl):
 		fail(http.StatusBadRequest, "Give this server a name of up to 40 characters, such as nas or vps.")

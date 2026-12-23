@@ -9,6 +9,7 @@ import (
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/registry"
+	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/words"
 )
 
@@ -26,7 +27,7 @@ func TestPauseItems(t *testing.T) {
 			{Name: "ghost", Title: "Ghost", ByAll: true},
 		},
 	}
-	items := pauseItems(pp, true)
+	items := pauseItems(pp, true, false)
 	want := []string{
 		"Public access to everything is paused, since " + words.When(at) + " by tom. Visitors from the internet are seeing a page",
 		"Public access to services built with log4j is paused, since " + words.When(at) + " from the server's command line. None of the public services is built with it now.",
@@ -44,15 +45,15 @@ func TestPauseItems(t *testing.T) {
 	if items[3].Link != "/services/lychee#paused" || items[0].Link != "/settings/public#paused" {
 		t.Errorf("links: %q, %q", items[3].Link, items[0].Link)
 	}
-	for _, it := range pauseItems(pp, false) {
+	for _, it := range pauseItems(pp, false, false) {
 		if it.Link != "" {
 			t.Errorf("an Admin can't lift it: %+v", it)
 		}
 	}
-	if s := pauseSummary(pp); !strings.HasPrefix(s, "\nPublic access paused:\n- Public access to everything") || strings.Count(s, "\n- ") != 4 {
+	if s := pauseSummary(pp, false); !strings.HasPrefix(s, "\nPublic access paused:\n- Public access to everything") || strings.Count(s, "\n- ") != 4 {
 		t.Errorf("the weekly summary's lines:\n%s", s)
 	}
-	if pauseSummary(manager.PublicPauses{}) != "" || len(pauseItems(manager.PublicPauses{}, true)) != 0 {
+	if pauseSummary(manager.PublicPauses{}, false) != "" || len(pauseItems(manager.PublicPauses{}, true, false)) != 0 {
 		t.Error("nothing paused says nothing")
 	}
 }
@@ -70,9 +71,9 @@ func TestAdvisoryItems(t *testing.T) {
 	}{
 		{&manager.ServiceAdvisory{Advisory: adv("critical", true), Fixed: "7.11.2-roostack.1", Paused: true}, Warning,
 			"Roostack has paused public access to Lychee because of a security problem that's being used in attacks: PHP lets anyone run code. " +
-				"Lychee is still working at home. Updating it to 7.11.2 will fix it, and Lychee will be public again once the update has worked."},
+				"Lychee still works at home. Updating it to 7.11.2 will fix it, and Lychee will be public again once the update has worked."},
 		{&manager.ServiceAdvisory{Advisory: adv("critical", false), Paused: true}, Warning,
-			"Roostack has paused public access to Lychee because of a security problem: PHP lets anyone run code. Lychee is still working at home. " +
+			"Roostack has paused public access to Lychee because of a security problem: PHP lets anyone run code. Lychee still works at home. " +
 				"There's no fixed version yet. Roostack will keep it paused until there is."},
 		{&manager.ServiceAdvisory{Advisory: adv("high", false), Fixed: "7.11.2-roostack.1"}, Warning,
 			"The service registry warns of a security problem in Lychee: PHP lets anyone run code. Updating it to 7.11.2 will fix it."},
@@ -82,7 +83,7 @@ func TestAdvisoryItems(t *testing.T) {
 			"The service registry warns of a security problem in php, which Lychee is built with, so it may be affected"},
 		{&manager.ServiceAdvisory{Advisory: adv("low", false)}, Info, "The service registry has a security notice about Lychee"},
 	} {
-		it := advisoryItem("lychee", "Lychee", c.a)
+		it := advisoryItem("lychee", "Lychee", c.a, false)
 		if it.Level != c.level || !strings.HasPrefix(it.Text, c.text) || it.Link != "/services/lychee#advisory" {
 			t.Errorf("%+v:\n%+v", c.a, it)
 		}
@@ -96,10 +97,10 @@ func TestAdvisoryItems(t *testing.T) {
 func TestClosedItems(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
 	c := &config.Closed{Pause: config.Pause{Since: at, By: "tom"}, Advisory: "2026-0009"}
-	items := pauseItems(manager.PublicPauses{Closed: c}, true)
+	items := pauseItems(manager.PublicPauses{Closed: c}, true, false)
 	if len(items) != 1 || items[0].Level != Info || items[0].Link != "/settings/public#paused" ||
-		items[0].Text != "Public access is closed completely, since "+words.When(at)+" by tom. Visitors from the internet can't connect at all, "+
-			"and everything is working at home as usual. Roostack will open it again by itself once it's updated past security advisory 2026-0009." {
+		items[0].Text != "Public access is closed completely, since "+words.When(at)+" by tom. Visitors from the internet can't connect at all. "+
+			"Everything still works at home. Roostack will open it again by itself once it's updated past security advisory 2026-0009." {
 		t.Errorf("closed: %+v", items)
 	}
 
@@ -117,5 +118,32 @@ func TestClosedItems(t *testing.T) {
 	lab.roostackItems(context.Background(), c, &l)
 	if len(l) != 0 {
 		t.Errorf("asked again while closed: %+v", l)
+	}
+}
+
+// A lab on the internet has no home network, so nothing about a pause says
+// that what's paused still works at home.
+func TestPausedOnInternet(t *testing.T) {
+	pause := &config.Pause{Since: time.Now(), By: "tom"}
+	pp := manager.PublicPauses{Closed: &config.Closed{Pause: *pause}, All: pause,
+		Services: []manager.PublicService{{Name: "lychee", Title: "Lychee", Own: pause}}}
+	said := []string{pauseSummary(pp, true), advisoryItem("lychee", "Lychee",
+		&manager.ServiceAdvisory{Advisory: &registry.Advisory{Title: "PHP lets anyone run code."}, Paused: true}, true).Text}
+	for _, it := range pauseItems(pp, true, true) {
+		said = append(said, it.Text)
+	}
+	for _, e := range []store.AuditEntry{
+		{Action: AuditPublicPaused, Username: "tom", Detail: "Lychee"},
+		{Action: AuditPublicPaused, Username: "tom", Detail: manager.ClosedWhat},
+		{Action: AuditPublicPaused, Username: "tom", Detail: RelayPauseWhat},
+		{Action: manager.AuditAdvisoryPaused, Username: "system", Detail: "Lychee: PHP lets anyone run code"},
+	} {
+		_, labWide, _ := securityEvent(e, true)
+		said = append(said, labWide)
+	}
+	for _, s := range said {
+		if s == "" || strings.Contains(s, "home") || strings.Contains(s, ".Updating") {
+			t.Errorf("on the internet: %q", s)
+		}
 	}
 }

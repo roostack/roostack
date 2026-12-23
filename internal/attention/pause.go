@@ -17,7 +17,7 @@ import (
 // Home keeps them in view and the weekly summary repeats them, since a
 // pause lasts until someone lifts it. Only an Owner can lift one, so only
 // Owners get the link to.
-func pauseItems(pp manager.PublicPauses, owner bool) []Item {
+func pauseItems(pp manager.PublicPauses, owner, internet bool) []Item {
 	var out []Item
 	link := func(it Item, to string) Item {
 		if owner {
@@ -26,8 +26,8 @@ func pauseItems(pp manager.PublicPauses, owner bool) []Item {
 		return it
 	}
 	if c := pp.Closed; c != nil {
-		text := "Public access is closed completely, since " + since(c.Pause) + ". Visitors from the internet can't connect at all, " +
-			"and everything is working at home as usual."
+		text := "Public access is closed completely, since " + since(c.Pause) + ". Visitors from the internet can't connect at all." +
+			stillAtHome("Everything", internet)
 		if c.Advisory != "" {
 			text += " Roostack will open it again by itself once it's updated past security advisory " + c.Advisory + "."
 		}
@@ -36,7 +36,7 @@ func pauseItems(pp manager.PublicPauses, owner bool) []Item {
 	if p := pp.All; p != nil {
 		out = append(out, link(Item{Key: "paused:all", Level: Info,
 			Text: "Public access to everything is paused, since " + since(*p) + ". Visitors from the internet are seeing a page " +
-				"saying it's closed for a while, and everything is working at home as usual."}, "/settings/public#paused"))
+				"saying it's closed." + stillAtHome("Everything", internet)}, "/settings/public#paused"))
 	}
 	for _, b := range slices.Sorted(maps.Keys(pp.BuiltWith)) {
 		var titles []string
@@ -59,9 +59,18 @@ func pauseItems(pp manager.PublicPauses, owner bool) []Item {
 		}
 		out = append(out, link(Item{Key: "paused:service:" + s.Name, Level: Info,
 			Text: "Public access to " + s.Title + " is paused, since " + since(*s.Own) + ". Visitors from the internet are seeing a page " +
-				"saying it's closed for a while, and it's working at home as usual."}, "/services/"+s.Name+"#paused"))
+				"saying it's closed." + stillAtHome("It", internet)}, "/services/"+s.Name+"#paused"))
 	}
 	return out
+}
+
+// stillAtHome says what's paused still works at home, on a lab that's
+// there: a lab on the internet has no home network to reach it from.
+func stillAtHome(what string, internet bool) string {
+	if internet {
+		return ""
+	}
+	return " " + what + " still works at home."
 }
 
 // since is when a pause began and who placed it: "today 09:14 by tom".
@@ -75,8 +84,8 @@ func since(p config.Pause) string {
 
 // pauseSummary is the weekly summary's lines about what's paused, empty
 // when nothing is.
-func pauseSummary(pp manager.PublicPauses) string {
-	items := pauseItems(pp, false)
+func pauseSummary(pp manager.PublicPauses, internet bool) string {
+	items := pauseItems(pp, false, internet)
 	if len(items) == 0 {
 		return ""
 	}

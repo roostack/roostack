@@ -48,7 +48,7 @@ Hands the lab's controller's job to another server in the lab
 lab's settings and people, and be the server the others connect to. This
 server will stay in the lab as one of its servers, with its services.
 
-  <server>    the server taking over, by name or ID (Settings → Servers)
+  <server>    the server taking over, by name or ID (from the Servers page)
   -endpoint   where the other servers will reach it: its address and
               WireGuard's port (51820). Not needed for a server this one
               connects to (a cloud server), which is reached where it is.
@@ -209,7 +209,7 @@ func handOverWith(ctx context.Context, lab config.Lab, labPath string, st *store
 		}
 	}
 	if next.ID == "" {
-		return switched, fmt.Errorf("%q isn't one of this lab's servers (Settings → Servers lists them)", nextArg)
+		return switched, fmt.Errorf("%q isn't one of this lab's servers (the Servers page lists them)", nextArg)
 	}
 	title = "Making " + next.Name + " the lab controller"
 	// Public services through the router's port forward come to this

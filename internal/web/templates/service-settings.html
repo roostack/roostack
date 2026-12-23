@@ -161,7 +161,7 @@
           <td><code>{{.Name}}</code>{{if .Secret}} <span class="pill">Secret</span>{{end}}</td>
           {{if $.Multi}}<td>{{.Container}}</td>{{end}}
           <td class="wrap">
-            <span x-show="!edit">{{if .Shown}}<code>{{.Shown}}</code><small class="hint">Shown just now, and noted in the audit log.</small>
+            <span x-show="!edit">{{if .Shown}}<code>{{.Shown}}</code><small class="hint">Shown just now, and recorded in History.</small>
               {{- else if .Secret}}<span class="hint">Hidden</span>{{else}}<code>{{.Value}}</code>{{end}}</span>
             <form x-show="edit" x-cloak method="post" action="/services/{{$.Service}}/env" class="env-edit">
               <input type="hidden" name="do" value="set"><input type="hidden" name="container" value="{{.Container}}"><input type="hidden" name="var" value="{{.Name}}">

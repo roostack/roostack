@@ -38,8 +38,8 @@
 {{/* What's paused (SPEC.md §6.16), each to open again. */}}
 <section class="card section" id="paused">
   <div class="card-head"><h2>Paused now</h2><a class="button outline-danger small" href="/pause">{{icon "pause"}}Pause public access…</a></div>
-  <p class="hint">{{if .Closed}}Visitors from the internet can't connect at all{{else}}Visitors from the internet are seeing a page saying these are closed
-    for a while{{end}}, and everything is working at home as usual.</p>
+  <p class="hint">{{if .Closed}}Visitors from the internet can't connect at all{{else}}Visitors from the internet are seeing a page saying these are closed{{end}}.{{if not $.Internet}}
+    Everything still works at home.{{end}}</p>
   <ul class="rows pauses">
     {{with .Closed}}<li class="row-split"><span><strong>Closed completely</strong><br><small class="hint">Since {{when .Since}}{{with .By}} by {{.}}{{else}} from
       the server's command line{{end}}{{with .Advisory}}, for security advisory {{.}}: Roostack will open it again by itself once it's updated past it{{end}}</small></span>
@@ -110,7 +110,7 @@
   {{end}}{{end}}
   {{with .RelayPaused}}<div class="notice notice-warn" role="status" id="relay-paused"><p><strong>Public access was paused at Roostack Cloud's relay {{when .}}</strong>,
     from Roostack Cloud's website. The relay's edges are closing connections for this lab's addresses, so visitors from the internet are
-    getting a connection error rather than a page, and everything is working at home as usual. It will stay paused until you open it again,
+    getting a connection error rather than a page.{{if not $.Internet}} Everything still works at home.{{end}} It will stay paused until you open it again,
     here or in Roostack Cloud.</p>
     <form method="post" action="/settings/public/relay-resume#way-in">{{confirmSubmit "Open public access through Roostack Cloud's relay again? Visitors from the internet will reach every public service that nothing else pauses within about 20 seconds." "Open it again" ""}}</form></div>
   {{end}}

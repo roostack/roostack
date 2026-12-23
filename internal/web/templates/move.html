@@ -13,7 +13,7 @@
   {{if .Moving}}
     {{notice "info" (printf "%s is moving. This page shows how it's going." .Package.Title)}}
   {{else}}
-  {{if .JustMoved}}{{notice "ok" (printf "%s now runs on %s. Check it works; its old copy will stay on the other server until you delete it (Settings → Servers)." .Package.Title .Info.From.Name) (printf "link=/services/%s" $.Name) (printf "linkText=Open %s's page" .Package.Title)}}{{end}}
+  {{if .JustMoved}}{{notice "ok" (printf "%s now runs on %s. Check that it works. Its old copy will stay on the other server until you delete it on Servers." .Package.Title .Info.From.Name) (printf "link=/services/%s" $.Name) (printf "linkText=Open %s's page" .Package.Title)}}{{end}}
   <dl class="facts">
     <dt>Runs on</dt><dd>{{.Info.From.Name}}</dd>
     <dt>Data</dt><dd>{{.Size}}</dd>
@@ -43,7 +43,7 @@
     <button type="submit">Move {{$.Package.Title}}</button>
   </form>
   {{else}}
-  <p>Add another server first (Settings → Servers).</p>
+  <p>Add another server first, on Servers.</p>
   {{end}}
   {{if .JustMoved}}</details>{{end}}
   {{end}}

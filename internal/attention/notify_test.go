@@ -151,11 +151,11 @@ func TestSecurityEvents(t *testing.T) {
 			"", "Another lab started storing its backups here: Jones lab (5 October at 09:30).", ""},
 		{store.AuditEntry{Action: AuditPublicPaused, Username: "sam", Detail: "services built with php", At: at},
 			"", "Public access to services built with php was paused by sam (5 October at 09:30). Visitors from the internet are seeing a page " +
-				"saying it's closed for a while, and it's still working at home.", ""},
+				"saying it's closed. It still works at home.", ""},
 		{store.AuditEntry{Action: manager.AuditAdvisoryPaused, Username: "system", Detail: "Lychee: PHP lets anyone run code (2026-0007, critical, being used in attacks)", At: at},
 			"", "Roostack paused public access to Lychee (5 October at 09:30) because the service registry published a security problem in it: " +
-				"PHP lets anyone run code (2026-0007, critical, being used in attacks). Visitors from the internet are seeing a page saying it's closed " +
-				"for a while, and it's still working at home. Updating it will fix it.", ""},
+				"PHP lets anyone run code (2026-0007, critical, being used in attacks). Visitors from the internet are seeing a page saying it's closed. " +
+				"It still works at home. Updating it will fix it.", ""},
 		{store.AuditEntry{Action: manager.AuditAdvisoryOpened, Username: "system", Detail: "Lychee: security advisory 2026-0007 no longer affects it: it was updated, or the registry changed the advisory", At: at},
 			"", "Roostack opened public access to Lychee again (5 October at 09:30): security advisory 2026-0007 no longer affects it: it was updated, or the registry changed the advisory.", ""},
 		{store.AuditEntry{Action: manager.AuditAdvisory, Username: "system", Detail: "Ghost: Ghost leaks drafts (2026-0008, high)", At: at},
@@ -164,10 +164,10 @@ func TestSecurityEvents(t *testing.T) {
 			"", "Public access to everything was opened again from the server's command line (5 October at 09:30).", ""},
 		{store.AuditEntry{Action: AuditPublicPaused, Username: "system", Detail: RelayPauseWhat + ViaCloud, At: at},
 			"", "Public access to everything coming through Roostack Cloud's relay was paused from Roostack Cloud's website (5 October at 09:30). " +
-				"Visitors from the internet are getting a connection error, and everything is still working at home.", ""},
+				"Visitors from the internet are getting a connection error. Everything still works at home.", ""},
 		{store.AuditEntry{Action: AuditPublicPaused, Username: "sam", Detail: manager.ClosedWhat, At: at},
-			"", "Public access was closed completely by sam (5 October at 09:30). Visitors from the internet can't connect at all, " +
-				"and everything is still working at home.", ""},
+			"", "Public access was closed completely by sam (5 October at 09:30). Visitors from the internet can't connect at all. " +
+				"Everything still works at home.", ""},
 		{store.AuditEntry{Action: AuditPublicOpened, Username: "system", Detail: manager.ClosedWhat + " via command line", At: at},
 			"", "Public access was opened again from the server's command line (5 October at 09:30) after it was closed completely.", ""},
 		{store.AuditEntry{Action: manager.AuditAdvisoryOpened, Username: "system", Detail: manager.ClosedWhat + ": security advisory 2026-0009 no longer affects Roostack 0.4.1", At: at},
@@ -178,7 +178,7 @@ func TestSecurityEvents(t *testing.T) {
 		{store.AuditEntry{Action: AuditPublicOpened, Username: "tom", Detail: RelayPauseWhat, At: at},
 			"", "Public access to everything coming through Roostack Cloud's relay was opened again by tom (5 October at 09:30).", ""},
 	} {
-		own, labWide, whose := securityEvent(c.e)
+		own, labWide, whose := securityEvent(c.e, false)
 		if own != c.own || labWide != c.labWide || whose != c.whoseAcc {
 			t.Errorf("%s: %q, %q, %q", c.e.Action, own, labWide, whose)
 		}

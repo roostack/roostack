@@ -30,7 +30,7 @@ func (lab *Lab) advisoryItems(ctx context.Context, services []Service, l *List) 
 				break
 			}
 		}
-		l.add(advisoryItem(svc.Name, svc.Title, a))
+		l.add(advisoryItem(svc.Name, svc.Title, a, lab.onInternet()))
 	}
 }
 
@@ -64,7 +64,7 @@ func (lab *Lab) roostackItems(ctx context.Context, closed *config.Closed, l *Lis
 }
 
 // advisoryItem is one service's advisory as an item.
-func advisoryItem(name, title string, a *manager.ServiceAdvisory) Item {
+func advisoryItem(name, title string, a *manager.ServiceAdvisory, internet bool) Item {
 	it := Item{Key: "advisory:" + name + ":" + a.ID, Link: "/services/" + name + "#advisory", LinkText: "What to do",
 		Level: Warning, Group: GroupWaiting}
 	what := strings.TrimRight(a.Title, ".") + "."
@@ -79,7 +79,7 @@ func advisoryItem(name, title string, a *manager.ServiceAdvisory) Item {
 			used = " that's being used in attacks"
 		}
 		it.Text = "Roostack has paused public access to " + title + " because of a security problem" + used + ": " + what +
-			" " + title + " is still working at home. " + fix
+			stillAtHome(title, internet) + " " + fix
 		if a.Fixed != "" {
 			it.Text = strings.TrimSuffix(it.Text, ".") + ", and " + title + " will be public again once the update has worked."
 		} else {

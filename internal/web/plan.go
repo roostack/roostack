@@ -552,7 +552,7 @@ func (s *Server) planPromoteSubmit(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.Store.Audit(r.Context(), currentUser(r), "backup", "made "+r.FormValue("destination")+" backup 1 for "+m.InSentence())
+	s.Store.Audit(r.Context(), currentUser(r), "backup", "made "+r.FormValue("destination")+" the main backup for "+m.InSentence())
 	redirect(w, r, m.Backups()+"#plan")
 }
 

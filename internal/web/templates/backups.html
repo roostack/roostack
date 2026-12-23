@@ -50,7 +50,7 @@
       </table></div>
       {{else}}<p class="hint">No services installed.</p>{{end}}
     {{else if .IsOwner}}
-      <p class="hint">Restoring needs backups: once a server's backup 1 is set up, its services can be restored from here.</p>
+      <p class="hint">Once a server has a main backup, you can restore its services from here.</p>
     {{else}}
       <p class="hint">Only the Owner can restore services.</p>
     {{end}}

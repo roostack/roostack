@@ -28,8 +28,7 @@
 {{if eq .Service.Status "not-answering"}}<div class="notice notice-warn" role="status">
   <p><strong>{{$t}} isn't answering.</strong> {{with .Uptime}}{{capitalise .Status.Last.Err}}. {{end}}Check that it's running, and that its address is still {{$x.At.Address}}.</p></div>{{end}}
 {{with .PublicService}}{{if .Paused}}<div id="paused" class="notice notice-warn" role="status">
-  <p><strong>Public access to {{$t}} is paused.</strong> Visitors from the internet are seeing a page saying it's closed for a while,
-    and it's working at home as usual.</p>
+  <p><strong>Public access to {{$t}} is paused.</strong> Visitors from the internet are seeing a page saying it's closed.{{if not $.Internet}} It still works at home.{{end}}</p>
   {{if $.IsOwner}}{{if .Own}}<form method="post" action="/pause/lift">
     <input type="hidden" name="service" value="{{$.Service.Name}}"><input type="hidden" name="next" value="/services/{{$.Service.Name}}">
     {{confirmSubmit (printf "Open %s to the internet again? Anyone on the internet will be able to reach it straight away." $t) "Open it again" ""}}
