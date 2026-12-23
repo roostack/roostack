@@ -1801,6 +1801,41 @@ func TestRemovedServicesData(t *testing.T) {
 	}
 }
 
+// Who can sign in to a service is kept when it's removed, as its data is,
+// and forgotten with its data, unless a service of that name is installed
+// or another server still has data of one (SPEC.md §5.2).
+func TestRemovedServiceAccess(t *testing.T) {
+	h, fm := loggedIn(t, auth.RoleOwner)
+	h.confirmed(t)
+	ctx := context.Background()
+	chosen := func(name string) bool {
+		a, err := h.store.ServiceAccess(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Chosen
+	}
+	for _, name := range []string{"vaultwarden", "mealie", "forgejo"} {
+		h.store.SetServiceAccess(ctx, name, store.Access{Chosen: true})
+		fm.left = append(fm.left, node.LeftService{Name: name})
+	}
+	h.post("/services/vaultwarden/remove", url.Values{}, h.srv.URL)
+	if !chosen("vaultwarden") {
+		t.Error("removing a service with its data kept forgot who can sign in")
+	}
+	h.store.RecordRemoved(ctx, store.RemovedService{Server: "n-aaaaaaaaaa", Name: "forgejo", Package: "forgejo", At: time.Now()})
+	for name, want := range map[string]bool{
+		"vaultwarden": true, // still listed as installed
+		"forgejo":     true, // its data is on another server too
+		"mealie":      false,
+	} {
+		h.post("/services/removed/n-0123456789/"+name+"/delete", url.Values{"sure": {"on"}}, h.srv.URL)
+		if !fm.wasDeleted(name) || chosen(name) != want {
+			t.Errorf("%s: deleted %v, still chosen %v, want %v", name, fm.wasDeleted(name), chosen(name), want)
+		}
+	}
+}
+
 // A server's Clean up page (SPEC.md §6.7, "Cleaning up"): old versions of
 // services by what they were, Roostack's own leftovers, links to removed
 // services' data and kept copies, deleting what's chosen, and the nightly

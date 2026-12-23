@@ -14,7 +14,9 @@ When you remove a service:
   install page will say so. Its first-time settings (such as Forgejo's
   administrator) can then be left empty: the service will keep the accounts
   it has. Fill them in only to set it up again with them, for example to
-  add another administrator.
+  add another administrator;
+- **who can sign in to it** will be kept too, if you chose that, until you
+  delete its data.
 
 Only Owners and Admins can remove services.
 

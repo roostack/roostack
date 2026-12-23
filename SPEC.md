@@ -463,6 +463,7 @@ The maintainer, from a real lab: the logo belongs to the lab, not only its sign-
   - codes last 1 minute and work once;
   - access tokens last an hour (Vaultwarden needs more than 5 minutes);
   - refresh tokens change at each use, and stop with the sign-in, the person's access, or the person.
+- **Removing a service keeps who was chosen to sign in to it**, as it keeps its data: forgetting the choice would open that data to everyone in the lab once the service is installed again. The choice is deleted with the data.
 - **The audit log** records turning single sign-on on or off, access changes, sign-ins to the sign-in page, and refused attempts.
 
 #### Backups, updates and failures

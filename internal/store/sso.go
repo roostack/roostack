@@ -218,7 +218,8 @@ func (s *Store) SetServiceAccess(ctx context.Context, service string, a Access) 
 	return tx.Commit()
 }
 
-// DeleteServiceAccess forgets a removed service's access.
+// DeleteServiceAccess forgets who may sign in to a removed service, once
+// its data is deleted.
 func (s *Store) DeleteServiceAccess(ctx context.Context, service string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM service_access WHERE service = ?`, service)
 	return err
