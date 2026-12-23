@@ -71,6 +71,7 @@ nav = [
     "trouble/backup-junk.md",
   ] },
   { "Your data and your keys" = "your-data.md" },
+  { "Stop using Roostack" = "stop-using.md" },
   { "Technical reference" = [
     "reference/index.md",
     "reference/files.md",
