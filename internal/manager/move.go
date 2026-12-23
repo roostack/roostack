@@ -163,10 +163,16 @@ func (m *Manager) prepareMove(ctx context.Context, name, to, way string) (func(c
 	default:
 		return nil, usererr.New("Choose how to move it.")
 	}
+	done, err := m.begin(name, p.Title, "being moved to "+m.nameOf(to))
+	if err != nil {
+		return nil, err
+	}
 	m.forgetFailedMove(ctx, name)
+	m.forgetCutShort(ctx, name)
 	act := m.Activity.Start(activity.Move, fmt.Sprintf("Moving %s to %s", p.Title, m.nameOf(to)))
 	j := &transferJob{m: m, act: act, name: name, title: p.Title, from: from, to: to, src: src, dst: dst}
 	return func(ctx context.Context) error {
+		defer done()
 		var err error
 		if way == MoveBackup {
 			err = j.moveViaBackup(ctx, target)
@@ -289,20 +295,27 @@ func (j *transferJob) finishMove(ctx context.Context) error {
 		return err
 	}
 	j.act.Step("Starting %s on %s", j.title, j.m.nameOf(j.to))
-	switched, err := j.switchTo()
+	switched, err := j.switchTo(ctx)
 	if err != nil {
 		return err
 	}
 	// It runs on the new server now; its old copy stays put.
 	if j.repo != nil {
 		j.act.Step("Loading its databases from the backup")
-		if err := j.m.waitApplied(ctx, j.m.node(j.to), j.name, switched); err != nil {
-			return err
-		}
-		if err := j.dst.LoadDumps(ctx, j.name); err != nil {
+		wait, err := j.loadDumps(ctx, switched)
+		if err != nil {
 			// Its old copy is still whole: it goes back there (SPEC.md
 			// §10.10), or is held stopped here if it can't.
 			return j.moveBack(ctx, err)
+		}
+		if !wait {
+			started := time.Now()
+			if _, err := j.m.endDumps(j.name, "Starting "+j.title+" on "+j.m.nameOf(j.to)+": its databases are loaded", false); err != nil {
+				return err
+			}
+			if err := j.m.waitApplied(ctx, j.m.node(j.to), j.name, started); err != nil {
+				return err
+			}
 		}
 	}
 	// Moved again after a move that couldn't go back: no longer held.
@@ -454,6 +467,12 @@ func pipe(ctx context.Context, write func(io.Writer) error, read func(io.Reader)
 // switchHost places the service on another server: its routes get ports
 // there, and the servers apply the change.
 func (m *Manager) switchHost(name, to string) error {
+	return m.placeOn(name, to, func(*instance.Instance) {})
+}
+
+// placeOn is switchHost, with another change to the instance made at the
+// same time. A service that stays on its server keeps its ports.
+func (m *Manager) placeOn(name, to string, change func(*instance.Instance)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	file := state.InstanceFile(m.Lab, name)
@@ -461,17 +480,23 @@ func (m *Manager) switchHost(name, to string) error {
 	if err != nil {
 		return err
 	}
+	reason := "Moving " + name + " to another server"
+	if in.HostOr(m.Lab.NodeID) == to && !in.Waiting {
+		reason = "Loading " + name + "'s databases from a backup"
+	} else {
+		// Ports are per server; the new one gives them again.
+		for route, r := range in.Routes {
+			r.Port = 0
+			in.Routes[route] = r
+		}
+	}
 	in.Host = to
 	in.Waiting = false // restored, it runs there
-	// Ports are per server; the new one gives them again.
-	for route, r := range in.Routes {
-		r.Port = 0
-		in.Routes[route] = r
-	}
+	change(in)
 	if err := in.Save(file); err != nil {
 		return err
 	}
-	m.startApplyLocked("Moving " + name + " to another server")
+	m.startApplyLocked(reason)
 	return m.assignErr
 }
 

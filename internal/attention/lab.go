@@ -93,6 +93,7 @@ type Manager interface {
 	RelayOn() bool
 	Withdrawals(ctx context.Context) map[string]*manager.Withdrawal
 	FailedMoves(ctx context.Context) map[string]manager.FailedMove
+	CutShorts(ctx context.Context) map[string]manager.CutShort
 	AvailableUpdates(ctx context.Context) map[string]*manager.Update
 	Updating(name string) *manager.ServiceUpdate
 	LastUpdate(ctx context.Context, name string) *manager.UpdateRecord

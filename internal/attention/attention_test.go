@@ -18,6 +18,7 @@ import (
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/osupdate"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/registry"
 	"roostack.cloud/roostack/internal/setup"
 	"roostack.cloud/roostack/internal/store"
@@ -35,6 +36,7 @@ type fakeManager struct {
 	advisories map[string][]*manager.ServiceAdvisory
 	roostack   []*manager.ServiceAdvisory
 	moving     []manager.MovingStorage
+	cutShorts  map[string]manager.CutShort
 }
 
 func (f *fakeManager) Servers() ([]manager.Server, error)                     { return f.servers, nil }
@@ -61,6 +63,7 @@ func (f *fakeManager) RelayOn() bool { return false }
 func (f *fakeManager) Withdrawals(context.Context) map[string]*manager.Withdrawal {
 	return f.withdraw
 }
+func (f *fakeManager) CutShorts(context.Context) map[string]manager.CutShort     { return f.cutShorts }
 func (f *fakeManager) FailedMoves(context.Context) map[string]manager.FailedMove { return nil }
 func (f *fakeManager) AvailableUpdates(context.Context) map[string]*manager.Update {
 	return f.updates
@@ -498,5 +501,28 @@ func TestNoEmailItem(t *testing.T) {
 	fn.backups.st.LastOK = nil
 	if find(lab.For(ctx, owner()), "no-email") != nil {
 		t.Error("said before the first backup has finished")
+	}
+}
+
+// A move or restore that a restart cut short is said, and is a problem
+// while its service can't start.
+func TestCutShort(t *testing.T) {
+	lab, fm, _ := newLab()
+	lab.Services = func(context.Context) ([]Service, error) {
+		return []Service{{Name: "immich", Title: "Immich"}, {Name: "forgejo", Title: "Forgejo"}}, nil
+	}
+	at := time.Date(2026, 12, 24, 3, 0, 0, 0, time.UTC)
+	fm.cutShorts = map[string]manager.CutShort{
+		"immich":  {Kind: parked.Move, ServerName: "nuc", At: at},
+		"forgejo": {Kind: parked.Restore, ServerName: "pi", At: at, Problem: "the disk is full"},
+	}
+	items := lab.For(context.Background(), owner())
+	if it := find(items, "cut-short:immich:2026-12-24T03:00:00Z"); it == nil || it.Level != Warning || it.Link != "/services/immich/move" ||
+		it.Text != "Moving Immich was interrupted, so Roostack left it on nuc as it was before: move it again if you still want to." {
+		t.Errorf("a move: %+v", it)
+	}
+	if it := find(items, "cut-short:forgejo:2026-12-24T03:00:00Z"); it == nil || it.Level != Problem ||
+		it.Text != "Forgejo is stopped on pi. Restoring Forgejo was interrupted, and Roostack couldn't start it again as it was: the disk is full. Roostack will try again every few minutes." {
+		t.Errorf("a stopped one: %+v", it)
 	}
 }

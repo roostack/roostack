@@ -16,6 +16,8 @@ import (
 	"roostack.cloud/roostack/internal/backup/restictest"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/generate"
+	"roostack.cloud/roostack/internal/kept"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/pkgspec"
 )
 
@@ -210,8 +212,10 @@ func TestUndoFailedRestore(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "partial.txt"), "half")
 	units := &fakeUnits{}
 	r := &Restorer{Units: units}
-	res := &RestoreResult{MovedAside: map[string]string{dir: dir + suffix}}
-	err := r.undo(context.Background(), svc, res, at, cause)
+	swap := func(dir string) []parked.Swap {
+		return []parked.Swap{{Dir: dir, Aside: dir + suffix, Had: true, Partial: dir + kept.Suffix(kept.FailedRestore, "", at)}}
+	}
+	err := r.undo(context.Background(), svc, swap(dir), cause)
 	if !errors.Is(err, cause) || !strings.Contains(err.Error(), "put back unchanged") {
 		t.Errorf("err = %v", err)
 	}
@@ -229,16 +233,12 @@ func TestUndoFailedRestore(t *testing.T) {
 	// the service isn't started on the wrong data.
 	lost := filepath.Join(root, "lost")
 	units.calls = nil
-	res = &RestoreResult{MovedAside: map[string]string{lost: lost + suffix}}
-	err = r.undo(context.Background(), svc, res, at, cause)
+	err = r.undo(context.Background(), svc, swap(lost), cause)
 	if err == nil || strings.Contains(err.Error(), "put back unchanged") || !strings.Contains(err.Error(), lost+suffix) {
 		t.Errorf("err = %v", err)
 	}
 	if len(units.calls) != 0 {
 		t.Errorf("started without its data: %v", units.calls)
-	}
-	if res.MovedAside[lost] != lost+suffix {
-		t.Error("what wasn't put back is still listed")
 	}
 }
 

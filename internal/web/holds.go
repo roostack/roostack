@@ -24,6 +24,7 @@ type Holds interface {
 	StartHeld(ctx context.Context, name string) error
 	PutBackHeld(ctx context.Context, name string) error
 	FailedMoves(ctx context.Context) map[string]manager.FailedMove
+	CutShorts(ctx context.Context) map[string]manager.CutShort
 }
 
 // heldView is a held service, for its page and Needs attention.

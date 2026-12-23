@@ -94,6 +94,7 @@ func (s *Server) Handler() http.Handler {
 	s.osUpdateRoutes(handle)          // osupdatewire.go
 	s.moveRoutes(mux, handle)         // movewire.go
 	s.syncRoutes(mux)                 // datasyncwire.go
+	s.parkRoutes(handle)              // parking.go
 	s.updateRoutes(handle)            // updatewire.go
 	s.settingsRoutes(handle)          // settingswire.go
 	s.hostRoutes(handle)              // hostwire.go

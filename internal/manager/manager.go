@@ -158,10 +158,12 @@ type Manager struct {
 	// has said (SetMailReady); Lab's, as lab.yaml was read, until then.
 	mailReady atomic.Pointer[bool]
 
-	// Services: those the controller is restoring (restore.go), those
-	// updating (update.go) and those being switched to their brought data
+	// Services: what's being done to each (busy.go), those a restart left
+	// stopped that couldn't be put right yet (stopped.go), those updating
+	// (update.go) and those being switched to their brought data
 	// (import.go).
-	restoring map[string]bool
+	work      work
+	stuck     atomic.Pointer[map[string]CutShort]
 	upd       updates
 	switching switchingSet
 	// ssoClients are the services the sign-in page knows, as last read

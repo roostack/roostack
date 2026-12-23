@@ -456,7 +456,7 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 				return nil, fmt.Errorf("reconcile: %s is generated twice", f.Name)
 			}
 			wantQuadlets[f.Name] = f.Content
-			plan.ServiceOf[unitFor(f.Name)] = s.Service
+			plan.ServiceOf[UnitFor(f.Name)] = s.Service
 		}
 		for _, u := range s.Units {
 			plan.ServiceOf[u] = s.Service
@@ -516,7 +516,7 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 		plan.Waiting = append(plan.Waiting, name)
 		delete(wantQuadlets, name)
 		delete(haveQuadlets, name)
-		units = slices.DeleteFunc(units, func(u string) bool { return u == unitFor(name) })
+		units = slices.DeleteFunc(units, func(u string) bool { return u == UnitFor(name) })
 	}
 	slices.Sort(plan.Waiting)
 	// startNew starts a container as a new one: saying what its first
@@ -529,19 +529,19 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 		if plan.StartNotes == nil {
 			plan.StartNotes = map[string]string{}
 		}
-		plan.StartNotes[unitFor(name)] = note
+		plan.StartNotes[UnitFor(name)] = note
 		if image := quadletImage(content); image != "" && !strings.HasSuffix(image, ".image") {
 			if plan.Pulls == nil {
 				plan.Pulls = map[string]string{}
 			}
-			plan.Pulls[unitFor(name)] = image
+			plan.Pulls[UnitFor(name)] = image
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(wantQuadlets)) {
 		content := wantQuadlets[name]
 		old, exists := haveQuadlets[name]
 		if exists && old == content {
-			if r.Unfinished[unitFor(name)] {
+			if r.Unfinished[UnitFor(name)] {
 				startNew(name, content)
 			}
 			continue
@@ -549,10 +549,10 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 		plan.Write = append(plan.Write, FileChange{filepath.Join(quadletDir, name), content})
 		plan.DaemonReload = true
 		if strings.HasSuffix(name, ".image") {
-			plan.ImageUnits = append(plan.ImageUnits, unitFor(name))
+			plan.ImageUnits = append(plan.ImageUnits, UnitFor(name))
 		}
 		if exists {
-			plan.RestartUnits = append(plan.RestartUnits, unitFor(name))
+			plan.RestartUnits = append(plan.RestartUnits, UnitFor(name))
 			plan.pullBeforeRestart(name, old, content)
 		} else {
 			startNew(name, content)
@@ -561,7 +561,7 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 	for _, name := range slices.Sorted(maps.Keys(haveQuadlets)) {
 		if _, ok := wantQuadlets[name]; !ok {
 			plan.Remove = append(plan.Remove, FileChange{Path: filepath.Join(quadletDir, name)})
-			plan.StopUnits = append(plan.StopUnits, unitFor(name))
+			plan.StopUnits = append(plan.StopUnits, UnitFor(name))
 			plan.DaemonReload = true
 			if strings.HasSuffix(name, ".network") {
 				plan.RemoveNetworks = append(plan.RemoveNetworks, quadletNetworkName(name, haveQuadlets[name]))
@@ -693,8 +693,8 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 				return nil, err
 			}
 			plan.Write = append(plan.Write, FileChange{f.Name, f.Content})
-			if _, ok := haveQuadlets[f.Restarts]; ok && !slices.Contains(plan.RestartUnits, unitFor(f.Restarts)) {
-				plan.RestartUnits = append(plan.RestartUnits, unitFor(f.Restarts))
+			if _, ok := haveQuadlets[f.Restarts]; ok && !slices.Contains(plan.RestartUnits, UnitFor(f.Restarts)) {
+				plan.RestartUnits = append(plan.RestartUnits, UnitFor(f.Restarts))
 			}
 		}
 	}
@@ -1151,8 +1151,8 @@ func isOwnedForwarder(name string) bool {
 		(strings.HasSuffix(name, ".socket") || strings.HasSuffix(name, ".service") || strings.HasSuffix(name, ".conf"))
 }
 
-// unitFor maps a Quadlet file name to its systemd service (ASSUMPTIONS A4).
-func unitFor(file string) string {
+// UnitFor maps a Quadlet file name to its systemd service (ASSUMPTIONS A4).
+func UnitFor(file string) string {
 	if base, ok := strings.CutSuffix(file, ".network"); ok {
 		return base + "-network.service"
 	}

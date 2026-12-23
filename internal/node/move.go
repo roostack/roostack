@@ -19,6 +19,7 @@ import (
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/kept"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/state"
 )
 
@@ -388,6 +389,13 @@ func (n *Local) CommitData(ctx context.Context, service string, why kept.Why) ([
 		why = kept.BeforeMove
 	}
 	var aside []string
+	// Where the data went is also kept with why the service is stopped, for
+	// a controller that restarts before it hears.
+	defer func() {
+		if err := n.parkedStore().Update(service, func(p *parked.Service) { p.Kept = aside }); err != nil {
+			n.Log.Warn("recording where data went", "service", service, "err", err)
+		}
+	}()
 	suffix := kept.Suffix(why, "", time.Now())
 	for _, d := range n.DataDirs(service) {
 		in := d + staging

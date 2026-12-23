@@ -1214,6 +1214,7 @@ func (f *fakeHolds) PutBackHeld(_ context.Context, name string) error {
 	return nil
 }
 
+func (f *fakeHolds) CutShorts(context.Context) map[string]manager.CutShort { return nil }
 func (f *fakeHolds) FailedMoves(context.Context) map[string]manager.FailedMove {
 	return f.failedMoves
 }

@@ -767,11 +767,14 @@ func (c *controller) startJobs() {
 			return l, services, nil
 		}
 		load := func() {
-			finishLabRestore(c.lab, c.coord, r.Restorer, assigned, c.mgr.Wait, c.mgr.DumpsLoaded, c.local.Activity, c.log)
+			finishLabRestore(c.lab, c.coord, r.Restorer, assigned, c.mgr.Wait, c.mgr.BeginLoading, c.mgr.DumpsLoaded, c.local.Activity, c.log)
 		}
 		c.mgr.LoadDumps = func() { go load() }
 		go load()
 	}
+	// Services a restart left stopped halfway through a move or a restore
+	// (SPEC.md §6.9).
+	go c.mgr.WatchStopped(c.ctx)
 }
 
 // wireSetup readies the setup wizard and the first-run pages: the setup

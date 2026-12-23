@@ -14,6 +14,7 @@ import (
 	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/node"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/usererr"
 	"roostack.cloud/roostack/internal/words"
 )
@@ -204,13 +205,28 @@ func (m *Manager) RestoreService(ctx context.Context, name, id, to string) error
 	if r, ok := m.node(to).(RemoteServer); ok && r.Settings() == nil {
 		return usererr.New("Roostack can't reach %s right now.", r.Identity().Name)
 	}
+	done, err := m.begin(name, p.Title, restoringIt)
+	if err != nil {
+		return err
+	}
+	started := false
+	defer func() {
+		if !started {
+			done()
+		}
+	}()
 	if ref == "backup:"+to && to == host && !in.Waiting {
 		if x := m.node(to).Restores(); x != nil {
 			if err := x.Restore(ctx, name, snapID); err != nil {
 				return err
 			}
+			m.forgetCutShort(ctx, name)
+			started = true
 			// Held stopped if its databases don't load (SPEC.md §6.9).
-			go m.watchRestore(name, to, id, false)
+			go func() {
+				defer done()
+				m.watchRestore(name, to, id, false)
+			}()
 			return nil
 		}
 	}
@@ -230,19 +246,12 @@ func (m *Manager) RestoreService(ctx context.Context, name, id, to string) error
 	if err != nil {
 		return usererr.New("That backup isn't there any more. Choose another.")
 	}
-	m.mu.Lock()
-	if m.restoring == nil {
-		m.restoring = map[string]bool{}
-	}
-	busy := m.restoring[name]
-	m.restoring[name] = true
-	m.mu.Unlock()
-	if busy {
-		return backup.ErrRestoreQueued
-	}
+	m.forgetCutShort(ctx, name)
 	where, _ := m.repoTitle(ctx, kr)
 	act := m.Activity.Start(activity.Restore, "Restoring "+p.Title)
+	started = true
 	go func() {
+		defer done()
 		ctx := context.Background()
 		j := &transferJob{m: m, act: act, name: name, title: cmp.Or(in.Title, p.Title), from: host, to: to, dst: dst,
 			restore: true, repo: repo, snap: *snap, where: fmt.Sprintf("%s backup at %s", m.backupsOf(kr.ServerID), where), backupID: id}
@@ -250,22 +259,12 @@ func (m *Manager) RestoreService(ctx context.Context, name, id, to string) error
 		if err != nil {
 			m.Log.Error("restoring a service", "service", name, "err", err)
 		}
-		m.mu.Lock()
-		delete(m.restoring, name)
-		m.mu.Unlock()
 		if err == nil && in.Waiting {
 			m.leaveIfDone(ctx, host) // its last waiting service?
 		}
 		act.Finish(err)
 	}()
 	return nil
-}
-
-// Restoring reports whether the controller is restoring a service.
-func (m *Manager) Restoring(name string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.restoring[name]
 }
 
 // restoreBackup streams a service's backup to the server it goes onto
@@ -294,49 +293,82 @@ func (j *transferJob) restoreBackup(ctx context.Context) (err error) {
 	if err := j.copyFromBackup(ctx); err != nil {
 		return err
 	}
+	if j.to != j.from {
+		j.act.Step("Setting %s up on %s", j.title, m.nameOf(j.to))
+	} else if j.parker != nil {
+		// From here on, starting it again as it was isn't enough.
+		if err := j.parker.ParkStage(ctx, j.name, parked.Placing); err != nil {
+			return err
+		}
+	}
 	if err := j.bringSecrets(ctx); err != nil {
 		return err
 	}
 	if err := j.commit(ctx); err != nil {
-		return err
-	}
-	if j.to != j.from {
-		j.act.Step("Setting %s up on %s", j.title, m.nameOf(j.to))
-		switched, err := j.switchTo()
-		if err != nil {
+		if j.to != j.from || j.untouched(ctx) {
 			return err
 		}
-		if err := m.waitApplied(ctx, m.node(j.to), j.name, switched); err != nil {
+		return j.hold(ctx, err)
+	}
+	switched, err := j.switchTo(ctx)
+	if err != nil {
+		if j.to != j.from {
 			return err
 		}
+		return j.hold(ctx, err)
 	}
-	j.act.Step("Loading its databases from the backup and starting it")
 	// Whatever happens now, it isn't started again as it was.
-	j.stopped = false
-	if err := j.dst.LoadDumps(ctx, j.name); err != nil {
-		// Its files are the backup's now: started again on them, without
-		// its databases, it would run half-restored (security review of
-		// 2026-10-16). It's held stopped until the Owner chooses (SPEC.md
-		// §6.9, "A restore that didn't finish").
-		j.act.Printf("%v", err)
-		h := instance.Hold{Backup: j.backupID, Taken: j.snap.Time, Error: err.Error()}
-		if len(j.kept) > 0 {
-			h.Kept = j.kept[0]
-		}
-		if herr := m.holdService(j.name, h); herr != nil {
-			j.act.Printf("Roostack couldn't record that %s should stay stopped (%v), so it may start again at the next change on %s.",
-				j.title, herr, m.nameOf(j.to))
-		}
-		return errors.New(backup.NotLoadedMsg(j.title, j.snap.Time))
+	j.act.Step("Loading its databases from the backup and starting it")
+	wait, err := j.loadDumps(ctx, switched)
+	if err != nil {
+		return j.hold(ctx, err)
 	}
-	if released, err := m.releaseHold(j.name, "Starting "+j.title+": it's restored"); err != nil {
-		j.act.Printf("%v", err)
-	} else if released {
-		m.audit(ctx, AuditHoldEnded, "Restored "+j.title+", so it's no longer stopped")
+	if !wait {
+		released, err := m.endDumps(j.name, "Starting "+j.title+": it's restored", true)
+		if err != nil {
+			j.act.Printf("%v", err)
+		} else if released {
+			m.audit(ctx, AuditHoldEnded, "Restored "+j.title+", so it's no longer stopped")
+		}
 	}
 	if j.to != j.from && j.src != nil {
 		j.setAsideOld(ctx)
 	}
 	j.act.Step("%s is back to the backup from %s%s", j.title, j.snap.Time.Local().Format("Mon 2 Jan 15:04"), strings.Replace(m.onServer(j.to), " on", ", on", 1))
 	return nil
+}
+
+// untouched reports whether a commit that failed left the service's folders
+// as they were, as far as its server can say.
+func (j *transferJob) untouched(ctx context.Context) bool {
+	if j.parker == nil {
+		return len(j.kept) == 0
+	}
+	all, err := j.parker.Parked(ctx)
+	i := slices.IndexFunc(all, func(p parked.Service) bool { return p.Service == j.name })
+	return err == nil && i >= 0 && len(all[i].Kept) == 0
+}
+
+// hold holds the service stopped after its files became the backup's, but
+// its databases didn't load (cause): started again on them, without its
+// databases, it would run half-restored (security review of 2026-10-16).
+// The Owner chooses what to do (SPEC.md §6.9, "A restore that didn't
+// finish"). The error is the restore log's last line.
+func (j *transferJob) hold(ctx context.Context, cause error) error {
+	j.stopped = false
+	j.act.Printf("%v", cause)
+	h := instance.Hold{Backup: j.backupID, Taken: j.snap.Time, Error: cause.Error()}
+	if len(j.kept) > 0 {
+		h.Kept = j.kept[0]
+	}
+	if herr := j.m.holdService(j.name, h); herr != nil {
+		j.act.Printf("Roostack couldn't record that %s should stay stopped (%v), so it may start again at the next change on %s.",
+			j.title, herr, j.m.nameOf(j.to))
+	} else if j.to == j.from && j.parker != nil {
+		// The hold keeps its app stopped, so its databases may start.
+		if err := j.parker.Unpark(ctx, j.name, false); err != nil {
+			j.act.Printf("%v", err)
+		}
+	}
+	return errors.New(backup.NotLoadedMsg(j.title, j.snap.Time))
 }

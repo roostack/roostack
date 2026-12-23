@@ -18,6 +18,7 @@ import (
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/fsutil"
 	"roostack.cloud/roostack/internal/generate"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/units"
 )
 
@@ -119,6 +120,9 @@ func LabPlan(paths config.Paths, services []*generate.Output) Plan {
 			// The registry's packages, fetched again after a restore
 			// (SPEC.md §8.3.3); installed services use the lab's copies.
 			paths.CatalogDir,
+			// What's stopped for a move or a restore: a restored lab isn't
+			// left half-way through one.
+			parked.Dir(paths),
 		),
 	}
 	for _, s := range services {

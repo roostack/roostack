@@ -28,6 +28,11 @@ retiring.
 The page will show each step. The service will be unavailable only while
 it's stopped for the last part. Its **web address will stay the same**.
 
+If one of the servers restarts, or loses power, before everything has
+been copied, the service will start again where it was, and **Needs
+attention** on the home page will say that the move was interrupted. If you
+still want it, move it again.
+
 ## The old copy
 
 The service's data will stay on the old server in case you need it. It will

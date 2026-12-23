@@ -19,7 +19,7 @@ func (p *Plan) pullBeforeRestart(name, old, content string) {
 	if p.RestartPulls == nil {
 		p.RestartPulls = map[string]string{}
 	}
-	p.RestartPulls[unitFor(name)] = image
+	p.RestartPulls[UnitFor(name)] = image
 }
 
 // pullChanged downloads the images changed units will move to while they're
@@ -39,7 +39,7 @@ func (r *Reconciler) pullChanged(ctx context.Context, p *Plan) (held []UnitError
 		if err == nil {
 			continue
 		}
-		p.Write = slices.DeleteFunc(p.Write, func(f FileChange) bool { return unitFor(filepath.Base(f.Path)) == unit })
+		p.Write = slices.DeleteFunc(p.Write, func(f FileChange) bool { return UnitFor(filepath.Base(f.Path)) == unit })
 		p.RestartUnits = slices.DeleteFunc(p.RestartUnits, func(u string) bool { return u == unit })
 		held = append(held, UnitError{Unit: unit, Err: fmt.Errorf("downloading %s, so %s was left on its old image: %w", image, unit, err)})
 	}

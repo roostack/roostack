@@ -63,6 +63,8 @@
 //   - lost.go: a lost server, and restoring its services elsewhere;
 //   - hold.go: a service held stopped after a restore or move whose
 //     databases didn't load (SPEC.md §6.9);
+//   - busy.go: one piece of work on a service at a time (SPEC.md §3.2);
+//   - stopped.go: putting right what a restart cut short (SPEC.md §6.9);
 //   - replace.go, replacepause.go: replacing a server with another, what
 //     its plan depends on, taking its backups over, and the lab's changes
 //     held meanwhile (SPEC.md §10.1, step 5).

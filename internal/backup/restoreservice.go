@@ -10,6 +10,7 @@ import (
 	"roostack.cloud/roostack/internal/activity"
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/maintenance"
+	"roostack.cloud/roostack/internal/parked"
 )
 
 // ErrRestoreQueued means a restore is already queued or running.
@@ -25,6 +26,9 @@ type Restores struct {
 	// Lookup returns an installed service's generated output and title.
 	Lookup   func(name string) (*generate.Output, string, error)
 	Activity *activity.Registry
+	// Ended runs once a restore or put back has ended, for an apply of what
+	// changed meanwhile, which left the service out (optional).
+	Ended func()
 
 	mu      sync.Mutex
 	pending bool
@@ -52,6 +56,21 @@ type RestoreOutcome struct {
 
 // Outcome is how the service's last restore or put back ended.
 func (r *Restores) Outcome(_ context.Context, name string) (RestoreOutcome, error) {
+	if r.Restorer != nil && r.Restorer.Parked != nil {
+		// It says so itself, also after Roostack restarted, or after a
+		// roostack restore.
+		p, there, err := r.Restorer.Parked.Get(name)
+		if err != nil {
+			return RestoreOutcome{}, err
+		}
+		if there && !p.Lab && p.Stage == parked.NotLoaded {
+			o := RestoreOutcome{Finished: true, DumpsFailed: true, Err: p.Error, Taken: p.Taken}
+			if len(p.Kept) > 0 {
+				o.Kept = p.Kept[0]
+			}
+			return o, nil
+		}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.outcomes[name], nil
@@ -66,6 +85,9 @@ func (r *Restores) ended(name string, o RestoreOutcome) {
 		r.outcomes = map[string]RestoreOutcome{}
 	}
 	r.outcomes[name] = o
+	if r.Ended != nil {
+		go r.Ended()
+	}
 }
 
 // Snapshots lists the backups that contain a service's data, newest first.
@@ -124,11 +146,7 @@ func (r *Restores) Restore(_ context.Context, name, snapshotID string) error {
 			if de := (*DumpsError)(nil); errors.As(err, &de) {
 				// The controller holds it stopped (SPEC.md §6.9).
 				out.DumpsFailed, out.Taken, out.Err = true, res.Snapshot.Time, de.Err.Error()
-				for _, dir := range svc.Backup.Include {
-					if aside := res.MovedAside[dir]; aside != "" && out.Kept == "" {
-						out.Kept = aside
-					}
-				}
+				out.Kept = res.firstKept(svc)
 				act.Printf("%v", de.Err)
 				return errors.New(NotLoadedMsg(title, res.Snapshot.Time))
 			}

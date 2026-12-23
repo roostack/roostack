@@ -839,7 +839,7 @@ func TestOneServiceDown(t *testing.T) {
 			e.r.Systemd, e.r.Settle = sd, 10*time.Millisecond
 			d := e.desired(t, "vaultwarden", "immich")
 			for i, f := range d.Services[0].Quadlets {
-				if unitFor(f.Name) == app {
+				if UnitFor(f.Name) == app {
 					d.Services[0].Quadlets[i].Content += c.change
 				}
 			}

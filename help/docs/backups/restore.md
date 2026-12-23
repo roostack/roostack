@@ -32,6 +32,11 @@ put your current data back, start the service again, and say so. If it
 can't even do that, it will say where your data is and leave the service
 stopped rather than start it on half a restore.
 
+The same goes if the server restarts, or loses power, in the middle: the
+service will stay stopped until Roostack has put your data back or, if it
+can't tell what's safe, asked you to choose. **Needs attention** on the home
+page will say that the restore was interrupted.
+
 ## Backups from anywhere in your lab
 
 The list has every backup of the service your lab can read: those of the

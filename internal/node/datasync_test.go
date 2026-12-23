@@ -17,7 +17,13 @@ import (
 	"time"
 
 	"roostack.cloud/roostack/internal/config"
+	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/nodeid"
+	"roostack.cloud/roostack/internal/parked"
+	"roostack.cloud/roostack/internal/pkgspec"
+	"roostack.cloud/roostack/internal/pkgtest"
+	"roostack.cloud/roostack/internal/reconcile"
+	"roostack.cloud/roostack/internal/state"
 )
 
 // diskNode is a server with its folders on disk, which runs tar and find
@@ -177,5 +183,56 @@ func TestOlderControllersCopy(t *testing.T) {
 	}
 	if got, _ := n.list(context.Background(), d+".incoming"); !slices.Equal(got, []string{"old.jpg"}) {
 		t.Errorf("copied %q", got)
+	}
+}
+
+// The lab API carries keeping a service stopped, and what for.
+func TestParkRemote(t *testing.T) {
+	ctrl, nodeID, lab := servers(t)
+	l := diskNode(t)
+	l.Lab.Paths.StateDir, l.Lab.Paths.HomeDir = t.TempDir(), t.TempDir()
+	p, err := pkgspec.Parse(pkgtest.Read(t, "forgejo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd := &recordingUnits{}
+	l.Reconciler = &reconcile.Reconciler{Systemd: sd}
+	l.assignment = Assignment{Services: []state.Service{{Package: p, Instance: &instance.Instance{Package: "forgejo", Version: p.Version,
+		Updates: "notify", Routes: map[string]instance.RouteOverride{"web": {Port: 20001}}}}}}
+	api := &Server{Node: diskMover{&fakeNode{}, l}, ControllerID: "n-0000000001"}
+	srv := httptest.NewUnstartedServer(api.Handler())
+	srv.TLS, _ = nodeID.ServerTLS()
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	r, err := NewRemote(ctrl, nodeid.Identity{ID: "n-0000000002", Name: "vps"}, netip.MustParseAddr("100.96.0.2"), lab,
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.URL = srv.URL
+	ctx := context.Background()
+	parker := ParkerOf(r)
+	if parker == nil {
+		t.Fatal("the server's status doesn't say it can keep a service stopped")
+	}
+	if err := parker.Park(ctx, parked.Service{Service: "forgejo", Kind: parked.Restore, Backup: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := parker.ParkStage(ctx, "forgejo", parked.Placing); err != nil {
+		t.Fatal(err)
+	}
+	all, err := parker.Parked(ctx)
+	if err != nil || len(all) != 1 || all[0].Service != "forgejo" || all[0].Kind != parked.Restore || all[0].Stage != parked.Placing ||
+		!all[0].Lab || all[0].Backup != "b" || !slices.Contains(all[0].Units, "roostack-forgejo-app.service") {
+		t.Fatalf("stopped: %+v, %v", all, err)
+	}
+	if !slices.Contains(sd.stopped, "roostack-forgejo-app.service") || len(sd.started) != 0 {
+		t.Errorf("stopped %v, started %v", sd.stopped, sd.started)
+	}
+	if err := parker.Unpark(ctx, "forgejo", true); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := parker.Parked(ctx); len(all) != 0 || !slices.Contains(sd.started, "roostack-forgejo-app.service") {
+		t.Errorf("still stopped: %+v, started %v", all, sd.started)
 	}
 }

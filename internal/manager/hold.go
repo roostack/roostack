@@ -47,7 +47,7 @@ func (m *Manager) holdOn(name, to string, h instance.Hold) error {
 		}
 	}
 	h.At = time.Now()
-	in.Held = &h
+	in.Held, in.DumpsPending = &h, nil
 	if err := in.Save(file); err != nil {
 		return err
 	}
@@ -74,6 +74,28 @@ func (m *Manager) releaseHold(name, reason string) (bool, error) {
 	return true, nil
 }
 
+// endDumps ends a service's wait for its databases after a move or restore
+// loaded them (instance.DumpsPending), with its hold too if endHold, and
+// applies, so it starts. It reports whether it was held.
+func (m *Manager) endDumps(name, reason string, endHold bool) (held bool, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	file := state.InstanceFile(m.Lab, name)
+	in, err := instance.Load(file)
+	if err != nil {
+		return false, err
+	}
+	in.DumpsPending = nil
+	if endHold {
+		held, in.Held = in.Held != nil, nil
+	}
+	if err := in.Save(file); err != nil {
+		return false, err
+	}
+	m.startApplyLocked(reason)
+	return held, m.assignErr
+}
+
 // DumpsLoaded ends a lab restore's wait for a service's databases
 // (instance.DumpsPending) and applies, so its app starts. When loadErr says
 // they didn't load, the service is held stopped instead (SPEC.md §6.9): its
@@ -93,6 +115,8 @@ func (m *Manager) DumpsLoaded(name string, loadErr error) error {
 		in.Held = &instance.Hold{Backup: in.DumpsPending.Backup, Taken: in.DumpsPending.Taken, Error: loadErr.Error(), At: time.Now()}
 		reason = "Keeping " + title + " stopped: its databases didn't load"
 		m.Log.Warn("holding a service stopped: its databases didn't load", "service", name, "err", loadErr)
+	} else if in.Held != nil && in.Held.MovedFrom != "" {
+		in.Held = nil // moved again after a move that couldn't go back
 	}
 	in.DumpsPending = nil
 	if err := in.Save(file); err != nil {
@@ -131,6 +155,11 @@ func (m *Manager) StartHeld(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	done, err := m.begin(name, title, "being started")
+	if err != nil {
+		return err
+	}
+	defer done()
 	_, err = m.releaseHold(name, "Starting "+title+" anyway, at the Owner's word, though its databases didn't load")
 	return err
 }
@@ -153,8 +182,13 @@ func (m *Manager) PutBackHeld(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
+	done, err := m.begin(name, title, "having its data from before a restore put back")
+	if err != nil {
+		return err
+	}
 	host := in.HostOr(m.Lab.NodeID)
 	if !h.KeptByRestore {
+		defer done()
 		mv := node.Capability(m.node(host), node.Node.Mover)
 		if mv == nil {
 			return ErrNotFound
@@ -169,13 +203,18 @@ func (m *Manager) PutBackHeld(ctx context.Context, name string) error {
 	// maintenance there, in the background.
 	x := m.node(host).Restores()
 	if x == nil {
+		done()
 		return usererr.New("Roostack can't reach %s right now, so it can't put the data back yet: try again once %s is back on.",
 			m.nameOf(host), m.nameOf(host))
 	}
 	if err := x.PutBack(ctx, name, h.Kept); err != nil {
+		done()
 		return err
 	}
-	go m.watchRestore(name, host, "", true)
+	go func() {
+		defer done()
+		m.watchRestore(name, host, "", true)
+	}()
 	return nil
 }
 
@@ -191,8 +230,8 @@ const (
 // load, or ends its hold if it worked. backupID is the backup restored,
 // for restoring it again.
 //
-// The server leaves the service stopped meanwhile; if the controller
-// restarts before it ends, nothing holds it (SPEC.md §6.9).
+// The server keeps the service stopped meanwhile (internal/parked). If the
+// controller restarts before it ends, WatchStopped watches it again.
 func (m *Manager) watchRestore(name, host, backupID string, putBack bool) {
 	ctx := context.Background()
 	deadline := time.Now().Add(restoreWatchFor)
@@ -307,7 +346,14 @@ func (j *transferJob) moveBack(ctx context.Context, cause error) error {
 	act.Printf("Its database didn't load on %s: %v", m.nameOf(to), cause)
 	act.Step("Moving %s back to %s", title, m.nameOf(from))
 	switched := time.Now()
-	err := m.switchHost(j.name, from)
+	// Nothing keeps it stopped there any more; if the server doesn't answer
+	// now, WatchStopped sees to it.
+	if j.parker != nil {
+		if perr := j.parker.Unpark(ctx, j.name, false); perr != nil {
+			act.Printf("%v", perr)
+		}
+	}
+	err := m.placeOn(j.name, from, func(in *instance.Instance) { in.DumpsPending = nil })
 	if err == nil {
 		err = m.waitApplied(ctx, m.node(from), j.name, switched)
 	}

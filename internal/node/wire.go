@@ -268,6 +268,9 @@ type WireStatus struct {
 	// Syncs: it can compare a copy of a service's data with the original
 	// (DataSyncer), from 2026-12-24.
 	Syncs bool `json:"syncs,omitempty"`
+	// Parks: it can keep a service stopped for a move or a restore
+	// (Parker), from 2026-12-24.
+	Parks bool `json:"parks,omitempty"`
 	// Addrs are its home-network addresses, and Links when each of its
 	// direct links last connected (Unix time, 0 never), by the other
 	// server's public key (SPEC.md §10.10).

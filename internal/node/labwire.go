@@ -77,6 +77,7 @@ func (s *Server) labRoutes(handle handleFunc) {
 			Backups: n.Backups() != nil, Restores: n.Restores() != nil, Updates: n.Updates() != nil,
 			Settings: n.Settings() != nil, Imports: n.Imports() != nil, Kept: n.Mover() != nil}
 		_, w.Syncs = n.Mover().(DataSyncer)
+		_, w.Parks = n.Mover().(Parker)
 		if p := n.Processor(); p != nil {
 			w.Arch = p.Arch()
 		}

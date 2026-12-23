@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -775,6 +776,13 @@ func (n *Local) applyOnce(ctx context.Context, a Assignment, doing []Change) (do
 	if err := n.addGuestStorage(&desired, a); err != nil {
 		return nil, err
 	}
+	stopped, err := n.leaveParked(ctx, a.Services, &desired)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range slices.Sorted(maps.Keys(stopped)) {
+		act.Printf("%s is stopped for a move or a restore, so it's being left out.", name)
+	}
 	// Media libraries, and services' views of them, before services start.
 	n.applyLibraries(ctx, act, a, desired)
 	r := *n.Reconciler
@@ -793,6 +801,7 @@ func (n *Local) applyOnce(ctx context.Context, a Assignment, doing []Change) (do
 	if err != nil {
 		return nil, err
 	}
+	leaveOut(plan, n.Lab.Paths.QuadletDir(), stopped)
 	if plan.Empty() {
 		act.Step("Nothing to change")
 		act.Routine()
@@ -836,6 +845,9 @@ func (n *Local) applyOnce(ctx context.Context, a Assignment, doing []Change) (do
 	}
 	n.failServices(serviceErrs(down))
 	n.installsApplied()
+	if err := n.forgetParked(ctx, a.Services); err != nil {
+		n.Log.Warn("forgetting services stopped for a move", "err", err)
+	}
 	if err := n.finishApply(ctx, act, a, desired, plan, downloading, down); err != nil {
 		return down, errors.Join(server, err)
 	}
