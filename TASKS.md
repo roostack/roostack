@@ -180,7 +180,7 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
 
 Packages go to the registry (`roostack/services`), each checked with `roostack validate` and tried on a lab (install, a backup, a restore, removal) before it's committed.
 
-- [x] **Existing services** (SPEC §8.6, docs/EXISTING-SERVICES-PLAN.md): web addresses for what's already running at home, for 0.3. Built 2026-12-23
+- [x] **Existing services** (SPEC §8.6, docs/archive/EXISTING-SERVICES-PLAN.md): web addresses for what's already running at home, for 0.3. Built 2026-12-23
 - [ ] Needs Roostack support, a session each: Frigate (and Viseron), Pi-hole, Home Assistant
 - [ ] Cal.diy: heavy, and its README says personal, non-production use; decide with the Owner
 - [ ] **Before go-live: every placeholder logo replaced** with the project's own, once its terms allow it or the project agrees (each package's file says why it has a placeholder)
@@ -481,7 +481,7 @@ Waited for the code-quality review to finish (the maintainer, 2026-10-22); the m
   - [ ] Caddy's own Go heap is 5 MB (so `GOMEMLIMIT` wouldn't help); most of its group is Podman's pasta, 29 MB, and on the Linode pasta and rootlessport came to about 65 MB. Whether Caddy could use the host's network instead: later (the maintainer, 2026-11-21).
   - [ ] Measure on the Linode once released.
 - [ ] Measure on the Linode once released: Home's first view after a quiet spell, Roostack's swap, and `memory.events` (`low` on `roostack.service`, `high` on `roostack-services.slice`)
-- [ ] Later, if needed (docs/MEMORY-PLAN.md E, G): systemd-oomd on the services' slice; disk weights
+- [ ] Later, if needed (docs/archive/MEMORY-PLAN.md E, G): systemd-oomd on the services' slice; disk weights
 
 ## Email through Roostack Cloud, and services' email (SPEC §6.13; proposed 2026-11-23)
 

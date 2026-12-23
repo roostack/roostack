@@ -569,7 +569,7 @@ The review of 2026-10-16 found no CI for either Go repository.
 
 ## Single sign-on: what's next (SPEC §5.2)
 
-- [x] Passkeys (2026-11-20, SPEC §5 "Passkeys", docs/PASSKEYS-PLAN.md): go-webauthn; signing in with a passkey alone at my. and roost., standing in for the code wherever Roostack confirms it's them, added and removed on Your account → Security, removed with a two-factor reset, and a warning before the domain changes
+- [x] Passkeys (2026-11-20, SPEC §5 "Passkeys", docs/archive/PASSKEYS-PLAN.md): go-webauthn; signing in with a passkey alone at my. and roost., standing in for the code wherever Roostack confirms it's them, added and removed on Your account → Security, removed with a two-factor reset, and a warning before the domain changes
 
 - [x] An app with no sign-in of its own: `sso.required` (2026-11-06, SPEC §5.2), for Outline: always on, no way to turn it off, refused where it can't work
 
