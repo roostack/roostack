@@ -4,7 +4,7 @@ Thanks for wanting to help. Roostack lets people self-host services (photos, pas
 
 This guide covers building, testing, and running Roostack on Linux and on a Mac, the dev VM, the generated files, the conventions, and which documents to update. AI agents working on the project also read [CLAUDE.md](CLAUDE.md), which adds what's specific to them.
 
-Roostack is in early development: nothing is released, and only fresh installs are supported.
+Roostack is in early development. Its 0.x versions are released, and existing labs update themselves (a new minor version once the Owner accepts it), so a change to the store, `lab.yaml`, service files, or on-disk paths must work on a lab upgraded from the last release.
 
 ## Where to start reading
 

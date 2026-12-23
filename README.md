@@ -4,7 +4,7 @@
 
 Roostack lets you self-host useful services (photos, passwords, git, media, and more) on your own hardware, with one-click installs, automatic HTTPS, backups, and updates, managed from a simple web interface.
 
-> **Status: early access (0.1).** Roostack works, but expect rough edges; back up anything you can't lose elsewhere too. See [TASKS.md](TASKS.md) for progress and [SPEC.md](SPEC.md) for the design decisions and why they were made.
+> **Status: early access (0.2).** Roostack works, but expect rough edges; back up anything you can't lose elsewhere too. See [TASKS.md](TASKS.md) for progress and [SPEC.md](SPEC.md) for the design decisions and why they were made.
 
 ## How it works
 
