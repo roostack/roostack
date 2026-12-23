@@ -16,11 +16,6 @@ import (
 	"roostack.cloud/roostack/internal/trust"
 )
 
-// CaddyBuildDir holds the Containerfile CaddyImage is built from
-// (build/caddy in the source, installed by the package), so that anyone
-// can read and rebuild what's in it. Nothing builds it on a server.
-const CaddyBuildDir = "/usr/share/roostack/caddy"
-
 // MySQLInitDir holds the script MySQL and MariaDB containers run as
 // root when they first start (build/mysql-initdb in the source, installed
 // by the package): it lets the app's user make and drop the schemas named

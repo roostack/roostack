@@ -88,9 +88,6 @@ func PeerNode(cs *tls.ConnectionState) string {
 	return cs.VerifiedChains[0][0].Subject.CommonName
 }
 
-// CAPEM returns the CA certificate this server trusts.
-func (id Identity) CAPEM() ([]byte, error) { return os.ReadFile(id.caFile()) }
-
 // load reads the certificate and the CA. The certificate is read again
 // whenever its file changes (after a renewal), so TLS configs made from
 // it keep working without a restart.

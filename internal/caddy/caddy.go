@@ -174,10 +174,6 @@ const (
 	WallCookie       = "roostack_sso"
 )
 
-// SignInSubdomain is the sign-in page for services, my.<domain>
-// (single sign-on, SPEC.md §5.2). No service may use it.
-const SignInSubdomain = "my"
-
 // SignInLoginPaths get the strict rate limit when the sign-in page is
 // public: the password, then the code, and Your account's forms that ask
 // for the password again (SPEC.md §5.3).

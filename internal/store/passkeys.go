@@ -67,11 +67,6 @@ func (s *Store) CountPasskeys(ctx context.Context, rpID string) (int, error) {
 	return n, err
 }
 
-// PasskeyByCredentialID finds a passkey by what the device calls it.
-func (s *Store) PasskeyByCredentialID(ctx context.Context, id []byte) (*Passkey, error) {
-	return scanPasskey(s.db.QueryRowContext(ctx, `SELECT `+passkeyColumns+` FROM passkeys WHERE credential_id = ?`, id))
-}
-
 // AddPasskey saves a new passkey; one whose credential ID is already
 // someone's is refused.
 func (s *Store) AddPasskey(ctx context.Context, p Passkey) (int64, error) {
