@@ -4,8 +4,8 @@
 
 When something needs you, the home page says so under **Needs attention**,
 with a link to where it's fixed. When there's nothing, it says
-**Everything's working**. Red items are problems; amber ones are worth a
-look soon; the rest are just letting you know.
+**Everything's working**. Red items are problems, amber ones are worth a
+look soon, and the rest are for information.
 
 The ones you're most likely to see:
 

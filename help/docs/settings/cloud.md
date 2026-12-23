@@ -3,9 +3,8 @@
 Roostack Cloud is an optional online service for Roostack labs. Your lab
 works without it. Linking the lab to a free Roostack Cloud account gives it
 a **free roost.ac address** (such as `smiths.roost.ac`), so you don't need a
-domain of your own. An account with Roostack Cloud storage (in the pilot,
-for now) can also keep your backups away from home, encrypted before they
-leave.
+domain of your own. During the pilot, some accounts also have Roostack Cloud storage, which
+keeps your backups away from home, encrypted before they leave.
 
 You'll find it under **Settings → Roostack Cloud**, or in the setup
 wizard's address step.
