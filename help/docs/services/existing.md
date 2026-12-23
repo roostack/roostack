@@ -53,6 +53,14 @@ your home network.
 
 ## Before you make it public { #public }
 
+**Check that it asks everyone for a password.** Visitors reach the service
+through your server, so to the service they all look like a device on your
+home network. Some services let home devices in without a password, or can be
+set to, and would then let in anyone on the internet too. Turn that off in
+the service's own settings first, or turn on [the lab's
+sign-in](#the-labs-sign-in). The same goes for turning the lab's sign-in off
+while the service is public.
+
 [Making it public](public.md) lets anyone on the internet reach it. Roostack
 will block attackers as it does for any public service, but it **can't
 update the service**. If a security problem is found in it, anyone could use

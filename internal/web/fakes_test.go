@@ -1836,6 +1836,8 @@ func (f *fakeRestores) PutBack(_ context.Context, _, p string) error {
 type fakeSSO struct {
 	on  map[string]bool
 	why string
+	// public: existing-nas is public.
+	public bool
 	// start is where each app starts signing in through the lab.
 	start map[string]string
 }
@@ -1860,7 +1862,7 @@ func (f *fakeSSO) SSOOff(name string) string {
 func (f *fakeSSO) SSOClients() []sso.Client {
 	var out []sso.Client
 	if f.on["existing-nas"] {
-		out = append(out, sso.Client{ID: "existing-nas", Title: "NAS"})
+		out = append(out, sso.Client{ID: "existing-nas", Title: "NAS", Public: f.public})
 	}
 	if f.on["mealie"] {
 		out = append(out, sso.Client{ID: "mealie", Title: "Mealie", RedirectURIs: []string{"https://recipes.lab.example.com/login"}})

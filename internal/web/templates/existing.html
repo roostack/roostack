@@ -53,6 +53,7 @@
     <label class="check"><input type="checkbox" name="public"{{if .Form.Public}} checked{{end}}>
       <span>Anyone on the internet can reach it<small>CrowdSec will block attackers, but Roostack can't update it, so keep it up to date yourself.
         Otherwise it will only be reachable through an SSH tunnel, which is for technical users.</small></span></label>
+    {{notice "warn" (printf "If you make it public, every visitor will look to it like a device on your home network. If it lets home devices in without a password, anyone on the internet will get in too, so turn that off in it first%s." (or (and .SSOOffered ", or ask for the lab's sign-in below") ""))}}
     {{if not .SharingAsked}}{{template "sharing-question" .}}{{end}}
     {{end}}
     {{if .SSOOffered}}

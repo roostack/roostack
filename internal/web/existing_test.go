@@ -13,6 +13,8 @@ import (
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/node"
+	"roostack.cloud/roostack/internal/setup"
+	"roostack.cloud/roostack/internal/sso"
 	"roostack.cloud/roostack/internal/usererr"
 )
 
@@ -200,17 +202,37 @@ func TestExistingPage(t *testing.T) {
 	}
 }
 
-// Public access warns that Roostack can't update it, and suggests the
-// lab's sign-in only while it's off.
+// Public access warns that Roostack can't update it and, while the lab's
+// sign-in isn't in front of it, that it takes every visitor for a device
+// at home. So do adding it as public, and turning that sign-in off while
+// it's public.
 func TestExistingPublic(t *testing.T) {
-	const suggestion = "Asking for the lab's sign-in first"
+	const suggestion, seen = "Asking for the lab's sign-in first", "look like a device on your home network"
 	h, _ := existingHarness(t, nil)
 	_, body := h.get("/services/existing-nas/public/web")
-	wantAll(t, "the public page", body, "Roostack can't update NAS", suggestion)
+	wantAll(t, "the public page", body, "Roostack can't update NAS", suggestion, seen)
 	h.server.SSO = &fakeSSO{on: map[string]bool{"existing-nas": true}}
 	_, body = h.get("/services/existing-nas/public/web")
 	wantAll(t, "behind the sign-in", body, "Roostack can't update NAS")
-	wantNone(t, "behind the sign-in", body, suggestion)
+	wantNone(t, "behind the sign-in", body, suggestion, seen)
+
+	_, body = h.get("/catalog/existing")
+	wantNone(t, "adding it at home, where it starts private", body, "home devices in without a password")
+	h.setSetup(&fakeSetup{p: setup.Progress{TimezoneDone: true, SSHDone: true, DomainDone: true, BackupDone: true, RecoverySaved: true}, network: config.NetworkInternet})
+	_, body = h.get("/catalog/existing")
+	wantAll(t, "adding it on the internet", body, "home devices in without a password")
+
+	h.server.SignIn = &sso.Provider{}
+	for _, public := range []bool{false, true} {
+		h.server.SSO = &fakeSSO{on: map[string]bool{"existing-nas": true}, public: public}
+		_, body = h.get("/services/existing-nas")
+		wantAll(t, "its page", body, "Stop using the lab's sign-in page…")
+		if public {
+			wantAll(t, "turning the sign-in off", body, "they'll "+seen)
+		} else {
+			wantNone(t, "turning the sign-in off while it's private", body, seen)
+		}
+	}
 }
 
 func TestExistingPageStates(t *testing.T) {
