@@ -605,7 +605,7 @@ func (f *homeFigures) addDisks(servers []*serverDisks) {
 
 // homeFigures are Home's figures strip: how many services run, how many
 // servers answer, and the oldest of the servers' last backups (so "last
-// backup" is true of every server).
+// backup" is true of every server that has one).
 type homeFigures struct {
 	Services, Running, Busy, Problems int
 	// Off counts services someone turned off.
@@ -615,8 +615,9 @@ type homeFigures struct {
 	// disk running low.
 	Servers, Online, ServerIssues int
 	LastBackup                    time.Time
-	// NotBackedUp counts servers with no backup yet.
-	NotBackedUp int
+	// NotBackedUp counts servers with no backup yet; BackupUnknown, those
+	// that can't be reached to ask.
+	NotBackedUp, BackupUnknown int
 	// Disks, DiskTotal and DiskUsed are every server's disks together;
 	// DiskWarning says the first one running low.
 	Disks               int
@@ -668,6 +669,8 @@ func homeFiguresOf(services []ServiceView, servers []serverView) homeFigures {
 			f.ServerIssues++
 		}
 		switch {
+		case !v.Reachable:
+			f.BackupUnknown++
 		case v.LastBackup.IsZero():
 			f.NotBackedUp++
 		case f.LastBackup.IsZero() || v.LastBackup.Before(f.LastBackup):
