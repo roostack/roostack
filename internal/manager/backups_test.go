@@ -357,7 +357,7 @@ func TestRemovedGuestGrace(t *testing.T) {
 	host.Hub = &labnet.GuestHub{LabName: func() string { return "nuc's lab" }, Store: st, Agent: host.GuestLinkAgent(), Log: m.Log, Now: time.Now}
 	ctx := context.Background()
 	// The vps offers the storage.
-	if err := host.SetGuestServer(ctx, "n-0000000002"); err != nil || host.HostsGuests(ctx) {
+	if err := host.SetGuestServer(ctx, "n-0000000002"); err != nil || host.GuestServer(ctx) != "n-0000000002" {
 		t.Fatal(err)
 	}
 	inv, err := host.Hub.NewInvite(ctx, "Sam's lab", 10<<30, "203.0.113.7:51821")
@@ -419,7 +419,7 @@ func TestRemovedGuestGrace(t *testing.T) {
 	if guests, _ := st.Guests(ctx, time.Now()); len(guests) != 0 || peers() != 0 {
 		t.Errorf("gone: %+v peers %d", guests, peers())
 	}
-	if err := host.SetGuestServer(ctx, "n-0000000001"); err != nil || !host.HostsGuests(ctx) {
+	if err := host.SetGuestServer(ctx, "n-0000000001"); err != nil || host.GuestServer(ctx) != "n-0000000001" {
 		t.Errorf("with nobody storing, storage can move back: %v", err)
 	}
 	if err := host.DeleteRemovedGuest(ctx, g.ID); !errors.Is(err, ErrNotFound) {

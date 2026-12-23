@@ -373,7 +373,7 @@ func TestSetupListenerOwnerOnly(t *testing.T) {
 	if _, _, _, err := h.store.SessionInfoAt(ctx, store.OriginSetup, authkit.HashToken(listenerSession)); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("the setup pages' session after they closed: %v", err)
 	}
-	if _, _, _, err := h.store.SessionInfo(ctx, authkit.HashToken("ui-session")); err != nil {
+	if _, _, _, err := h.store.SessionInfoAt(ctx, "", authkit.HashToken("ui-session")); err != nil {
 		t.Errorf("Roostack's own session after the setup pages closed: %v", err)
 	}
 }

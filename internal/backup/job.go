@@ -18,7 +18,6 @@ import (
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/fsutil"
 	"roostack.cloud/roostack/internal/generate"
-	"roostack.cloud/roostack/internal/maintenance"
 	"roostack.cloud/roostack/units"
 )
 
@@ -254,18 +253,6 @@ type Copy struct {
 type Reporter interface {
 	SetInterruptible(bool)
 	SetProgress(int)
-}
-
-// NewJob returns the coordinator job for a full backup (SPEC.md §3.2).
-func NewJob(d JobDeps) maintenance.Job {
-	return maintenance.Job{
-		Name:      JobName,
-		Resumable: true,
-		Run: func(ctx context.Context, h *maintenance.Handle) error {
-			_, err := Run(ctx, d, h)
-			return err
-		},
-	}
 }
 
 // Run performs a full backup. The prepare steps are not interruptible; the

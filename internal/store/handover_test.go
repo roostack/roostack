@@ -67,7 +67,7 @@ func TestTakeAndDropLab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := old.CreateSessionRemember(ctx, "tok", uid, now.Add(time.Hour), false); err != nil {
+	if err := old.CreateSessionAt(ctx, "", "tok", uid, now.Add(time.Hour), false); err != nil {
 		t.Fatal(err)
 	}
 	for i, id := range []string{"n-0000000002", "n-0000000003"} {
@@ -112,7 +112,7 @@ func TestTakeAndDropLab(t *testing.T) {
 	if us, _ := next.ListUsers(ctx); len(us) != 1 || us[0].Username != "alice" {
 		t.Errorf("people on the new controller: %+v", us)
 	}
-	if u, _, _, err := next.SessionInfo(ctx, "tok"); err != nil || u == nil || u.Username != "alice" {
+	if u, _, _, err := next.SessionInfoAt(ctx, "", "tok"); err != nil || u == nil || u.Username != "alice" {
 		t.Errorf("a session on the new controller: %v, %v", u, err)
 	}
 	var ids []string
