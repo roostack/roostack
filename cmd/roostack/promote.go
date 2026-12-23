@@ -146,6 +146,10 @@ func promote(ctx context.Context, labPath string, a promoteAnswers, say func(str
 	return promoteWith(ctx, lab, labPath, st, a, say)
 }
 
+// errWrongOwner refuses a promotion whose recovery key was right, but whose
+// sign-in isn't an Owner's.
+var errWrongOwner = usererr.New("That isn't an Owner's username, password, and code in this lab.")
+
 // promoteWith makes this server the lab's controller from its replica
 // (handover.StageReplica, CheckOwner, PreparePromotion, Install,
 // labnet.Promote), with its database st; the caller restarts Roostack.
@@ -186,7 +190,7 @@ func promoteWith(ctx context.Context, lab config.Lab, labPath string, st *store.
 		return err
 	}
 	if err := handover.CheckOwner(ctx, dir, a.Username, a.Password, a.Code, time.Now()); errors.Is(err, handover.ErrNotOwner) {
-		return usererr.New("That isn't an Owner's username, password, and code in this lab.")
+		return errWrongOwner
 	} else if err != nil {
 		return err
 	}

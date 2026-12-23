@@ -47,8 +47,14 @@ func (c *controllerContact) last() time.Time {
 	return later(c.heard, c.api.Heard())
 }
 
-// promoteTries is how many wrong tries an hour the page takes.
+// promoteTries is how many wrong Owner's sign-ins an hour the page takes,
+// each with the lab's recovery key. A wrong recovery key doesn't count: it's
+// 256 random bits, so nobody can guess it, and counting it would let anyone
+// who finds the page use the hour's tries up.
 const promoteTries = 10
+
+// promotePause slows wrong tries down, as signing in does.
+const promotePause = 2 * time.Second
 
 // pagePromoter is a server's side of taking over from its page.
 type pagePromoter struct {
@@ -59,10 +65,19 @@ type pagePromoter struct {
 	contact *controllerContact
 	restart func()
 	log     *slog.Logger
+	pause   time.Duration // promotePause
 
-	mu     sync.Mutex
-	busy   bool
+	// turn is held by the try being checked: tries take turns, and the
+	// others wait. failed is when wrong sign-ins were tried this hour,
+	// guarded by it.
+	turn   chan struct{}
 	failed []time.Time
+}
+
+func newPagePromoter(lab config.Lab, labPath string, st *store.Store, local *node.Local, contact *controllerContact,
+	restart func(), log *slog.Logger) *pagePromoter {
+	return &pagePromoter{lab: lab, labPath: labPath, st: st, local: local, contact: contact, restart: restart, log: log,
+		pause: promotePause, turn: make(chan struct{}, 1)}
 }
 
 func (p *pagePromoter) PromoteState(ctx context.Context) web.PromoteState {
@@ -75,47 +90,13 @@ func (p *pagePromoter) PromoteState(ctx context.Context) web.PromoteState {
 }
 
 func (p *pagePromoter) Promote(ctx context.Context, req web.PromoteRequest) error {
-	if st := p.PromoteState(ctx); !st.Silent || st.Replica.IsZero() {
-		return usererr.New("This server can reach the server that runs the lab again, or has no copy of the lab, so it won't take over.")
-	}
-	p.mu.Lock()
-	cut := time.Now().Add(-time.Hour)
-	for len(p.failed) > 0 && p.failed[0].Before(cut) {
-		p.failed = p.failed[1:]
-	}
-	if p.busy || len(p.failed) >= promoteTries {
-		p.mu.Unlock()
-		if !p.busy {
-			p.log.Warn("a try at taking the lab over from this server's page was refused: too many wrong tries this hour",
-				"from", req.From)
-		}
-		if p.busy {
-			return usererr.New("This server is taking over already.")
-		}
-		return usererr.New("Too many wrong tries: wait an hour, then try again.")
-	}
-	p.busy = true
-	p.mu.Unlock()
-	defer func() {
-		p.mu.Lock()
-		p.busy = false
-		p.mu.Unlock()
-	}()
-	err := promoteWith(context.WithoutCancel(ctx), p.lab, p.labPath, p.st, promoteAnswers{RecoveryKey: req.RecoveryKey,
-		Username: req.Username, Password: req.Password, Code: req.Code}, func(format string, args ...any) {
-		p.log.Info(fmt.Sprintf(format, args...))
-	})
+	tried, err := p.try(ctx, req)
 	if err != nil {
-		if msg, ok := usererr.Message(err); ok {
-			p.mu.Lock()
-			p.failed = append(p.failed, time.Now())
-			tries := len(p.failed)
-			p.mu.Unlock()
+		if msg, ok := usererr.Message(err); ok && tried {
 			// What was typed stays out of the log; the reason and where
 			// the try came from show the Owner if someone is guessing.
-			p.log.Warn("a try at taking the lab over from this server's page was refused", "reason", msg, "from", req.From,
-				"tries_this_hour", tries, "allowed", promoteTries)
-			time.Sleep(2 * time.Second) // slowed down, as signing in is
+			p.log.Warn("a try at taking the lab over from this server's page was refused", "reason", msg, "from", req.From)
+			time.Sleep(p.pause) // not in its turn, so the next try needn't wait for it
 		}
 		return err
 	}
@@ -125,6 +106,39 @@ func (p *pagePromoter) Promote(ctx context.Context, req web.PromoteRequest) erro
 		p.restart()
 	}()
 	return nil
+}
+
+// try takes the lab over in its turn; tried says it got as far as checking
+// what was typed.
+func (p *pagePromoter) try(ctx context.Context, req web.PromoteRequest) (tried bool, err error) {
+	select {
+	case p.turn <- struct{}{}:
+		defer func() { <-p.turn }()
+	case <-ctx.Done(): // they've gone
+		return false, ctx.Err()
+	}
+	if st := p.PromoteState(ctx); !st.Silent || st.Replica.IsZero() {
+		return false, usererr.New("This server can reach the server that runs the lab again, or has no copy of the lab, so it won't take over.")
+	}
+	cut := time.Now().Add(-time.Hour)
+	for len(p.failed) > 0 && p.failed[0].Before(cut) {
+		p.failed = p.failed[1:]
+	}
+	if len(p.failed) >= promoteTries {
+		p.log.Warn("a try at taking the lab over from this server's page was refused: too many wrong tries this hour",
+			"from", req.From)
+		return false, usererr.New("Too many wrong tries: wait an hour, then try again.")
+	}
+	err = promoteWith(context.WithoutCancel(ctx), p.lab, p.labPath, p.st, promoteAnswers{RecoveryKey: req.RecoveryKey,
+		Username: req.Username, Password: req.Password, Code: req.Code}, func(format string, args ...any) {
+		p.log.Info(fmt.Sprintf(format, args...))
+	})
+	if errors.Is(err, errWrongOwner) {
+		p.failed = append(p.failed, time.Now())
+		p.log.Warn("the recovery key was right, but the Owner's sign-in was wrong", "from", req.From,
+			"tries_this_hour", len(p.failed), "allowed", promoteTries)
+	}
+	return true, err
 }
 
 // serveServerPage serves a server's own page over HTTPS on

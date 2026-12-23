@@ -243,7 +243,7 @@ func serveNode(ctx context.Context, lab config.Lab, labPath string, st *store.St
 		v, _ := local.State.Setting(context.Background(), backup.FenceKey)
 		return backup.ParseFence(v)
 	}
-	promoter := &pagePromoter{lab: lab, labPath: labPath, st: st, local: local, contact: contact, restart: restart, log: log}
+	promoter := newPagePromoter(lab, labPath, st, local, contact, restart, log)
 	if page, err := web.NodePage(local.ID.Name, m.LabName, m.UI, fenced, promoter); err == nil {
 		// Over HTTPS from other computers too, for taking the lab over.
 		var addrs []netip.Addr
