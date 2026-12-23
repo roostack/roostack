@@ -168,6 +168,25 @@
       {
        "name": "from_hook",
        "type": "bool"
+      },
+      {
+       "name": "import",
+       "type": "object",
+       "ptr": true,
+       "fields": [
+        {
+         "name": "env",
+         "type": "string"
+        },
+        {
+         "name": "encoding",
+         "type": "string"
+        },
+        {
+         "name": "without",
+         "type": "string"
+        }
+       ]
       }
      ]
     }
@@ -615,6 +634,25 @@
          {
           "name": "from_hook",
           "type": "bool"
+         },
+         {
+          "name": "import",
+          "type": "object",
+          "ptr": true,
+          "fields": [
+           {
+            "name": "env",
+            "type": "string"
+           },
+           {
+            "name": "encoding",
+            "type": "string"
+           },
+           {
+            "name": "without",
+            "type": "string"
+           }
+          ]
          }
         ]
        }
@@ -1756,6 +1794,26 @@
    "help": "Not for inputs.",
    "link": "reference/packages#the-parts"
   },
+  "hooks[].inputs[].import": {
+   "label": "Default",
+   "help": "Not for inputs.",
+   "link": "reference/packages#the-parts"
+  },
+  "hooks[].inputs[].import.encoding": {
+   "label": "Default",
+   "help": "Not for inputs.",
+   "link": "reference/packages#the-parts"
+  },
+  "hooks[].inputs[].import.env": {
+   "label": "Default",
+   "help": "Not for inputs.",
+   "link": "reference/packages#the-parts"
+  },
+  "hooks[].inputs[].import.without": {
+   "label": "Default",
+   "help": "Not for inputs.",
+   "link": "reference/packages#the-parts"
+  },
   "hooks[].inputs[].install_only": {
    "label": "Default",
    "help": "Not for inputs.",
@@ -2085,6 +2143,29 @@
   "settings[].generate": {
    "label": "Roostack makes it",
    "help": "For a secret: Roostack will create a random value, so nobody has to think of one.",
+   "link": "packages/write#settings-setup-and-links"
+  },
+  "settings[].import": {
+   "label": "From an old setup",
+   "help": "For a secret Roostack makes that the app encrypts or signs its data with: what the app itself calls it, so that someone bringing their own data in can give the one they had. It needs Roostack 0.3.",
+   "link": "packages/write#settings-setup-and-links"
+  },
+  "settings[].import.encoding": {
+   "label": "How the app writes it",
+   "help": "hex or base64, when the container's command turns Roostack's value into that (32 bytes, which Roostack writes in URL-safe base64). Leave it out if the app takes the value as it is.",
+   "example": "hex",
+   "link": "packages/write#settings-setup-and-links"
+  },
+  "settings[].import.env": {
+   "label": "The app's name for it",
+   "help": "The environment variable the app's own instructions give the key in.",
+   "example": "SECRET_KEY",
+   "link": "packages/write#settings-setup-and-links"
+  },
+  "settings[].import.without": {
+   "label": "What's lost without it",
+   "help": "A sentence for the person bringing their data in, saying what the app can't read without the old key.",
+   "example": "Nobody will be able to sign in to their old account.",
    "link": "packages/write#settings-setup-and-links"
   },
   "settings[].install_only": {

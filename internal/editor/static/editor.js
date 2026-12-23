@@ -455,7 +455,7 @@
       more: ["max_body_size", "client_ip_header", ["monitor", "path"], ["monitor", "statuses"], "exposure"] },
     { id: "settings", title: "Settings and setup", lists: [
       { path: ["settings"], add: "Add a setting", title: (v) => v.get && v.get("key"), fields: ["key", "title", "type", "default", "description"],
-        more: ["generate", "required", "min_length", "install_only", "reveal", "install_value", "from_hook"] },
+        more: ["generate", "required", "min_length", "install_only", "reveal", "install_value", "from_hook", ["import", "env"], ["import", "encoding"], ["import", "without"]] },
       { path: ["hooks"], add: "Add a setup step, action or single sign-on step", title: (v) => v.get && (v.get("title") || v.get("on")),
         fields: ["on", "name", "title", "container", "command", "env", "secrets"], more: ["description", "inputs", "saves"] },
       { path: ["links"], add: "Add a link into the app", title: (v) => v.get && v.get("title"), fields: ["title", "route", "path", "description"] },

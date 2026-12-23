@@ -98,6 +98,10 @@ func (n *Local) PutBackKept(ctx context.Context, path string) error {
 		return err
 	}
 	now := kept.Suffix(kept.BeforePutBack, "", time.Now())
+	// The keys that data was made with, if bringing data in changed them.
+	if err := n.putBackSecrets(ctx, c.Service, suffix, now); err != nil {
+		return err
+	}
 	for _, d := range n.DataDirs(c.Service) {
 		if _, err := os.Stat(d + suffix); err != nil {
 			continue
@@ -135,6 +139,9 @@ func (n *Local) RemoveKept(ctx context.Context, path string) error {
 		if out, err := n.unshare(ctx, "rm", "-rf", "--", p).CombinedOutput(); err != nil {
 			return fmt.Errorf("deleting %s: %w: %s", p, err, out)
 		}
+	}
+	if f, ok := kept.Parse(c.Paths[0]); ok && c.Whole {
+		return n.removeSecretsEnding(ctx, c.Service, strings.TrimPrefix(f.Path, f.Of))
 	}
 	return nil
 }

@@ -182,6 +182,9 @@ func (x localImports) runImportCheck(ctx context.Context, s state.Service, act *
 		}
 	}
 
+	// The old app's keys.
+	checkKeys(plan.Keys, st.Keys, title, add)
+
 	// The old images, against the package's.
 	if st.Setup == nil {
 		add(importer.LevelInfo, fmt.Sprintf("Bring data from %s %s, the version this lab runs.", title, appVersionOf(p)), "")
@@ -215,6 +218,9 @@ func (x localImports) runImportCheck(ctx context.Context, s state.Service, act *
 		set := slices.Collect(maps.Keys(c.Env))
 		set = append(set, slices.Collect(maps.Keys(c.Secrets))...)
 		set = append(set, "TZ")
+		for _, k := range plan.Keys {
+			set = append(set, k.Env) // said above
+		}
 		// Its image is fetched now if need be (the switch would anyway), so
 		// its own defaults aren't reported as the old container's.
 		act.Step("Fetching %s's image to compare its settings", title)

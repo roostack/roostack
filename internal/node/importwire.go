@@ -50,6 +50,10 @@ func (x remoteImports) SetImportChoices(ctx context.Context, service string, ch 
 	return x.r.call(ctx, http.MethodPut, importPath(service, "/choices"), ch, nil)
 }
 
+func (x remoteImports) SetImportKeys(ctx context.Context, service string, keys map[string]string) error {
+	return x.r.call(ctx, http.MethodPut, importPath(service, "/keys"), keys, nil)
+}
+
 func (x remoteImports) BrowseImport(ctx context.Context, service, rel string) (ImportListing, error) {
 	var l ImportListing
 	err := x.r.call(ctx, http.MethodGet, importPath(service, "/browse?path="+url.QueryEscape(rel)), nil, &l)
@@ -110,6 +114,13 @@ func (s *Server) importRoutes(handle handleFunc) {
 			return nil, err
 		}
 		return nil, x.SetImportChoices(r.Context(), svcOf(r), ch)
+	})
+	with("PUT /v1/imports/{service}/keys", func(x Imports, r *http.Request) (any, error) {
+		keys, err := body[map[string]string](r)
+		if err != nil {
+			return nil, err
+		}
+		return nil, x.SetImportKeys(r.Context(), svcOf(r), keys)
 	})
 	with("GET /v1/imports/{service}/browse", func(x Imports, r *http.Request) (any, error) {
 		return x.BrowseImport(r.Context(), svcOf(r), r.URL.Query().Get("path"))

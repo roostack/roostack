@@ -285,12 +285,27 @@ func (x localImports) switchStep(ctx context.Context, s state.Service, step stri
 				libs = append(libs, l)
 			}
 		}
-		kept, err := x.commitStaged(service, keptImport)
+		at := keptImport + time.Now().Format(timeLayout)
+		var keys []string
+		for _, k := range plan.Keys {
+			if slices.Contains(st.Keys, k.Setting) {
+				keys = append(keys, k.Setting)
+				brought = append(brought, "the old "+k.Env)
+			}
+		}
+		if err := x.commitKeys(ctx, service, keys, at); err != nil {
+			return err
+		}
+		kept, err := x.commitStaged(service, at)
 		x.updateImport(ctx, service, func(st *ImportState) error {
-			st.Kept, st.Brought, st.BroughtLibraries = kept, brought, libs
+			st.Kept, st.KeysKept, st.Brought, st.BroughtLibraries = kept, at, brought, libs
 			return nil
 		})
 		if err != nil {
+			if len(kept) == 0 {
+				// Nothing to undo but the keys: its data is where it was.
+				return errors.Join(err, x.n.putBackSecrets(ctx, service, at, ""))
+			}
 			return err
 		}
 		out, err := generate.Service(x.n.currentLab(), s.Package, s.Instance)
@@ -314,12 +329,15 @@ func (x localImports) switchStep(ctx context.Context, s state.Service, step stri
 		}
 		return x.n.Reconciler.Systemd.Start(ctx, live.Units...)
 	case SwitchUndo:
-		return x.undoImport(ctx, s, x.loadImport(ctx, service).Kept)
+		st := x.loadImport(ctx, service)
+		return x.undoImport(ctx, s, st.Kept, st.KeysKept)
 	case SwitchFinish:
 		if err := x.n.ImportAgent.UnmountImport(ctx, service); err != nil {
 			x.n.Log.Warn("unmounting the copy data was brought in from", "service", service, "err", err)
 		}
 		x.forgetSamples(service)
+		st := x.loadImport(ctx, service)
+		x.finishKeys(ctx, service, len(st.Kept) > 0, st.KeysKept)
 		return x.updateImport(ctx, service, func(st *ImportState) error {
 			st.Switched = time.Now()
 			return nil
@@ -329,13 +347,12 @@ func (x localImports) switchStep(ctx context.Context, s state.Service, step stri
 }
 
 // commitStaged puts a service's staging folders in place, setting aside
-// what's there under suffix and the time; it returns where.
-func (x localImports) commitStaged(service, suffix string) ([]string, error) {
+// what's there with at after its name; it returns where.
+func (x localImports) commitStaged(service, at string) ([]string, error) {
 	if _, err := x.n.dataDir(service, 0); err != nil {
 		return nil, err
 	}
 	var kept []string
-	at := suffix + time.Now().Format(timeLayout)
 	for _, d := range x.n.DataDirs(service) {
 		in := d + staging
 		if _, err := os.Stat(in); err != nil {
@@ -396,7 +413,7 @@ func (x localImports) loadImported(ctx context.Context, s state.Service) error {
 // undoImport puts a service's data from before the switch back: what the
 // switch brought is set aside in turn (as .failed-import-<time>), its
 // units stopped first.
-func (x localImports) undoImport(ctx context.Context, s state.Service, kept []string) error {
+func (x localImports) undoImport(ctx context.Context, s state.Service, kept []string, keysKept string) error {
 	live, err := state.Output(x.n.currentLab(), s)
 	if err != nil {
 		return err
@@ -406,6 +423,11 @@ func (x localImports) undoImport(ctx context.Context, s state.Service, kept []st
 	}
 	at := ".failed-import-" + time.Now().Format(timeLayout)
 	var errs []error
+	if keysKept != "" {
+		if err := x.n.putBackSecrets(ctx, s.Name(), keysKept, ""); err != nil {
+			errs = append(errs, fmt.Errorf("its keys from before aren't back: %w", err))
+		}
+	}
 	for _, d := range x.n.DataDirs(s.Name()) {
 		var from string
 		for _, k := range kept {

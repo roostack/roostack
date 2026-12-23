@@ -222,6 +222,19 @@
     </table></div>
     {{with $.Placement}}<p class="hint">{{.}}</p>{{end}}
     {{end}}
+    {{with .Keys}}
+    <h3 class="sub-heading">The old {{$.Title}}'s keys</h3>
+    <p class="hint">{{$.Title}} may have encrypted or signed part of its data with {{if eq (len .) 1}}a key{{else}}keys{{end}} from its old settings, and can't read that
+      part without {{if eq (len .) 1}}it{{else}}them{{end}}. Paste {{if eq (len .) 1}}it{{else}}each one{{end}} from the old setup's Compose file or <code>.env</code>. Roostack will use its own for any you leave empty.</p>
+    {{range .}}
+    <label>{{.Env}} <small class="hint">{{.Title}}</small>
+      <input type="password" name="key.{{.Setting}}" autocomplete="off" spellcheck="false" maxlength="5000"{{if .Given}} placeholder="Given: it will be used"{{end}}>
+      {{with .Without}}<small>{{.}}</small>{{end}}</label>
+    {{if .Given}}<label class="check"><input type="checkbox" name="forget.{{.Setting}}"><span>Forget the one given and use Roostack's own</span></label>
+    {{else if .Command}}<p class="hint">Or see it on the old machine:</p>{{copyBox .Command}}{{end}}
+    {{end}}
+    <p class="hint">Roostack will keep {{if eq (len .) 1}}it{{else}}them{{end}} as {{if eq (len .) 1}}a Podman secret{{else}}Podman secrets{{end}} on {{$.Title}}'s server, and won't show {{if eq (len .) 1}}it{{else}}them{{end}} again.</p>
+    {{end}}
     {{with .Left}}<details class="form-more"><summary>From your old setup, not brought: {{len .}}</summary>
       <ul class="plain">{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
     <div class="actions-row"><button type="submit" name="continue" value="1">Continue</button>
@@ -231,7 +244,7 @@
 {{else}}
 <section class="card step-card step-done" id="step-3">
   <div class="card-head"><h2><span class="step-num">{{icon "check"}}</span>What goes where</h2><a class="more" href="?step=3#step-3">Change</a></div>
-  <p class="step-summary">{{range $i, $s := .Rows}}{{if .From}}{{if $i}}, {{end}}{{.Title}}{{end}}{{end}}{{range .DBs}}{{if .From}}, database "{{.Name}}"{{end}}{{end}}
+  <p class="step-summary">{{range $i, $s := .Rows}}{{if .From}}{{if $i}}, {{end}}{{.Title}}{{end}}{{end}}{{range .DBs}}{{if .From}}, database "{{.Name}}"{{end}}{{end}}{{range .Keys}}{{if .Given}}, the old {{.Env}}{{end}}{{end}}
     {{with .Libs}}<small>{{range $i, $l := .}}{{if .Library}}{{if $i}}, {{end}}{{.Title}} at <code>{{.OldTarget}}</code>{{end}}{{end}}</small>{{end}}</p>
 </section>
 {{end}}
@@ -314,6 +327,7 @@
   <p><strong>Then Roostack will:</strong></p>
   <ul class="plain will-list">
     <li>{{icon "import"}}Copy what changed since the last copy, once more.</li>
+    {{if .V.Keys}}<li>{{icon "key"}}Give {{.Title}} the old key{{if gt (len .V.Keys) 1}}s{{end}} you gave, in place of the one{{if gt (len .V.Keys) 1}}s{{end}} Roostack made.</li>{{end}}
     <li>{{icon "folder"}}Put the copy in place of {{.Title}}'s folders.{{if eq .Service.Status "awaiting-data"}} {{.Title}} has no data yet, so nothing will be set aside.{{else}} Its data now will be set aside and kept until you delete it, so you can put it back.{{end}}</li>
     {{if .DBs}}<li>{{icon "disk"}}Load the dump{{if gt (len .DBs) 1}}s{{end}} into {{.Title}}'s database{{if gt (len .DBs) 1}}s{{end}}.</li>{{end}}
     <li>{{icon "check"}}Start {{.Title}} and wait for it to answer. If anything fails, {{.Title}} will go back to how it was.</li>

@@ -241,6 +241,25 @@ the one chosen: for an app that makes its first account only by signing up,
 sign-ups can be on while the hook signs the Owner up, and off afterwards
 (`default: false`, `install_value: true`).
 
+If the app encrypts or signs what it stores with a secret Roostack makes,
+say what the app itself calls it, with `import`, so that someone
+[bringing their own data in](../services/bring-data.md) can give the one
+their old setup had (Roostack 0.3 or later):
+
+```yaml
+  - key: secret_key
+    title: Encryption key
+    type: secret
+    generate: true
+    import:
+      env: SECRET_KEY        # the app's own name for it
+      encoding: hex          # only if your command converts Roostack's value
+      without: Nobody will be able to sign in to their old account.
+```
+
+Without `import`, the import page will still offer a key when the old
+container had a variable with the same name as yours.
+
 `hooks` run commands inside a container: `on: install` once after the
 first start, `on: action` as a button on the service's page, and `on:
 schedule` every day, week, or month for upkeep the app doesn't schedule

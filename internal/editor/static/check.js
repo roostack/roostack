@@ -377,6 +377,7 @@
   const settingOf = (p, key) => (p.settings || []).find((s) => s.key === key) || null;
   const hasInstallHook = (p) => (p.hooks || []).some((h) => h && h.on === "install");
   const hasSavingAction = (p, key) => (p.hooks || []).some((h) => h && h.on === "action" && h.saves === key);
+  const containerReadsSecret = (p, key) => Object.values(p.containers || {}).some((c) => c && Object.values(c.secrets || {}).includes(key));
   const validRedirectPath = (rp) => re.ssoRedirectPath.test(rp) && !rp.includes("//");
   const validStartPath = (sp) => {
     const h = sp.indexOf("#"), rest = h < 0 ? sp : sp.slice(0, h), fragment = h < 0 ? "" : sp.slice(h + 1);
@@ -520,6 +521,12 @@
         else if (s.generate || s.install_only || s.reveal || s.min_length !== 0) add(`${at}.from_hook: a hook will make it, so it takes no generate, install_only, reveal, or min_length`);
         else if (!hasSavingAction(p, s.key)) add(`${at}.from_hook: needs an action that saves it (saves: ${s.key}), for services installed before it, or whose key was lost`);
       }
+      if (s.import) {
+        if (!s.generate) add(`${at}.import: only for secrets Roostack makes (generate: true)`);
+        else if (!re.envName.test(s.import.env)) add(`${at}.import.env: must be the app's own name for it, such as SECRET_KEY; got ${goQuote(s.import.env)}`);
+        else if (!containerReadsSecret(p, s.key)) add(`${at}.import: only for a secret one of the containers reads (secrets:)`);
+        if (!["", "hex", "base64"].includes(s.import.encoding)) add(`${at}.import.encoding: must be hex or base64, or left out if the app takes it as it is; got ${goQuote(s.import.encoding)}`);
+      }
       if (s.required && s.type !== "string") add(`${at}.required: only for strings (secrets are always required)`);
       if (s.min_length !== 0 && s.type !== "string" && s.type !== "secret") add(`${at}.min_length: only for strings and secrets`);
     });
@@ -584,7 +591,7 @@
         if (!re.settingKey.test(inp.key) || inputs.has(inp.key)) add(`${iat}.key: ${goQuote(inp.key)} must be a unique lowercase key`);
         inputs.add(inp.key);
         if (inp.type !== "string" && inp.type !== "secret") add(`${iat}.type: inputs are string or secret`);
-        if (!isNilVal(inp.default) || inp.generate || inp.install_only) add(`${iat}: inputs take no default, generate, or install_only`);
+        if (!isNilVal(inp.default) || inp.generate || inp.install_only || inp.import) add(`${iat}: inputs take no default, generate, install_only, or import`);
       });
       for (const k of sortedKeys(h.env)) if (!re.envName.test(k)) add(`${at}.env: invalid variable name ${goQuote(k)}`);
       for (const k of sortedKeys(h.secrets)) {

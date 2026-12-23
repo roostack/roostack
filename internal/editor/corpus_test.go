@@ -316,6 +316,15 @@ func structural(first map[string]string) [][]edit {
 	add([]edit{{Path: []any{"settings", 99}, YAML: `{key: s1, type: secret}`}, {Path: []any{"containers", c, "env", "S1"}, YAML: `s1`},
 		{Path: []any{"containers", c, "secrets", "S1"}, YAML: `s1`}})
 
+	// What the app calls a key Roostack makes (import), for bringing data in.
+	for _, v := range []string{`{env: SECRET_KEY}`, `{env: SECRET_KEY, encoding: hex, without: Lost.}`, `{env: SECRET_KEY, encoding: base32}`,
+		`{env: "not a name"}`, `{}`, `null`} {
+		key := set(`{key: k2, type: secret, generate: true, import: `+v+`}`, "settings", 99)
+		add(key)
+		add(append(key, set(`k2`, "containers", c, "secrets", "K2")...))
+	}
+	add(append(set(`{key: k2, type: secret, import: {env: K}}`, "settings", 99), set(`k2`, "containers", c, "secrets", "K2")...))
+
 	// A key the app makes (from_hook), and the hooks that save it.
 	for _, v := range []string{`{key: k1, type: string, from_hook: true}`, `{key: k1, type: secret, from_hook: true}`,
 		`{key: k1, type: secret, from_hook: true, generate: true}`, `{key: k1, type: secret, from_hook: true, reveal: true}`,
