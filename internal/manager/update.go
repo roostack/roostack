@@ -369,6 +369,48 @@ func updatedInstance(in *instance.Instance, old, p *pkgspec.Package) (*instance.
 	return &cp, dropped, nil
 }
 
+// revertedInstance is a service's instance for the version it had before
+// an update that didn't work: what it is now (cur), with what the update
+// itself dropped (what before has and after doesn't) and without what only
+// the newer version has. If something changed meanwhile doesn't fit p, the
+// older version's package, its settings from before are used, or the whole
+// instance from before if that doesn't fit either; lost says why.
+func revertedInstance(cur, before, after *instance.Instance, p *pkgspec.Package) (_ *instance.Instance, lost error) {
+	cp := *cur
+	cp.Version = before.Version
+	cp.StartedAnyway = cmp.Or(cur.StartedAnyway, before.StartedAnyway)
+	cp.Routes = reverted(cur.Routes, before.Routes, after.Routes, func(k string) bool { return p.Routes[k] != nil })
+	cp.Ports = reverted(cur.Ports, before.Ports, after.Ports, func(k string) bool { return p.Ports[k] != nil })
+	cp.Settings = reverted(cur.Settings, before.Settings, after.Settings, func(k string) bool { return p.Setting(k) != nil })
+	lost = cp.Validate(p)
+	if lost == nil {
+		return &cp, nil
+	}
+	cp.Settings = before.Settings
+	if cp.Validate(p) == nil {
+		return &cp, lost
+	}
+	return before, lost
+}
+
+// reverted is revertedInstance for its web addresses, ports, or settings.
+// has reports whether the older version has one of that name.
+func reverted[V any](cur, before, after map[string]V, has func(string) bool) map[string]V {
+	out := map[string]V{}
+	for k, v := range cur {
+		if _, had := before[k]; had || has(k) {
+			out[k] = v
+		}
+	}
+	for k, v := range before {
+		_, kept := after[k]
+		if _, now := cur[k]; !kept && !now {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 // LastUpdate is a service's last update (nil if none).
 func (m *Manager) LastUpdate(ctx context.Context, name string) *UpdateRecord {
 	if m.Settings == nil {
@@ -691,7 +733,16 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 	m.upd.mu.Lock()
 	m.upd.keep[u.Service] = old.Instance.Version
 	m.upd.mu.Unlock()
-	if serr := m.switchVersion(old.Instance, newIn, fmt.Sprintf("Updating %s from %s to %s", u.Title, u.FromApp(), u.ToApp())); serr != nil {
+	// Worked out from the service as it is now: someone may have changed its
+	// settings during the download and the backup.
+	var before, after *instance.Instance
+	serr = m.switchVersion(old.Instance, fmt.Sprintf("Updating %s from %s to %s", u.Title, u.FromApp(), u.ToApp()),
+		func(cur *instance.Instance) (*instance.Instance, error) {
+			to, _, err := updatedInstance(cur, old.Package, p)
+			before, after = cur, to
+			return to, err
+		})
+	if serr != nil {
 		err = serr
 		return rec
 	}
@@ -713,7 +764,15 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 	act.Printf("%v", herr)
 	act.Step("Going back to %s", u.FromApp())
 	rec.Result, err = UpdateRolledBack, herr
-	if serr := m.switchVersion(newIn, old.Instance, fmt.Sprintf("Updating %s to %s didn't work: going back to %s", u.Title, u.ToApp(), u.FromApp())); serr != nil {
+	serr = m.switchVersion(after, fmt.Sprintf("Updating %s to %s didn't work: going back to %s", u.Title, u.ToApp(), u.FromApp()),
+		func(cur *instance.Instance) (*instance.Instance, error) {
+			to, lost := revertedInstance(cur, before, after, old.Package)
+			if lost != nil {
+				act.Printf("What was changed during the update doesn't all fit %s (%v), so some of it is as it was before.", u.FromApp(), lost)
+			}
+			return to, nil
+		})
+	if serr != nil {
 		rec.Result, err = UpdateFailed, fmt.Errorf("%w; going back failed too: %v", herr, serr)
 		return rec
 	}
@@ -802,18 +861,27 @@ func (m *Manager) awaitHold(ctx context.Context, act *activity.Log, u *Update, u
 	}
 }
 
-// switchVersion saves a service's instance as to (it must still be from)
-// and applies.
-func (m *Manager) switchVersion(from, to *instance.Instance, reason string) error {
+// switchVersion changes a service's version and applies. change makes the
+// new instance from the one saved now, which must still be from's version
+// on from's server, and leaves the one it's given as it is.
+func (m *Manager) switchVersion(from *instance.Instance, reason string, change func(cur *instance.Instance) (*instance.Instance, error)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	path := state.InstanceFile(m.Lab, to.ID())
+	path := state.InstanceFile(m.Lab, from.ID())
 	cur, err := instance.Load(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("%s was removed meanwhile", from.ID())
+	case err != nil:
+		return err
+	case cur.Version != from.Version:
+		return fmt.Errorf("%s changed to %s meanwhile", from.ID(), cur.Version)
+	case cur.HostOr(m.Lab.NodeID) != from.HostOr(m.Lab.NodeID):
+		return fmt.Errorf("%s moved to %s meanwhile", from.ID(), m.nameOf(cur.HostOr(m.Lab.NodeID)))
+	}
+	to, err := change(cur)
 	if err != nil {
 		return err
-	}
-	if cur.Version != from.Version {
-		return fmt.Errorf("%s changed to %s meanwhile", to.ID(), cur.Version)
 	}
 	if err := to.Save(path); err != nil {
 		return err

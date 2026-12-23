@@ -233,6 +233,7 @@ had and say so on the page and under **Needs attention**. It won't try that
 version again by itself; **Try again** will. The app may already have
 changed its data for the new version: if the service isn't working as it
 did, the Owner can put back the backup taken just before the update.
+Settings you change while an update is running will be kept either way.
 
 If the service's own backup doesn't work, Roostack won't update it. The
 page will say why.
