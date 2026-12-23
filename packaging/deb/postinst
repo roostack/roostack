@@ -82,6 +82,11 @@ cat > "/etc/systemd/system/user@$uid.service.d/roostack-memory.conf" <<CONF
 MemoryLow=96M
 CONF
 
+# Roostack's package source, which removing Roostack turned off (postrm).
+if [ -f /etc/apt/sources.list.d/roostack.sources ]; then
+    sed -i '/^# Turned off until Roostack is installed again\.$/,/^Enabled: no$/d' /etc/apt/sources.list.d/roostack.sources
+fi
+
 systemctl daemon-reload
 # zswap now rather than at the next boot (/usr/lib/tmpfiles.d/
 # roostack-zswap.conf; SPEC.md §6.1, "Memory").

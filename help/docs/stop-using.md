@@ -78,10 +78,9 @@ sudo systemctl stop "user@$(id -u roostack).service"
 
     `apt remove` will also leave Roostack's settings for apt:
     `/etc/apt/apt.conf.d/52roostack-unattended-upgrades` and
-    `/etc/apt/sources.list.d/roostack.sources`. The key that source names
-    will be gone, so `apt update` will report an error until you delete the
-    source. `apt purge` will delete both files and the few systemd settings
-    Roostack added.
+    `/etc/apt/sources.list.d/roostack.sources`, which it will turn off.
+    `apt purge` will delete both files and the few systemd settings Roostack
+    added.
 
 Don't run `apt autoremove` until the services have stopped: it will remove
 what was installed only for Roostack, Podman and restic included.

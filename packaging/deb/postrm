@@ -2,6 +2,12 @@
 # Removing Roostack never deletes the lab: services' data, backups settings and
 # the recovery key stay in /var/lib/roostack and /srv/roostack.
 set -e
+# apt keeps the package source, a settings file, but its key is gone: turned
+# off, so that apt update doesn't fail. postinst turns it on again.
+SOURCE=/etc/apt/sources.list.d/roostack.sources
+if [ "$1" = remove ] && [ -f "$SOURCE" ] && ! grep -q '^Enabled:' "$SOURCE"; then
+    printf '# Turned off until Roostack is installed again.\nEnabled: no\n' >>"$SOURCE"
+fi
 if [ "$1" = purge ]; then
     rm -rf /etc/systemd/system/roostack.service.d
     rm -f /etc/systemd/system/user-*.slice.d/roostack-memory.conf /etc/systemd/system/user@*.service.d/roostack-memory.conf
