@@ -1479,7 +1479,7 @@ Either way, **services will get their email settings from Roostack** rather than
 *How:*
 - **One email per problem**, when it has lasted a few minutes (so a blip that fixes itself sends nothing; retried backups only once the retries are over), then **a daily reminder** while it lasts, and **"It's fixed"** when it clears. Several problems at once go in one email.
 - Each email says what happened, what Roostack already tried, and what to do, with a link to the page (the "needs attention" sentence, plus detail). Plain text, and HTML beside it since 2026-10-22 (below); no tracking.
-- Security emails go straight away, without waiting or grouping.
+- Security emails go straight away, without waiting or grouping. When one can't be sent, or a "Fixed" can't, what it said goes in that person's next email, and is dropped after a day (or if Roostack restarts first).
 - Members never get lab problems: they can't act on them.
 - **Without email,** Needs attention tells Owners so (information) once the lab's first backup has finished, and Settings → Email's card is a warning, until email is set up or an Owner chooses **Don't use email** there (the setting `email.unused`, cleared when email is set up).
 

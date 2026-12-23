@@ -187,6 +187,48 @@ type Notifier struct {
 	Mail Mailer
 	// Lab is the lab as it is at each run.
 	Lab func() *Lab
+
+	// unsent are the lines of each person's emails that couldn't be sent,
+	// by user ID, for their next one. Nothing else has them: the audit log
+	// is read once for everybody, and a fixed problem's notice is deleted.
+	// Problems aren't here, since they stay due until they've been sent. A
+	// restart loses them.
+	unsent map[int64][]unsentLine
+}
+
+// unsentLine is a security event or a fixed problem from an email that
+// couldn't be sent.
+type unsentLine struct {
+	text  string
+	fixed bool
+	since time.Time
+}
+
+// unsentFor is how long a line waits for an email that can be sent: older
+// than that, it's no longer news.
+const unsentFor = 24 * time.Hour
+
+// withUnsent puts what's still waiting for a person before what's new in
+// m, and returns every line to keep if this email can't be sent either.
+func (n *Notifier) withUnsent(userID int64, now time.Time, m *notifyMail) []unsentLine {
+	keep := slices.DeleteFunc(n.unsent[userID], func(l unsentLine) bool { return now.Sub(l.since) >= unsentFor })
+	var security, fixed []string
+	for _, l := range keep {
+		if l.fixed {
+			fixed = append(fixed, l.text)
+		} else {
+			security = append(security, l.text)
+		}
+	}
+	for _, s := range m.security {
+		keep = append(keep, unsentLine{text: s, since: now})
+	}
+	for _, s := range m.fixed {
+		keep = append(keep, unsentLine{text: s, fixed: true, since: now})
+	}
+	m.security, m.fixed = append(security, m.security...), append(fixed, m.fixed...)
+	delete(n.unsent, userID)
+	return keep
 }
 
 // Store is what the notifier reads and keeps (store.Store): the people,
@@ -304,6 +346,7 @@ func (n *Notifier) Notify(ctx context.Context, now time.Time) error {
 		if groups[GroupWeekly] {
 			m.weekly = n.weeklySummary(ctx, lab, u, now)
 		}
+		unsent := n.withUnsent(u.ID, now, m)
 		if m.empty() {
 			continue
 		}
@@ -314,6 +357,12 @@ func (n *Notifier) Notify(ctx context.Context, now time.Time) error {
 			n.Log.Info("notifications: not sent, as they haven't confirmed Roostack Cloud's email", "user", u.Username)
 		} else if err != nil {
 			n.Log.Error("notifications: sending", "user", u.Username, "err", err)
+			if len(unsent) > 0 {
+				if n.unsent == nil {
+					n.unsent = map[int64][]unsentLine{}
+				}
+				n.unsent[u.ID] = unsent
+			}
 			continue
 		}
 		n.markSent(ctx, u, now, m)

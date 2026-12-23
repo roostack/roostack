@@ -2,6 +2,7 @@ package attention
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -22,10 +23,15 @@ import (
 type fakeMailer struct {
 	m    config.Mail
 	sent []mail.Message
+	// failFor are the addresses sending to fails for.
+	failFor map[string]bool
 }
 
 func (f *fakeMailer) Settings() (config.Mail, bool) { return f.m, false }
 func (f *fakeMailer) Send(_ context.Context, msg mail.Message) error {
+	if f.failFor[msg.To[0]] {
+		return errors.New("connection refused")
+	}
 	f.sent = append(f.sent, msg)
 	return nil
 }
@@ -245,5 +251,52 @@ func TestWeeklyOnMondays(t *testing.T) {
 	}
 	if s := n.weeklySummary(ctx, lab, u, monday.Add(7*24*time.Hour+time.Minute)); s == "" {
 		t.Error("next week")
+	}
+}
+
+// A security event or a "Fixed" whose email couldn't be sent goes in that
+// person's next one, for up to a day; whoever got theirs isn't emailed
+// again.
+func TestNotifierKeepsUnsent(t *testing.T) {
+	n, _, fn, fm, st := newNotifier(t)
+	ctx := context.Background()
+	t0 := time.Now()
+	n.Notify(ctx, t0)
+	// A problem sam is emailed about, then fixed.
+	ok := fn.backups.st.LastOK
+	fn.backups.st.Last = &store.BackupRun{Error: "boom"}
+	n.Notify(ctx, t0)
+	n.Notify(ctx, t0.Add(12*time.Minute))
+	fn.backups.st.Last = ok
+	n.Notify(ctx, t0.Add(13*time.Minute))
+	if len(fm.sent) != 1 {
+		t.Fatalf("sent %+v", fm.sent)
+	}
+
+	// The fix and a reset are due while sam's emails can't be sent.
+	fm.sent, fm.failFor = nil, map[string]bool{"sam@example.com": true}
+	st.Audit(ctx, nil, "password reset", "kim")
+	n.Notify(ctx, t0.Add(24*time.Minute))
+	n.Notify(ctx, t0.Add(25*time.Minute))
+	if len(fm.sent) != 1 || fm.sent[0].To[0] != "kim@example.com" {
+		t.Fatalf("kim is emailed once: %+v", fm.sent)
+	}
+	fm.sent, fm.failFor = nil, nil
+	n.Notify(ctx, t0.Add(26*time.Minute))
+	if len(fm.sent) != 1 || strings.Count(fm.sent[0].Body, "kim's password was reset") != 1 ||
+		strings.Count(fm.sent[0].Body, "The last backup didn't finish: boom") != 1 {
+		t.Fatalf("sam's next email: %+v", fm.sent)
+	}
+	if n.Notify(ctx, t0.Add(27*time.Minute)); len(fm.sent) != 1 {
+		t.Errorf("said twice: %+v", fm.sent[1:])
+	}
+
+	// After a day, it's dropped.
+	fm.sent, fm.failFor = nil, map[string]bool{"sam@example.com": true}
+	st.Audit(ctx, nil, "user add", "alex (admin)")
+	n.Notify(ctx, t0.Add(time.Hour))
+	fm.failFor = nil
+	if n.Notify(ctx, t0.Add(26*time.Hour)); len(fm.sent) != 0 {
+		t.Errorf("a day later: %+v", fm.sent)
 	}
 }
