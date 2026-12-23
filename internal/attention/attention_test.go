@@ -1,6 +1,7 @@
 package attention
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -125,11 +126,14 @@ func (f *fakeUpdates) HostChanges(context.Context) (osupdate.HostCheck, error) {
 }
 
 // fakeSetup has every step done, at home.
-type fakeSetup struct{ p setup.Progress }
+type fakeSetup struct {
+	p       setup.Progress
+	network string // instead of at home
+}
 
 func (f *fakeSetup) Progress(context.Context) (setup.Progress, error) { return f.p, nil }
 func (f *fakeSetup) Network(func() string) setup.NetworkChoice {
-	return setup.NetworkChoice{Saved: config.NetworkHome}
+	return setup.NetworkChoice{Saved: cmp.Or(f.network, config.NetworkHome)}
 }
 
 type fakeDNS struct{ st dnsrecords.Status }
@@ -175,8 +179,30 @@ func TestNothingNeedsAttention(t *testing.T) {
 		t.Errorf("owner: %+v", items)
 	}
 	items := lab.For(context.Background(), member())
-	if len(items) != 1 || items[0].Key != "two-factor" || items[0].Link != "/account/2fa" || items[0].Group != GroupProblems {
+	if len(items) != 1 || items[0].Key != "two-factor" || items[0].Link != "/account/two-factor" || items[0].Group != GroupProblems {
 		t.Errorf("member: %+v", items)
+	}
+}
+
+// With a passkey and no authenticator app, someone's password still signs
+// them in on its own, and they're told, unless they're an Admin who must use
+// two-factor because Roostack's pages are public.
+func TestTwoFactorWithPasskey(t *testing.T) {
+	lab, _, _ := newLab()
+	const alone = "Your password alone still signs you in"
+	m, a := member(), admin()
+	m.Passkeys, a.Passkeys, a.TOTPSecret = 1, 1, ""
+	for _, u := range []*store.User{m, a} {
+		if it := find(lab.For(context.Background(), u), "two-factor"); it == nil || !strings.HasPrefix(it.Text, alone) {
+			t.Errorf("%s, at home: %+v", u.Role, it)
+		}
+	}
+	lab.Setup = &fakeSetup{network: config.NetworkInternet}
+	if it := find(lab.For(context.Background(), m), "two-factor"); it == nil || !strings.HasPrefix(it.Text, alone) {
+		t.Errorf("a Member, with public pages: %+v", it)
+	}
+	if it := find(lab.For(context.Background(), a), "two-factor"); it != nil {
+		t.Errorf("an Admin asked for their passkey anyway: %+v", it)
 	}
 }
 

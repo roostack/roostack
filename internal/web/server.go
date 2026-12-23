@@ -604,6 +604,15 @@ func (s *Server) Handler() http.Handler { return s.handler(nil) }
 // handler is Handler, with gate (if any) between the session and the
 // routes: the setup listener's (setupGate).
 func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
+	routes := s.errorPages(s.routes())
+	if gate != nil {
+		routes = gate(routes)
+	}
+	return s.recoverPanics(s.timePages(compress(securityHeaders(sameOrigin(s.loadSession(s.handoverFrozen(routes)))))))
+}
+
+// routes are the pages' addresses, each with who may see it.
+func (s *Server) routes() *http.ServeMux {
 	static, _ := fs.Sub(staticFS, "static")
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler(static)))
@@ -905,12 +914,7 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("POST /services/{name}/remove", s.require(auth.ManageServices, s.removeSubmit))
 	mux.Handle("POST /services/{name}/off", s.require(auth.ManageServices, s.serviceOffSubmit(true)))
 	mux.Handle("POST /services/{name}/on", s.require(auth.ManageServices, s.serviceOffSubmit(false)))
-
-	routes := s.errorPages(mux)
-	if gate != nil {
-		routes = gate(routes)
-	}
-	return s.recoverPanics(s.timePages(compress(securityHeaders(sameOrigin(s.loadSession(s.handoverFrozen(routes)))))))
+	return mux
 }
 
 // labName is LabName, which first-run setup may change while pages are

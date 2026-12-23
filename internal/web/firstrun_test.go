@@ -126,7 +126,7 @@ func TestSetupListenerServesOnlySetup(t *testing.T) {
 	case h.server.help.files != nil && code != http.StatusOK:
 		t.Errorf("the help before two-factor: %d", code)
 	}
-	if code, _ := do(t, c, "GET", ts.URL, "/account/2fa", "", "", nil); code != http.StatusNotFound {
+	if code, _ := do(t, c, "GET", ts.URL, "/account/two-factor", "", "", nil); code != http.StatusNotFound {
 		t.Errorf("the account's two-factor page on the setup listener: %d, want 404", code)
 	}
 	// The code goes on to the wizard's next step, still here.

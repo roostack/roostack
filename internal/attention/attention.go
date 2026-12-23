@@ -468,9 +468,18 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 	}
 
 	if u.TOTPSecret == "" && !owner {
-		l.add(Item{Key: "two-factor", Level: Info,
-			Text: "Protect your account with two-factor authentication.",
-			Link: "/account/2fa", LinkText: "Turn it on"})
+		switch {
+		case u.Passkeys == 0:
+			l.add(Item{Key: "two-factor", Level: Info,
+				Text: "Protect your account with two-factor authentication.",
+				Link: "/account/two-factor", LinkText: "Turn it on"})
+		case !admin || !lab.pagesPublic():
+			// Only someone who must use two-factor (Admins, while Roostack's
+			// pages are public) is asked for their passkey after the password.
+			l.add(Item{Key: "two-factor", Level: Info,
+				Text: "Your password alone still signs you in: add an authenticator app, and Roostack will ask for a code too.",
+				Link: "/account/two-factor", LinkText: "Add one"})
+		}
 	}
 	return l
 }

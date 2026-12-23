@@ -245,3 +245,8 @@ func (lab *Lab) network() setup.NetworkChoice {
 func (lab *Lab) onInternet() bool {
 	return lab.Setup.Network(nil).Saved == config.NetworkInternet
 }
+
+// pagesPublic says Roostack's own pages are on the internet, as saved.
+func (lab *Lab) pagesPublic() bool {
+	return lab.onInternet() && !lab.Setup.Network(nil).UITunnelOnly
+}
