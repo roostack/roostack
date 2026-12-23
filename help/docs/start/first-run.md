@@ -28,7 +28,7 @@ Open the address the installer showed, such as
 **same network** as the server. Your browser will warn that the connection
 isn't private: compare the certificate's fingerprint with the installer's
 first, as [Check the setup page's certificate](install.md#check-the-setup-pages-certificate)
-explains, then go on to the page.
+explains, then continue to the page.
 
 You'll do all of setup on this page. Then the
 page will close for good and tell you where Roostack is from then on: at
@@ -102,14 +102,14 @@ another computer to fix things Roostack can't. Roostack's firewall blocks
 everything else apart from your services' web addresses.
 
 Only from my home network *(recommended at home)*
-:   From computers at home, or over a VPN. Not from your lab's other
-    servers, apart from the one that runs the lab, so you can go on from it
-    to a cloud server whose SSH is set to this too.
+:   From computers at home, or over a VPN. Your lab's other servers can't
+    connect, apart from the one that runs the lab, so you can log in to that
+    one and then on to a cloud server with this setting.
 
 From anywhere *(recommended on a cloud server)*
-:   At home, only reachable from the internet if your router sends port 22
-    to this server. Anyone can then try to log in, so use SSH keys, not
-    passwords. On a cloud server, this is how you log in.
+:   On a cloud server, this is how you log in. At home, it matters only if
+    your router forwards port 22 to this server. Anyone who can reach it can
+    try to log in, so use SSH keys, not passwords.
 
 Nobody
 :   If something goes wrong that Roostack can't fix, you'll need a keyboard

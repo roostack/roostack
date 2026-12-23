@@ -18,8 +18,8 @@
 ## Install Debian
 
 Roostack runs on **Debian 13** ("trixie"), installed fresh, with nothing
-else on it. If your computer already runs Debian 13 for nothing else, skip
-to [Install Roostack](#install-roostack). Debian's own
+else on it. If your computer already runs Debian 13 and isn't used for anything else,
+skip to [Install Roostack](#install-roostack). Debian's own
 [installation guide](https://www.debian.org/releases/trixie/amd64/) covers
 every step in detail (for an ARM computer, its
 [ARM64 guide](https://www.debian.org/releases/trixie/arm64/)); this is the
@@ -235,7 +235,7 @@ answering, not something else on the network:
 2. Find its **SHA-256 fingerprint** and compare it with the one the
    installer showed: pairs of letters and digits, such as `3F:A2:…`.
    Checking the first and last few pairs is enough.
-3. If they're the same, go on to the page (**Proceed**,
+3. If they're the same, continue to the page (**Proceed**,
    **Accept the risk and continue**, or **visit this website**). If they're
    not, don't type anything there: use the SSH way below instead, and ask
    someone technical to look at your network.

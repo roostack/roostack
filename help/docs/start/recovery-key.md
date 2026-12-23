@@ -36,8 +36,9 @@ too.
 
 - To [restore a whole lab](../trouble/restore-lab.md) on a new computer,
   after the old one broke or was lost.
-- That's the only time. Everyday backups and restores on a working server
-  don't ask for it: Roostack keeps a copy on the server itself.
+
+You won't need it for everyday backups and restores, as Roostack keeps a
+copy on the server itself.
 
 ## Seeing it again
 
