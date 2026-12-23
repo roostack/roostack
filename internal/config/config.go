@@ -998,6 +998,12 @@ const (
 // rather than behind a home router (SPEC.md §6.12).
 func (l Lab) OnInternet() bool { return l.Network == NetworkInternet }
 
+// VPNHomeNetwork reports whether devices on the lab's VPN may reach the
+// home network: the Owner allows it, and the lab is at home. A lab on the
+// internet has none to reach, only its provider's, and it may still have
+// the setting from when it was at home (SPEC.md §10.11).
+func (l Lab) VPNHomeNetwork() bool { return l.VPN.HomeNetwork && !l.OnInternet() }
+
 // PublicUI reports whether Roostack's own pages are public at
 // roost.<domain>: on a lab on the internet, unless the Owner keeps them
 // to SSH tunnels (SPEC.md §6.3.2).

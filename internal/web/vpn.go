@@ -36,6 +36,9 @@ import (
 type VPNManager interface {
 	VPN() config.VPN
 	SetVPN(v config.VPN) error
+	// VPNHomeNetwork: devices may reach the home network, which the Owner
+	// allows and the lab has (config.Lab.VPNHomeNetwork).
+	VPNHomeNetwork() bool
 	// VPNChanged applies a change to the devices, or to who may use what.
 	VPNChanged(reason string)
 	VPNWay(ctx context.Context) manager.VPNWay
@@ -204,7 +207,7 @@ func (s *Server) acctDevicesPage(w http.ResponseWriter, r *http.Request, a *acct
 func (s *Server) newDeviceForm(r *http.Request, a *acct) *deviceForm {
 	v := s.VPN.VPN()
 	return &deviceForm{CanPages: a.User.Role == auth.RoleOwner || a.User.Role == auth.RoleAdmin,
-		CanSSH: a.User.Role == auth.RoleOwner, CanHome: v.HomeNetwork, CanInternet: v.Internet, NeedCode: a.User.TOTPSecret != "",
+		CanSSH: a.User.Role == auth.RoleOwner, CanHome: s.VPN.VPNHomeNetwork(), CanInternet: v.Internet, NeedCode: a.User.TOTPSecret != "",
 		NeedPassword: a.User.TOTPSecret == "" && a.User.Passkeys > 0, Passkey: s.passkeyOffered(r, a.User)}
 }
 
@@ -680,7 +683,12 @@ func (s *Server) settingsVPNSubmit(w http.ResponseWriter, r *http.Request) {
 	if r.Form.Has("server") {
 		v.Server = r.FormValue("server")
 	}
-	v.HomeNetwork, v.Internet = r.FormValue("home") != "", r.FormValue("internet") != ""
+	v.Internet = r.FormValue("internet") != ""
+	// Not on the form while the lab is on the internet: the choice is kept
+	// for when it's at home again.
+	if !s.onInternet() {
+		v.HomeNetwork = r.FormValue("home") != ""
+	}
 	problem := ""
 	switch limit := strings.TrimSpace(r.FormValue("limit")); {
 	case limit == "":

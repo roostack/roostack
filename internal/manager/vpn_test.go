@@ -288,3 +288,22 @@ func TestSyncNetworkRetries(t *testing.T) {
 		t.Errorf("tried %d times", tries)
 	}
 }
+
+// A lab on the internet that allowed its devices the home network while it
+// was at home doesn't send them into its provider's network.
+func TestVPNHomeNetworkOnInternet(t *testing.T) {
+	m, _ := newManager(t)
+	m.People = &fakePeople{devices: []store.VPNDevice{
+		{UserID: 1, Role: auth.RoleOwner, PublicKey: "a2V5LWEta2V5LWEta2V5LWEta2V5LWEta2V5LWEta2U=", Address: "100.96.128.2", Home: true}}}
+	for _, network := range []string{config.NetworkHome, config.NetworkInternet} {
+		m.Lab.Network, m.Lab.VPN = network, config.VPN{On: true, HomeNetwork: true}
+		home := network == config.NetworkHome
+		d, wg := m.vpnReach(context.Background(), m.VPN(), nil)
+		if (len(d.Home) == 1) != home || wg.Forward != home {
+			t.Errorf("%s: devices reaching the home network %v, forwarding %v", network, d.Home, wg.Forward)
+		}
+		if way := m.VPNWay(context.Background()); !home && len(way.HomeNetworks) > 0 {
+			t.Errorf("%s: a device's settings name %v", network, way.HomeNetworks)
+		}
+	}
+}

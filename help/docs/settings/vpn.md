@@ -50,7 +50,8 @@ Devices each person can add
 
 The home network
 :   Whether a device may also reach your home's other devices, such as a
-    NAS or a printer. Off by default.
+    NAS or a printer. Off by default. It isn't offered while your lab runs
+    on the internet, since it has no home network to reach.
 
 The internet
 :   Whether a device may send all its internet traffic through the lab,

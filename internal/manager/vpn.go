@@ -40,6 +40,23 @@ const VPNServerAddress = "100.96.128.1/17"
 // VPN is the Owner's settings for the lab's VPN.
 func (m *Manager) VPN() config.VPN { return m.labNow().VPN }
 
+// VPNHomeNetwork reports whether devices may reach the home network
+// (config.Lab.VPNHomeNetwork).
+func (m *Manager) VPNHomeNetwork() bool { return m.labNow().VPNHomeNetwork() }
+
+// vpnHomeNetworks are the home's networks, for devices allowed them; none
+// while no device may be.
+func (m *Manager) vpnHomeNetworks() []string {
+	if !m.VPNHomeNetwork() {
+		return nil
+	}
+	var out []string
+	for _, p := range labnet.HomeNetworks() {
+		out = append(out, p.String())
+	}
+	return out
+}
+
 // SetVPN saves the Owner's settings for the lab's VPN, and applies them:
 // the interface on the server devices connect to, and what they reach.
 func (m *Manager) SetVPN(v config.VPN) error {
@@ -173,9 +190,7 @@ func (m *Manager) vpnPassOn(d config.Devices) []string {
 		out = append(out, a+"/32")
 	}
 	if len(d.Home) > 0 {
-		for _, p := range labnet.HomeNetworks() {
-			out = append(out, p.String())
-		}
+		out = append(out, m.vpnHomeNetworks()...)
 	}
 	return out
 }
@@ -221,8 +236,9 @@ func (m *Manager) vpnToController(d config.Devices, id string, own []string) []s
 
 // vpnReach is vpnDevices' devices and interface.
 func (m *Manager) vpnReach(ctx context.Context, v config.VPN, services []state.Service) (config.Devices, *agent.WireGuard) {
+	home := m.VPNHomeNetwork()
 	wg := &agent.WireGuard{Interface: agent.PeopleInterface, Address: VPNServerAddress, ListenPort: agent.PeoplePort,
-		Forward: v.HomeNetwork || v.Internet || m.VPNElsewhere() != ""}
+		Forward: home || v.Internet || m.VPNElsewhere() != ""}
 	list, err := m.People.VPNDevices(ctx)
 	if err != nil {
 		m.Log.Error("listing the lab's VPN devices", "err", err)
@@ -245,7 +261,7 @@ func (m *Manager) vpnReach(ctx context.Context, v config.VPN, services []state.S
 		if dev.Internet && v.Internet {
 			d.Internet = append(d.Internet, dev.Address)
 		}
-		if dev.Home && v.HomeNetwork {
+		if dev.Home && home {
 			d.Home = append(d.Home, dev.Address)
 		}
 		for _, s := range services {
@@ -296,7 +312,8 @@ type VPNWay struct {
 	Chosen string
 	// LastConnected is when each device last connected, by public key.
 	LastConnected map[string]time.Time
-	// HomeNetworks are the home's networks, for devices allowed them.
+	// HomeNetworks are the home's networks, for devices allowed them (none
+	// on a lab on the internet).
 	HomeNetworks []string
 	// HomeAddress is this server's home address (the one set in lab.yaml,
 	// or its first), where the lab's names point at home before the DNS
@@ -307,10 +324,8 @@ type VPNWay struct {
 // VPNWay says how devices reach the lab's VPN now.
 func (m *Manager) VPNWay(ctx context.Context) VPNWay {
 	w := VPNWay{Server: m.Node.Identity().Name, AtHome: !m.Lab.OnInternet(),
-		Endpoint: fmt.Sprintf("%s.%s:%d", caddy.LinkSubdomain, m.Lab.Domain, agent.PeoplePort)}
-	for _, p := range labnet.HomeNetworks() {
-		w.HomeNetworks = append(w.HomeNetworks, p.String())
-	}
+		Endpoint:     fmt.Sprintf("%s.%s:%d", caddy.LinkSubdomain, m.Lab.Domain, agent.PeoplePort),
+		HomeNetworks: m.vpnHomeNetworks()}
 	if !m.Lab.OnInternet() {
 		w.HomeAddress = m.vpnHomeAddress()
 		w.Servers = append(w.Servers, EdgeServer{ID: m.Lab.NodeID, Name: m.Node.Identity().Name})
