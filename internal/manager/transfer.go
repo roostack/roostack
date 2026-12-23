@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -61,23 +62,45 @@ type transferJob struct {
 }
 
 // startAgainIfFailed starts the service again where it ran if the job
-// failed (err) after stopping it there. Deferred by each flow.
+// failed (err) after stopping it there, and notes a failed move for Needs
+// attention. Deferred by each flow.
 func (j *transferJob) startAgainIfFailed(ctx context.Context, err error) {
-	if err == nil || !j.stopped {
+	if err == nil {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	if !j.stopped {
+		j.noteFailedMove(ctx)
 		return
 	}
 	j.act.Step("Starting %s again%s", j.title, j.m.onServer(j.from))
-	ctx = context.WithoutCancel(ctx)
 	if j.parker == nil {
 		if serr := j.src.StartService(ctx, j.name); serr != nil {
 			j.act.Printf("%v", serr)
+			return
 		}
+		j.noteFailedMove(ctx)
 		return
 	}
 	if serr := j.parker.Unpark(ctx, j.name, true); serr != nil {
+		// WatchStopped notes it once it has (saveCutShort).
 		j.act.Printf("%v", serr)
 		j.act.Printf("Roostack will try again every minute until %s has started.", j.title)
+		return
 	}
+	j.noteFailedMove(ctx)
+}
+
+// noteFailedMove remembers a move that failed with the service running
+// where it was, as before.
+func (j *transferJob) noteFailedMove(ctx context.Context) {
+	if j.restore || j.m.Settings == nil {
+		return
+	}
+	if _, in, err := j.m.installedService(j.name); err != nil || in.HostOr(j.m.Lab.NodeID) != j.from || in.Held != nil {
+		return
+	}
+	j.m.Settings.SetSetting(ctx, failedMoveKey(j.name), j.to+" "+strconv.FormatInt(time.Now().Unix(), 10))
 }
 
 // holdAfterBackup is how long a move waits for the servers' other

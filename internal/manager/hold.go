@@ -294,8 +294,9 @@ func (m *Manager) restoreEnded(ctx context.Context, name, backupID string, putBa
 // a hold.
 const AuditHoldEnded = "restore"
 
-// FailedMove is a move through a backup whose databases didn't load on
-// the new server, so the service went back (SPEC.md §10.10).
+// FailedMove is a move that didn't finish, so the service is where it was:
+// it hadn't left, or its databases didn't load on the new server and it
+// went back (SPEC.md §10.10).
 type FailedMove struct {
 	To, ToName, FromName string
 	At                   time.Time

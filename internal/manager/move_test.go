@@ -346,6 +346,7 @@ func TestMoveCopiesChangesAndDeletions(t *testing.T) {
 
 func TestMoveFailureRestartsService(t *testing.T) {
 	m, a, b := setUpMove(t)
+	m.Settings = storetest.Open(t)
 	b.failOn = "commit"
 	if err := m.MoveService(context.Background(), "forgejo", "n-0000000003", MoveCopy); err != nil {
 		t.Fatal(err)
@@ -358,6 +359,9 @@ func TestMoveFailureRestartsService(t *testing.T) {
 	}
 	if in, _ := instance.Load(state.InstanceFile(m.Lab, "forgejo")); in.Host != "n-0000000002" {
 		t.Errorf("host changed to %q after a failed move", in.Host)
+	}
+	if f, ok := m.FailedMoves(context.Background())["forgejo"]; !ok || f.ToName != "vps" || f.FromName != "home" {
+		t.Errorf("failed moves %+v", m.FailedMoves(context.Background()))
 	}
 }
 
