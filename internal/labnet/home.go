@@ -20,7 +20,7 @@ func HomeAddresses() []HomeAddress {
 	ifaces, _ := net.Interfaces()
 	var out []HomeAddress
 	for _, ifc := range ifaces {
-		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || virtualIface(ifc.Name) {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || VirtualIface(ifc.Name) {
 			continue
 		}
 		addrs, _ := ifc.Addrs()
@@ -33,9 +33,9 @@ func HomeAddresses() []HomeAddress {
 	return out
 }
 
-// virtualIface reports interfaces that aren't a way onto the network:
+// VirtualIface reports interfaces that aren't a way onto the network:
 // Roostack's WireGuard links, and container and VM bridges.
-func virtualIface(name string) bool {
+func VirtualIface(name string) bool {
 	for _, p := range []string{"roostack", "wg", "podman", "veth", "docker", "br-", "cni", "virbr", "tun", "tap"} {
 		if strings.HasPrefix(name, p) {
 			return true
@@ -51,7 +51,7 @@ func HomeNetworks() []netip.Prefix {
 	ifaces, _ := net.Interfaces()
 	var out []netip.Prefix
 	for _, ifc := range ifaces {
-		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || virtualIface(ifc.Name) {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || VirtualIface(ifc.Name) {
 			continue
 		}
 		addrs, _ := ifc.Addrs()
@@ -76,7 +76,7 @@ func HomeAddresses6() []string {
 	ifaces, _ := net.Interfaces()
 	var out []string
 	for _, ifc := range ifaces {
-		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || virtualIface(ifc.Name) {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || VirtualIface(ifc.Name) {
 			continue
 		}
 		addrs, _ := ifc.Addrs()
@@ -98,7 +98,7 @@ func HomeAddresses6() []string {
 func HasPublicIPv4() bool {
 	ifaces, _ := net.Interfaces()
 	for _, ifc := range ifaces {
-		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || virtualIface(ifc.Name) {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || VirtualIface(ifc.Name) {
 			continue
 		}
 		addrs, _ := ifc.Addrs()
@@ -144,7 +144,7 @@ func gatewaysIn(table string) []string {
 	var out []string
 	for _, line := range strings.Split(table, "\n")[1:] {
 		f := strings.Fields(line)
-		if len(f) < 3 || f[1] != "00000000" || virtualIface(f[0]) {
+		if len(f) < 3 || f[1] != "00000000" || VirtualIface(f[0]) {
 			continue
 		}
 		b, err := hex.DecodeString(f[2])
