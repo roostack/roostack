@@ -24,10 +24,10 @@ memory when it next uses it, so a server with a lot in swap can be slow
 at first, after a quiet spell, and fast after. When programs hold more
 than the server has, the home page says so in a warning, and the Servers
 page shows the part in swap as a striped stretch of each server's memory
-bar. More memory, or fewer services on that server, is the cure.
+bar. To fix it, add memory or move some services to another server.
 
 Roostack keeps a share of each server's memory for itself and the
-system, so its pages, the sign-in page, and the web addresses stay quick
+system so that its pages, the sign-in page, and the web addresses stay quick
 whatever the services do: the services together may use all of the
 server's memory but 400 MB. Past that, the server slows them down rather
 than stopping them. When the services on a server would together need
