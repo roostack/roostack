@@ -543,7 +543,7 @@ func (s *Server) acctPasswordSubmit(w http.ResponseWriter, r *http.Request, a *a
 		return
 	}
 	if err != nil || !ok {
-		time.Sleep(failedLoginDelay)
+		time.Sleep(s.failedLoginDelay)
 		fail("Your current password is wrong.")
 		return
 	}
@@ -640,7 +640,7 @@ func (s *Server) acctTwoFactorSubmit(w http.ResponseWriter, r *http.Request, a *
 			s.renderAcctTwoFactor(w, r, a, http.StatusServiceUnavailable, secret, busyMessage)
 			return
 		} else if err != nil || !ok {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			s.renderAcctTwoFactor(w, r, a, http.StatusBadRequest, secret, "Your password is wrong.")
 			return
 		}

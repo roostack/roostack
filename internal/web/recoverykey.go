@@ -72,7 +72,7 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, action string, a
 	u := currentUser(r)
 	if hasPasskeyAnswer(r) {
 		if !s.checkPasskeyOf(w, r, u, ceremonyConfirm) {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			again(http.StatusBadRequest, "The passkey didn't work, or you cancelled it. Try again, or use your password and code.")
 			return false
 		}
@@ -103,7 +103,7 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, action string, a
 	}
 	if !ok {
 		s.Log.Warn("wrong password or code", "for", action, "user", u.Username, "remote", r.RemoteAddr)
-		time.Sleep(failedLoginDelay)
+		time.Sleep(s.failedLoginDelay)
 		s.stepUps.mu.Lock()
 		s.stepUps.byUser[u.ID]++
 		tooMany := s.stepUps.byUser[u.ID] >= maxStepUpFailures

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/internal/activity"
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/auth"
@@ -413,7 +412,7 @@ func TestServiceScheduledTasks(t *testing.T) {
 
 func TestTemporaryPasswordMustBeChanged(t *testing.T) {
 	h := newHarness(t, "")
-	hash, _ := authkit.HashPassword("temporary password")
+	hash := testHash("temporary password")
 	h.store.CreateUser(context.Background(), store.User{Username: "dad", PasswordHash: hash, Role: auth.RoleMember,
 		MustChangePassword: true})
 	h.post("/login", url.Values{"username": {"dad"}, "password": {"temporary password"}}, h.srv.URL)

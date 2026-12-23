@@ -407,7 +407,7 @@ func (s *Server) signInConfirm(w http.ResponseWriter, r *http.Request) {
 	how := " (confirmed with a two-factor code)"
 	if hasPasskeyAnswer(r) {
 		if !s.checkPasskeyOf(w, r, u, ceremonyConfirm) {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			s.renderSignIn(w, r, http.StatusUnauthorized, s.confirmView(r, sess, trip,
 				"The passkey didn't work, or you cancelled it. Try again, or use the box below."))
 			return
@@ -421,7 +421,7 @@ func (s *Server) signInConfirm(w http.ResponseWriter, r *http.Request) {
 		}
 		if res != codeOK {
 			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", r.RemoteAddr)
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			if res == codeLocked {
 				s.Store.Audit(ctx, u, attention.AuditLocked, "opening Roostack's pages from the sign-in page")
 				s.renderSignIn(w, r, http.StatusTooManyRequests, s.confirmView(r, sess, trip, lockedMessage(until)))
@@ -447,7 +447,7 @@ func (s *Server) signInConfirm(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			s.Log.Warn("failed sign-in", "user", u.Username, "remote", r.RemoteAddr)
 			s.Store.Audit(ctx, u, "failed sign-in", "a wrong password opening Roostack's pages from "+r.RemoteAddr)
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			s.renderSignIn(w, r, http.StatusUnauthorized, s.confirmView(r, sess, trip, "Wrong password."))
 			return
 		}

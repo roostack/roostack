@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/internal/attention"
 	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/store"
@@ -68,7 +67,7 @@ func TestPasswordTries(t *testing.T) {
 func TestLoginSlowed(t *testing.T) {
 	h := newHarness(t, "")
 	ctx := context.Background()
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	h.store.CreateUser(ctx, store.User{Username: "mum", PasswordHash: hash, Role: auth.RoleAdmin})
 	now := time.Now()
 	for _, name := range []string{"mum", "nobody"} {

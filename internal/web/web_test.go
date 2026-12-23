@@ -130,7 +130,7 @@ func totpSecretOf(t *testing.T, page string) string {
 func TestTooManyCodes(t *testing.T) {
 	h := newHarness(t, "")
 	ctx := context.Background()
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	id, _ := h.store.CreateUser(ctx, store.User{Username: "tyris", PasswordHash: hash, Role: auth.RoleOwner, Email: "tyris@example.com"})
 	secret, _ := authkit.NewTOTPSecret()
 	h.store.SetTOTP(ctx, id, secret, 0)
@@ -175,7 +175,7 @@ func TestTooManyCodes(t *testing.T) {
 
 func TestLoginLogout(t *testing.T) {
 	h := newHarness(t, "")
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	h.store.CreateUser(context.Background(), store.User{Username: "mum", PasswordHash: hash, Role: auth.RoleAdmin})
 
 	if _, body := h.get("/"); !strings.Contains(body, "Log in") {
@@ -209,7 +209,7 @@ func TestLoginComesBack(t *testing.T) {
 	h, _ := loggedIn(t, auth.RoleAdmin)
 	h.post("/logout", nil, h.srv.URL)
 	ctx := context.Background()
-	hash, _ := authkit.HashPassword("temporary password")
+	hash := testHash("temporary password")
 	h.store.CreateUser(ctx, store.User{Username: "dad", PasswordHash: hash, Role: auth.RoleAdmin, MustChangePassword: true})
 
 	_, body := h.get("/services")
@@ -322,7 +322,7 @@ func TestHtmxRequestsGetFullPageRedirects(t *testing.T) {
 
 func TestChangePassword(t *testing.T) {
 	h := newHarness(t, "")
-	hash, _ := authkit.HashPassword("old password here")
+	hash := testHash("old password here")
 	h.store.CreateUser(context.Background(), store.User{Username: "mum", PasswordHash: hash, Role: auth.RoleMember})
 	h.post("/login", url.Values{"username": {"mum"}, "password": {"old password here"}}, h.srv.URL)
 
@@ -362,7 +362,7 @@ func newClientFor(h *harness) *harness {
 func TestCrashBecomesErrorPage(t *testing.T) {
 	h := newHarness(t, "")
 	h.server.Services = func(context.Context) ([]ServiceView, error) { panic("boom") }
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	h.store.CreateUser(context.Background(), store.User{Username: "mum", PasswordHash: hash, Role: auth.RoleAdmin})
 	h.post("/login", url.Values{"username": {"mum"}, "password": {"a long password"}}, h.srv.URL)
 	code, body := h.get("/partials/home")

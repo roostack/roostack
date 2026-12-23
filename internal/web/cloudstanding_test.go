@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/cloudapi"
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/attention"
@@ -152,7 +151,7 @@ func TestProblemRecipients(t *testing.T) {
 	ctx := context.Background()
 	u, _ := h.store.UserByUsername(ctx, "u")
 	h.store.SetEmail(ctx, u.ID, "Owner@Example.com")
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	for _, p := range []struct{ name, role, email, notify string }{
 		{"admin", auth.RoleAdmin, "admin@example.com", ""},
 		{"quiet", auth.RoleAdmin, "quiet@example.com", "waiting,weekly"},

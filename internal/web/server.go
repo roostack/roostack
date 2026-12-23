@@ -186,6 +186,9 @@ type Server struct {
 	// adding a passkey (passkeys.go).
 	ceremonies   expiring[string, *passkeyCeremony]
 	addConfirmed expiring[string, struct{}]
+	// failedLoginDelay is the wait after a wrong password, code or passkey
+	// (the constant of the same name; none in the tests).
+	failedLoginDelay time.Duration
 	// codeMu makes two-factor checks run one at a time (checkCode).
 	codeMu     sync.Mutex
 	issues     serverIssues
@@ -556,7 +559,7 @@ func (s *Server) updates(r *http.Request) HostUpdates {
 // these may be nil. setupToken is empty if users already exist.
 func NewServer(st *store.Store, log *slog.Logger, services func(context.Context) ([]ServiceView, error), mgr ServiceManager,
 	wizard LabSetup, lab LabSettings, setupToken string) (*Server, error) {
-	s := &Server{Store: st, Log: log, Services: services, Manager: mgr, Setup: wizard, LabSettings: lab,
+	s := &Server{Store: st, Log: log, Services: services, Manager: mgr, Setup: wizard, LabSettings: lab, failedLoginDelay: failedLoginDelay,
 		stepUps: stepUpFailures{byUser: map[int64]int{}}, pages: map[string]*template.Template{}}
 	s.setupToken = setupToken
 	var err error

@@ -65,7 +65,7 @@ func (s *Server) setupCodeSubmit(w http.ResponseWriter, r *http.Request) {
 	ok := s.setupToken != "" && authkit.TokensEqual(strings.TrimSpace(r.PostFormValue("token")), s.setupToken)
 	s.setupMu.Unlock()
 	if !ok {
-		time.Sleep(failedLoginDelay)
+		time.Sleep(s.failedLoginDelay)
 		w.WriteHeader(http.StatusBadRequest)
 		s.render(w, "setup", map[string]any{"Error": "That setup code isn't right. Copy it again from what the installer showed, or from " + s.SetupTokenFile + " on the server."})
 		return

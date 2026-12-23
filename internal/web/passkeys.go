@@ -382,13 +382,13 @@ func (s *Server) passkeyAddConfirm(w http.ResponseWriter, r *http.Request, a *ac
 	u := a.User
 	if hasPasskeyAnswer(r) {
 		if !s.checkPasskeyOf(w, r, u, ceremonyConfirm) {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			s.renderPasskeyAdd(w, r, a, http.StatusUnauthorized, "The passkey didn't work, or you cancelled it. Try again, or use your password.")
 			return
 		}
 	} else {
 		if ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("current")); err != nil || !ok {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			s.renderPasskeyAdd(w, r, a, http.StatusUnauthorized, "Your password is wrong.")
 			return
 		}
@@ -399,7 +399,7 @@ func (s *Server) passkeyAddConfirm(w http.ResponseWriter, r *http.Request, a *ac
 				return
 			}
 			if res != codeOK {
-				time.Sleep(failedLoginDelay)
+				time.Sleep(s.failedLoginDelay)
 				s.renderPasskeyAdd(w, r, a, http.StatusUnauthorized, codeMessage(res, until))
 				return
 			}

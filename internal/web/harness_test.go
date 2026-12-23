@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime/multipart"
@@ -13,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/argon2"
 
 	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/internal/activity"
@@ -51,6 +55,10 @@ func newHarness(t *testing.T, setupToken string) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if s.failedLoginDelay != failedLoginDelay {
+		t.Fatalf("a wrong password waits %v, want %v", s.failedLoginDelay, failedLoginDelay)
+	}
+	s.failedLoginDelay = 0
 	s.SetupTokenFile = config.Default().Paths.SetupTokenFile()
 	h := &harness{t: t, store: st, server: s}
 	s.OnSetupComplete = func() { h.setup = true }
@@ -59,6 +67,16 @@ func newHarness(t *testing.T, setupToken string) *harness {
 	jar, _ := cookiejar.New(nil)
 	h.client = &http.Client{Jar: jar}
 	return h
+}
+
+// testHash is a password's hash with argon2id's smallest settings, which a
+// check reads from the hash, so that logging in costs the tests almost
+// nothing. authkit's own tests cover the real settings.
+func testHash(password string) string {
+	salt := []byte("a test's salt...")
+	b64 := base64.RawStdEncoding
+	return fmt.Sprintf("$argon2id$v=%d$m=8,t=1,p=1$%s$%s", argon2.Version, b64.EncodeToString(salt),
+		b64.EncodeToString(argon2.IDKey([]byte(password), salt, 1, 8, 1, 32)))
 }
 
 // checkRendered fails the test when a page shows a value its template
@@ -183,7 +201,7 @@ func loggedIn(t *testing.T, role string) (*harness, *fakeManager) {
 	h.server.Manager, h.server.Guests, h.server.Keys, h.server.Node = fm, fm, fm, fm
 	h.server.Domain = "lab.example.com"
 	h.server.HasGPU = true
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	u := store.User{Username: "u", PasswordHash: hash, Role: role}
 	if role == auth.RoleOwner {
 		u.Email = "u@example.com" // every Owner has one (ownerNeedsEmail)

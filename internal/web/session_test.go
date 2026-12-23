@@ -62,7 +62,7 @@ func TestIdleSignOut(t *testing.T) {
 func TestKeepMeSignedIn(t *testing.T) {
 	h := newHarness(t, "")
 	ctx := context.Background()
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	h.store.CreateUser(ctx, storeUser("sam", hash, auth.RoleAdmin))
 	if _, body := h.get("/login"); !strings.Contains(body, `name="remember"`) {
 		t.Fatal("offered by default")

@@ -146,7 +146,7 @@ func (s *Server) labRestoreFind(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "setup-restore", data)
 	}
 	if !s.setupPassed(r) {
-		time.Sleep(failedLoginDelay)
+		time.Sleep(s.failedLoginDelay)
 		fail("The setup code is wrong. It is shown in the Roostack log and in " + s.SetupTokenFile + ".")
 		return
 	}

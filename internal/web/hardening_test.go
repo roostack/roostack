@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/store"
 )
@@ -76,7 +75,7 @@ func TestTwoFactorPageNotCached(t *testing.T) {
 func TestMoreAudited(t *testing.T) {
 	h := newHarness(t, "")
 	ctx := context.Background()
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	h.store.CreateUser(ctx, store.User{Username: "sam", PasswordHash: hash, Role: auth.RoleMember})
 	h.post("/login", url.Values{"username": {"sam"}, "password": {"wrong"}}, h.srv.URL)
 	h.post("/login", url.Values{"username": {"hunter2-my-password"}, "password": {"x"}}, h.srv.URL)

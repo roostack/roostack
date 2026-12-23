@@ -431,7 +431,7 @@ func (s *Server) signInSubmit(w http.ResponseWriter, r *http.Request) {
 			acct = u
 		}
 		s.wrongPassword(r, name, acct)
-		time.Sleep(failedLoginDelay)
+		time.Sleep(s.failedLoginDelay)
 		again(http.StatusUnauthorized, "Wrong username or password.")
 		return
 	}
@@ -483,7 +483,7 @@ func (s *Server) signInPasskey(w http.ResponseWriter, r *http.Request) {
 	remember := r.FormValue("remember") == "on"
 	u, ok := s.finishPasskeyLogin(w, r)
 	if !ok {
-		time.Sleep(failedLoginDelay)
+		time.Sleep(s.failedLoginDelay)
 		s.renderSignIn(w, r, http.StatusUnauthorized, signInView{State: "sign-in", Next: next, Error: passkeyFailed, Remember: remember})
 		return
 	}
@@ -553,7 +553,7 @@ func (s *Server) signInCode(w http.ResponseWriter, r *http.Request) {
 	again := signInView{State: "code", Next: next, Code: u.TOTPSecret != "", Passkey: u.Passkeys > 0}
 	if hasPasskeyAnswer(r) {
 		if !s.checkPasskeyOf(w, r, u, ceremonySecond) {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			again.Error = passkeyFailed
 			s.renderSignIn(w, r, http.StatusUnauthorized, again)
 			return
@@ -566,7 +566,7 @@ func (s *Server) signInCode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if res != codeOK {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			if res == codeLocked {
 				s.pending.delete(key)
 				s.renderSignIn(w, r, http.StatusTooManyRequests, signInView{State: "sign-in", Next: next, Error: lockedMessage(until)})

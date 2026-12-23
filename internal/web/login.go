@@ -118,7 +118,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		s.Log.Warn("failed login", "user", who, "remote", r.RemoteAddr)
 		s.Store.Audit(r.Context(), nil, "failed login", who+" from "+r.RemoteAddr)
 		s.wrongPassword(r, username, u)
-		time.Sleep(failedLoginDelay)
+		time.Sleep(s.failedLoginDelay)
 		w.WriteHeader(http.StatusUnauthorized)
 		s.renderLogin(w, r, map[string]any{"Error": "Wrong username or password.", "Username": username, "Next": localNext(r.FormValue("next"))})
 		return
@@ -204,7 +204,7 @@ func (s *Server) loginPasskey(w http.ResponseWriter, r *http.Request) {
 	next := localNext(r.FormValue("next"))
 	u, ok := s.finishPasskeyLogin(w, r)
 	if !ok {
-		time.Sleep(failedLoginDelay)
+		time.Sleep(s.failedLoginDelay)
 		w.WriteHeader(http.StatusUnauthorized)
 		s.renderLogin(w, r, map[string]any{"Error": passkeyFailed, "Next": next})
 		return
@@ -239,7 +239,7 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 	how := "with two-factor code"
 	if hasPasskeyAnswer(r) {
 		if !s.checkPasskeyOf(w, r, u, ceremonySecond) {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			w.WriteHeader(http.StatusUnauthorized)
 			s.render(w, "totp", s.secondStepView(r, u, passkeyFailed))
 			return
@@ -253,7 +253,7 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if res != codeOK {
 			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", r.RemoteAddr)
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			if res == codeLocked {
 				s.Store.Audit(r.Context(), u, attention.AuditLocked, "at login")
 				s.pending.delete(key)
