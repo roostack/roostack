@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -125,8 +126,9 @@ func (m *Manager) switchImport(ctx context.Context, act *activity.Log, service, 
 	if err != nil {
 		return err
 	}
-	before := *in
-	after := m.importedInstance(in, v)
+	// Both are read again when the instance is saved, hours later for a
+	// large library: someone may have changed its settings meanwhile.
+	before, after := in, importedInstance(in, v)
 	images := []string{}
 	if p, err := m.Package(in.Package); err == nil {
 		if out, err := generate.Service(m.Lab, p, after); err == nil {
@@ -168,7 +170,7 @@ func (m *Manager) switchImport(ctx context.Context, act *activity.Log, service, 
 	if _, err := step(node.SwitchStop, "Stopping %s", title); err != nil {
 		return err
 	}
-	committed, started := false, false
+	committed, saved := false, false
 	defer func() {
 		if err == nil {
 			return
@@ -181,8 +183,11 @@ func (m *Manager) switchImport(ctx context.Context, act *activity.Log, service, 
 				return
 			}
 		}
-		if started && !instanceEqual(&before, after) {
-			if serr := m.saveInstance(&before, "Bringing data into "+title+" didn't work: going back"); serr != nil {
+		if saved {
+			serr := m.changeInstance(after, "Bringing data into "+title+" didn't work: going back", func(cur *instance.Instance) *instance.Instance {
+				return unimportedInstance(cur, before, after)
+			})
+			if serr != nil {
 				err = fmt.Errorf("%w; going back failed too: %v", err, serr)
 				return
 			}
@@ -207,12 +212,16 @@ func (m *Manager) switchImport(ctx context.Context, act *activity.Log, service, 
 	if _, err := step(node.SwitchLoad, "Loading the databases"); err != nil {
 		return err
 	}
-	started = true
-	if !instanceEqual(&before, after) {
+	if !instanceEqual(before, after) {
 		act.Step("Starting %s", title)
-		if err := m.saveInstance(after, "Bringing data into "+title); err != nil {
+		err := m.changeInstance(in, "Bringing data into "+title, func(cur *instance.Instance) *instance.Instance {
+			before, after = cur, importedInstance(cur, v)
+			return after
+		})
+		if err != nil {
 			return err
 		}
+		saved = true
 		if err := m.waitApplied(ctx, m.node(host), time.Now().Add(-time.Second)); err != nil {
 			return err
 		}
@@ -263,7 +272,7 @@ func (m *Manager) runSwitchStep(ctx context.Context, x node.Imports, service, na
 // importedInstance is the service's instance once its data is in: no
 // longer waiting for it, and reading the libraries matched to its old
 // media folders, each at its old path.
-func (m *Manager) importedInstance(in *instance.Instance, v node.ImportView) *instance.Instance {
+func importedInstance(in *instance.Instance, v node.ImportView) *instance.Instance {
 	out := *in
 	out.AwaitingData = false
 	out.Libraries = slices.Clone(in.Libraries)
@@ -289,11 +298,50 @@ func instanceEqual(a, b *instance.Instance) bool {
 	return a.AwaitingData == b.AwaitingData && slices.Equal(a.Libraries, b.Libraries) && maps.Equal(a.LibraryPaths, b.LibraryPaths)
 }
 
-// saveInstance saves a service's instance and applies.
-func (m *Manager) saveInstance(in *instance.Instance, reason string) error {
+// unimportedInstance undoes importedInstance after a switch that didn't
+// work: what the service is now (cur), without what the switch added
+// (what after has and before doesn't).
+func unimportedInstance(cur, before, after *instance.Instance) *instance.Instance {
+	out := *cur
+	out.AwaitingData = before.AwaitingData
+	out.Libraries = slices.DeleteFunc(slices.Clone(cur.Libraries), func(l string) bool {
+		return slices.Contains(after.Libraries, l) && !slices.Contains(before.Libraries, l)
+	})
+	out.LibraryPaths = maps.Clone(cur.LibraryPaths)
+	for l, path := range after.LibraryPaths {
+		was, had := before.LibraryPaths[l]
+		if was == path && had || cur.LibraryPaths[l] != path {
+			continue // not the switch's doing, or changed since
+		}
+		if had {
+			out.LibraryPaths[l] = was
+		} else {
+			delete(out.LibraryPaths, l)
+		}
+	}
+	return &out
+}
+
+// changeInstance saves a change to a service's instance and applies.
+// change makes the new instance from the one saved now, so that nothing
+// changed since from was read is lost; it must still be from's version, on
+// from's server.
+func (m *Manager) changeInstance(from *instance.Instance, reason string, change func(cur *instance.Instance) *instance.Instance) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err := in.Save(state.InstanceFile(m.Lab, in.ID())); err != nil {
+	path := state.InstanceFile(m.Lab, from.ID())
+	cur, err := instance.Load(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("%s was removed meanwhile", from.ID())
+	case err != nil:
+		return err
+	case cur.Version != from.Version:
+		return fmt.Errorf("%s changed to %s meanwhile", from.ID(), cur.Version)
+	case cur.HostOr(m.Lab.NodeID) != from.HostOr(m.Lab.NodeID):
+		return fmt.Errorf("%s moved to another server meanwhile", from.ID())
+	}
+	if err := change(cur).Save(path); err != nil {
 		return err
 	}
 	m.startApplyLocked(reason)
