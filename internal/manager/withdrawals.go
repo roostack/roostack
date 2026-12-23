@@ -213,6 +213,9 @@ func (m *Manager) lastBackupDue(ctx context.Context, s state.Service, since time
 	if !st.Configured || st.Fenced != nil {
 		return false
 	}
+	if b, ok := st.LastOf(s.Name()); ok && !b.Started.Before(since) {
+		return false // also when that backup failed for another service
+	}
 	return st.LastOK == nil || st.LastOK.Started.Before(since)
 }
 

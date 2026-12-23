@@ -32,7 +32,6 @@ const JobName = "backup"
 type Plan struct {
 	Paths    []string
 	Excludes []string
-	Prepare  []generate.PrepareStep
 	Services []ServicePlan
 }
 
@@ -41,6 +40,8 @@ type ServicePlan struct {
 	Name     string
 	Paths    []string
 	Excludes []string
+	// Prepare copies its databases first.
+	Prepare []generate.PrepareStep
 	// Secrets are the service's Podman secrets, saved with its data so a
 	// restore on another server (or after its server is lost) has them.
 	Secrets []string
@@ -124,14 +125,14 @@ func LabPlan(paths config.Paths, services []*generate.Output) Plan {
 		if len(s.Backup.Include) == 0 {
 			continue // nothing of its own to keep (e.g. a cache)
 		}
-		sp := ServicePlan{Name: s.Service, Paths: slices.Clone(s.Backup.Include), Excludes: s.Backup.Exclude}
+		sp := ServicePlan{Name: s.Service, Paths: slices.Clone(s.Backup.Include), Excludes: s.Backup.Exclude,
+			Prepare: s.Backup.Prepare}
 		for _, sec := range s.Secrets {
 			sp.Secrets = append(sp.Secrets, sec.Name)
 		}
 		slices.Sort(sp.Paths)
 		sp.Paths = slices.Compact(sp.Paths)
 		p.Services = append(p.Services, sp)
-		p.Prepare = append(p.Prepare, s.Backup.Prepare...)
 	}
 	return p
 }
@@ -259,7 +260,9 @@ type Reporter interface {
 // upload is, and resumes after a reboot.
 //
 // Each destination is checked first (its drive); one that isn't ready is
-// skipped, and the others go ahead.
+// skipped, and the others go ahead. So do the other services when one's
+// databases can't be copied or some of its files can't be read: the run
+// then ends with a PartialError.
 func Run(ctx context.Context, d JobDeps, r Reporter) (summary *Summary, err error) {
 	defer func() {
 		if d.OnDone != nil {
@@ -288,14 +291,21 @@ func Run(ctx context.Context, d JobDeps, r Reporter) (summary *Summary, err erro
 	if err := d.DumpState(ctx, StateDumpFile(d.Paths)); err != nil {
 		return nil, fmt.Errorf("copying Roostack database: %w", err)
 	}
-	for _, step := range plan.Prepare {
-		d.Log.Step("Saving a consistent copy of %s's %s database", prepareService(step), step.Type)
-		d.Log.Printf("%s → %s", cmp.Or(step.Container, step.Source), step.Target)
-		if err := d.Preparer.Run(ctx, step); errors.Is(err, ErrDumpKept) {
-			d.Log.Printf("Not dumping it: %v", err)
-		} else if err != nil {
-			return nil, fmt.Errorf("preparing %s: %w", step.Target, err)
+	var failures []ServiceFailure
+	plan.Services = slices.Clone(plan.Services)
+	plan.Services = slices.DeleteFunc(plan.Services, func(sp ServicePlan) bool {
+		if ctx.Err() != nil {
+			return true
 		}
+		err := d.prepare(ctx, sp)
+		if err != nil && ctx.Err() == nil {
+			d.Log.Printf("Not backing up %s this time, as its database couldn't be copied: %v", sp.Name, err)
+			failures = append(failures, ServiceFailure{Service: sp.Name, Err: err})
+		}
+		return err != nil
+	})
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("copying the services' databases: %w", ctx.Err())
 	}
 	snaps, err := d.snapshots(ctx, plan, RunTag(time.Now()), GenTag(d.Generation))
 	if err != nil {
@@ -309,6 +319,7 @@ func Run(ctx context.Context, d JobDeps, r Reporter) (summary *Summary, err erro
 		d.Log.Printf("Not backing up to the main destination: %v", err)
 	case d.wants(""):
 		summary, err = upload(ctx, d, d.Repo, "", snaps, r)
+		err = partial(err, failures)
 	}
 	var fenced *FenceError
 	if errors.As(err, &fenced) {
@@ -326,6 +337,7 @@ func Run(ctx context.Context, d JobDeps, r Reporter) (summary *Summary, err erro
 		cerr := precheck(c.Precheck)
 		if cerr == nil {
 			csum, cerr = upload(ctx, d, c.Repo, c.Title, snaps, r)
+			cerr = partial(cerr, failures)
 		}
 		if errors.As(cerr, &fenced) {
 			d.Log.Printf("%v", cerr)
@@ -342,6 +354,20 @@ func Run(ctx context.Context, d JobDeps, r Reporter) (summary *Summary, err erro
 		}
 	}
 	return summary, err
+}
+
+// prepare makes consistent copies of a service's databases.
+func (d JobDeps) prepare(ctx context.Context, sp ServicePlan) error {
+	for _, step := range sp.Prepare {
+		d.Log.Step("Saving a consistent copy of %s's %s database", sp.Name, step.Type)
+		d.Log.Printf("%s → %s", cmp.Or(step.Container, step.Source), step.Target)
+		if err := d.Preparer.Run(ctx, step); errors.Is(err, ErrDumpKept) {
+			d.Log.Printf("Not dumping it: %v", err)
+		} else if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // reachTimeout limits opening a repository: restic keeps retrying one it
@@ -414,7 +440,10 @@ func writeJSON(file string, v any) error {
 }
 
 // upload backs the snapshots up to one repository (to is "" for the main
-// one). The summary adds them up; its snapshot is the server's own.
+// one). The summary adds them up; its snapshot is the server's own. A
+// snapshot missing files that couldn't be read doesn't stop the others,
+// and the error is then a PartialError; any other error stops the upload,
+// and the summary has what was backed up before it.
 func upload(ctx context.Context, d JobDeps, repo *Repo, to string, snaps []snapshot, r Reporter) (*Summary, error) {
 	r.SetProgress(-1) // until this upload reports its own
 	if to == "" {
@@ -452,8 +481,9 @@ func upload(ctx context.Context, d JobDeps, repo *Repo, to string, snaps []snaps
 		return nil, err
 	}
 	total := &Summary{Services: []string{}}
+	var failures []ServiceFailure
 	for i, snap := range snaps {
-		what := cmp.Or(snap.title, "Roostack's own settings")
+		what := snapshotTitle(snap.title)
 		if to == "" {
 			d.Log.Step("Backing up %s", what)
 			for _, p := range snap.paths {
@@ -479,8 +509,18 @@ func upload(ctx context.Context, d JobDeps, repo *Repo, to string, snaps []snaps
 				d.Log.Printf("The keys for Roostack Cloud backup ran out during the upload, so Roostack is continuing with new ones: what was uploaded is kept")
 			},
 		})
-		if err != nil {
-			return nil, fmt.Errorf("backing up %s: %w", what, err)
+		var unreadable *UnreadableError
+		if errors.As(err, &unreadable) {
+			d.Log.Printf("Some files couldn't be read, so they aren't in this backup of %s:", what)
+			for _, f := range unreadable.Files[:min(logUnreadable, len(unreadable.Files))] {
+				d.Log.Printf("%s: %s", f.Path, f.Why)
+			}
+			if more := len(unreadable.Files) - logUnreadable; more > 0 {
+				d.Log.Printf("and %d more", more)
+			}
+			failures = append(failures, ServiceFailure{Service: snap.title, Err: unreadable})
+		} else if err != nil {
+			return total, fmt.Errorf("backing up %s: %w", what, err)
 		}
 		d.Log.Printf("%d new files, %s added (snapshot %s)", sum.FilesNew, Bytes(sum.DataAdded), short(sum.SnapshotID))
 		if snap.title == "" || total.SnapshotID == "" {
@@ -489,7 +529,7 @@ func upload(ctx context.Context, d JobDeps, repo *Repo, to string, snaps []snaps
 		total.FilesNew += sum.FilesNew
 		total.DataAdded += sum.DataAdded
 		total.Duration += sum.Duration
-		if snap.title != "" {
+		if snap.title != "" && unreadable == nil {
 			total.Services = append(total.Services, snap.title)
 		}
 	}
@@ -501,8 +541,14 @@ func upload(ctx context.Context, d JobDeps, repo *Repo, to string, snaps []snaps
 	} else {
 		d.Log.Printf("Couldn't tell how much space the backups there take: %v", serr)
 	}
-	return total, nil
+	return total, partial(nil, failures)
 }
+
+// snapshotTitle names a snapshot's service, for people.
+func snapshotTitle(service string) string { return cmp.Or(service, "Roostack's own settings") }
+
+// logUnreadable is how many files that couldn't be read a run's log names.
+const logUnreadable = 20
 
 // progressLines is the size above which an upload logs its progress every
 // 10% (small ones finish too quickly for it to help).
@@ -510,12 +556,6 @@ const progressLines = uint64(100 * units.MB)
 
 // short shortens a snapshot ID as restic shows it.
 func short(id string) string { return id[:min(8, len(id))] }
-
-// prepareService names the service a prepare step belongs to, from its
-// dump path (<services dir>/<service>/db-dump/<file>).
-func prepareService(step generate.PrepareStep) string {
-	return filepath.Base(filepath.Dir(filepath.Dir(step.Target)))
-}
 
 // Bytes formats a size for people, e.g. "1.2 GB" (units.Bytes).
 func Bytes(n uint64) string { return units.Bytes(int64(n)) }

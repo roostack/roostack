@@ -644,7 +644,7 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 	for _, im := range images {
 		act.Printf("%s", im)
 	}
-	id, serr := up.StartUpdate(ctx, node.UpdateRequest{Title: "Updating " + u.Title, Images: images, Backup: backup})
+	id, serr := up.StartUpdate(ctx, node.UpdateRequest{Title: "Updating " + u.Title, Service: u.Service, Images: images, Backup: backup})
 	if serr != nil {
 		err = serr
 		return rec
@@ -881,10 +881,10 @@ var nightlyWait = 12 * time.Hour
 
 // AutoUpdate runs the night's automatic updates (SPEC.md §3.2: backup,
 // then automatic service updates): for each server, once its nightly
-// backup, started after since, has finished well, each service whose
+// backup, started after since, has finished, each service in it whose
 // policy takes its update, and each someone chose for tonight on the
-// Updates page. A server whose backup failed updates nothing, and those
-// chosen for tonight wait for the next night, as they all do while a
+// Updates page. A service whose own backup failed isn't updated, and one
+// chosen for tonight waits for the next night, as they all do while a
 // replacement holds the lab's changes.
 func (m *Manager) AutoUpdate(ctx context.Context, since time.Time) {
 	if m.Replacing(ctx) {
@@ -915,12 +915,19 @@ func (m *Manager) AutoUpdate(ctx context.Context, since time.Time) {
 			}
 			wctx, cancel := context.WithTimeout(ctx, nightlyWait)
 			defer cancel()
-			if _, err := waitBackup(wctx, n.Backups(), since); err != nil {
+			run, err := waitRun(wctx, n.Backups(), since)
+			if err != nil {
 				m.Log.Warn("automatic updates skipped: no nightly backup", "server", m.nameOf(host), "err", err)
 				return
 			}
 			slices.SortFunc(us, func(a, b *Update) int { return strings.Compare(a.Service, b.Service) })
 			for _, u := range us {
+				i := slices.IndexFunc(services, func(s state.Service) bool { return s.Name() == u.Service })
+				if !run.Covers(u.Service) && m.hasData(services[i]) {
+					m.Log.Warn("automatic update skipped: the nightly backup didn't include the service", "service", u.Service,
+						"server", m.nameOf(host), "err", run.Error)
+					continue
+				}
 				r := updateRun{why: fmt.Sprintf("its update policy (%s) takes this %s update after the nightly backup", u.Policy, u.Kind), automatic: true}
 				if t, ok := tonight[u.Service]; ok && t.To == u.To {
 					r = updateRun{why: t.By + " chose it on the Updates page to update tonight, after the nightly backup", by: t.By,
@@ -934,6 +941,13 @@ func (m *Manager) AutoUpdate(ctx context.Context, since time.Time) {
 		})
 	}
 	wg.Wait()
+}
+
+// hasData reports whether a service has anything to back up (a cache
+// doesn't, so no backup lists it); true if that can't be told.
+func (m *Manager) hasData(s state.Service) bool {
+	out, err := generate.Service(m.Lab, s.Package, s.Instance)
+	return err != nil || len(out.Backup.Include) > 0
 }
 
 // UpdateStopped updates, straight away, each service Roostack stopped

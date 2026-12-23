@@ -96,7 +96,8 @@ type Summary struct {
 	// Stored is the space the whole repository takes, after the backup
 	// (0 if unknown).
 	Stored uint64
-	// Services are the services a run backed up (a run's total only).
+	// Services are the services a run backed up in full (a run's total
+	// only).
 	Services []string
 }
 
@@ -382,7 +383,9 @@ type BackupOptions struct {
 }
 
 // Backup takes a snapshot. Cancelling ctx stops it cleanly; running it
-// again continues without re-uploading data already stored.
+// again continues without re-uploading data already stored. If some files
+// couldn't be read, it returns the snapshot's summary with an
+// UnreadableError.
 func (r *Repo) Backup(ctx context.Context, o BackupOptions) (*Summary, error) {
 	if len(o.Paths) == 0 {
 		return nil, errors.New("backup: no paths")
@@ -405,7 +408,7 @@ func (r *Repo) Backup(ctx context.Context, o BackupOptions) (*Summary, error) {
 
 	for try := 0; ; try++ {
 		summary, until, err := r.backupOnce(ctx, args, o.OnProgress)
-		if err != nil && try == 0 && ctx.Err() == nil && keysRanOut(until, time.Now()) {
+		if err != nil && summary == nil && try == 0 && ctx.Err() == nil && keysRanOut(until, time.Now()) {
 			// A long upload outlasted its keys: what's uploaded is kept
 			// (restic saves its index as it goes), so carry on now.
 			if o.OnNewKeys != nil {
@@ -434,6 +437,10 @@ func (r *Repo) backupOnce(ctx context.Context, args []string, onProgress func(Pr
 	if err := r.wrap("backup", err, stderr.String()); err != nil {
 		if ctx.Err() != nil {
 			return nil, until, ctx.Err()
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 3 && summary != nil {
+			return summary, until, &UnreadableError{Files: unreadableFiles(stderr.String())}
 		}
 		return nil, until, err
 	}

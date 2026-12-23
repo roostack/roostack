@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -315,12 +316,27 @@ type Status struct {
 	Retry  *Retry
 	Last   *store.BackupRun
 	LastOK *store.BackupRun
-	Next   time.Time
+	// SinceOK are the services backed up by runs since LastOK, which
+	// didn't work for every service (LastOf reads both).
+	SinceOK map[string]store.ServiceBackup `json:",omitempty"`
+	Next    time.Time
 	// Copies are the extra copies somewhere else, with their own results.
 	Copies []CopyStatus
 	// Fenced says why backups stood down: this copy of the lab is out of
 	// date (fence.go). Nil normally.
 	Fenced *Fence
+}
+
+// LastOf is the newest main backup that has a service in it, ok false if
+// none does. One from before runs listed their services counts.
+func (st Status) LastOf(service string) (b store.ServiceBackup, ok bool) {
+	if b, ok := st.SinceOK[service]; ok {
+		return b, true
+	}
+	if r := st.LastOK; r != nil && (r.Services == nil || slices.Contains(r.Services, service)) {
+		return store.ServiceBackup{Started: r.Started, Finished: r.Finished}, true
+	}
+	return store.ServiceBackup{}, false
 }
 
 // For returns the results of the destination with a repository, main
@@ -362,6 +378,11 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	st.Repository = s.Deps.Repo.URL
 	if st.Last, st.LastOK, err = s.Store.LastBackup(ctx, st.Repository); err != nil {
 		return st, err
+	}
+	if st.Last != nil && !st.Last.OK {
+		if st.SinceOK, err = s.Store.ServiceBackupsSinceOK(ctx, st.Repository); err != nil {
+			return st, err
+		}
 	}
 	for _, c := range s.Deps.Copies {
 		cs := CopyStatus{Name: c.Name, Title: c.Title, Repository: c.Repo.URL, Retry: s.retryFor(c.Name)}

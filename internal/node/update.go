@@ -15,6 +15,7 @@ import (
 	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/maintenance"
+	"roostack.cloud/roostack/internal/store"
 )
 
 // Updating a service to a newer package version (SPEC.md §7). The
@@ -46,6 +47,10 @@ func (n *Local) Updater() Updater { return n }
 type UpdateRequest struct {
 	// Title names it in the maintenance queue ("Updating Immich").
 	Title string
+	// Service is its name: the backup has to have worked for it, whatever
+	// happened to the others. Empty from an older controller, which needs
+	// the whole backup to have worked.
+	Service string
 	// Images are the new version's images, downloaded first.
 	Images []string
 	// Backup: back the server up before holding the queue.
@@ -167,49 +172,72 @@ func (n *Local) runUpdate(x *update, req UpdateRequest) {
 		return
 	}
 	n.updates.set(x, func(s *UpdateStatus) { s.Stage = UpdateBackingUp })
+	// holdAfter queues the hold once run, a backup that has the service in
+	// it, has finished.
+	holdAfter := func(run *store.BackupRun) {
+		n.updates.set(x, func(s *UpdateStatus) { s.Stage, s.Backup = UpdateWaiting, run.Finished })
+		n.Jobs.Coord.Submit(hold)
+	}
 	started := time.Now()
 	err := b.Submit(hold)
 	if errors.Is(err, backup.ErrAlreadyQueued) {
-		// One is already queued or running: wait for it, and use it if it
-		// started after this update did.
-		run, werr := n.waitBackup(ctx, started)
+		// One is already queued or running, perhaps since before this update
+		// was asked for: wait for it, then make a fresh one.
+		run, werr := n.waitBackup(ctx, started, req.Service)
 		if werr != nil {
 			fail(werr)
 			return
 		}
-		n.updates.set(x, func(s *UpdateStatus) { s.Stage, s.Backup = UpdateWaiting, run })
-		if err := b.Submit(hold); errors.Is(err, backup.ErrAlreadyQueued) {
-			n.Jobs.Coord.Submit(hold) // the queued one may be older; this one is fresh enough
-		} else if err != nil {
-			fail(err)
+		started = time.Now()
+		if err = b.Submit(hold); errors.Is(err, backup.ErrAlreadyQueued) {
+			holdAfter(run) // busy again: this one is fresh enough
+			return
 		}
-		return
 	}
 	if err != nil {
 		fail(fmt.Errorf("backing up first: %w", err))
 		return
 	}
-	// The hold runs after the backup, or not at all if it fails.
-	if _, err := n.waitBackup(ctx, started); err != nil {
+	// The hold runs straight after a backup that worked. One that failed
+	// drops it, but it's good enough if only other services failed.
+	run, err := n.waitBackup(ctx, started, req.Service)
+	if err != nil {
 		fail(err)
+	} else if !run.OK {
+		holdAfter(run)
 	}
 }
 
-// waitBackup waits for a backup that finished after t, and says when.
-func (n *Local) waitBackup(ctx context.Context, t time.Time) (time.Time, error) {
+// waitBackup waits for a backup that finished after t, and returns it if
+// it has the service in it.
+func (n *Local) waitBackup(ctx context.Context, t time.Time, service string) (*store.BackupRun, error) {
 	for {
 		st, err := n.Jobs.Backups.Status(ctx)
 		if err != nil {
-			return time.Time{}, err
+			return nil, err
 		}
 		if !st.Running && !st.Queued && st.Last != nil && st.Last.Finished.After(t) {
-			if !st.Last.OK {
-				return time.Time{}, fmt.Errorf("the backup before updating didn't finish: %s", st.Last.Error)
+			switch {
+			case st.Last.Covers(service), service != "" && !n.hasData(service):
+				return st.Last, nil
+			case service == "":
+				return nil, fmt.Errorf("the backup before updating didn't finish: %s", st.Last.Error)
 			}
-			return st.Last.Finished, nil
+			title := service
+			if s, ok := n.service(service); ok {
+				title = s.Title()
+			}
+			return nil, fmt.Errorf("the backup before updating didn't include all of %s, so Roostack hasn't updated it: %s", title, st.Last.Error)
 		}
 		time.Sleep(2 * time.Second)
 	}
+}
+
+// hasData reports whether a service has anything to back up (a cache
+// doesn't, so no backup lists it); true if that can't be told.
+func (n *Local) hasData(service string) bool {
+	out, err := n.output(service)
+	return err != nil || len(out.Backup.Include) > 0
 }
 
 // hold is the maintenance job that keeps the queue while the controller

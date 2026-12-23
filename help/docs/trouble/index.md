@@ -18,6 +18,10 @@ The last backup didn't finish / No backup has finished in the last two days
     full disk. **View backups** shows the details; fix the cause, then
     **Back up now**.
 
+    If it names a service, only that service's backup failed or is missing
+    some files, and the others were backed up. Roostack won't update that
+    service until a backup of it works.
+
 Backups are only stored on …
 :   Your plan has no copy away from home. Add one: see
     [Where backups can go](../backups/places.md).

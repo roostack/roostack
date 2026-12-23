@@ -45,8 +45,8 @@ func TestLabPlan(t *testing.T) {
 		!slices.Equal(p.Services[0].Excludes, vw.Backup.Exclude) || !slices.Equal(p.Services[0].Secrets, []string{"roostack-vaultwarden-admin"}) {
 		t.Errorf("services = %+v", p.Services)
 	}
-	if len(p.Prepare) != 1 {
-		t.Errorf("prepare steps = %d", len(p.Prepare))
+	if len(p.Services[0].Prepare) != 1 {
+		t.Errorf("prepare steps = %d", len(p.Services[0].Prepare))
 	}
 }
 

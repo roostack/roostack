@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -22,10 +23,18 @@ type BackupRun struct {
 	Repository string
 	// Stored is the space the repository took after it (0 if unknown).
 	Stored uint64
-	// Services are the services it backed up (nil: unknown, from before
-	// they were kept, or a copy's run before 2026-10-19).
+	// Services are the services it backed up in full, also when the run
+	// failed for others (nil: unknown, from before they were kept, or a
+	// copy's run before 2026-10-19).
 	Services []string
 }
+
+// Covers reports whether service is safely in this run: every service is
+// if it worked, else those it lists.
+func (r BackupRun) Covers(service string) bool { return r.OK || slices.Contains(r.Services, service) }
+
+// ServiceBackup is when a backup with a service in it ran.
+type ServiceBackup struct{ Started, Finished time.Time }
 
 // RecordBackup stores the result of a backup.
 func (s *Store) RecordBackup(ctx context.Context, r BackupRun) error {
@@ -54,6 +63,31 @@ func (s *Store) LastBackup(ctx context.Context, repository string) (last, lastOK
 	lastOK, err = s.scanBackup(s.db.QueryRowContext(ctx,
 		backupQuery+` WHERE ok = 1 AND repository = ? ORDER BY id DESC LIMIT 1`, repository))
 	return last, lastOK, err
+}
+
+// ServiceBackupsSinceOK is each service's newest backup in the runs to a
+// repository since its last success: those failed for some service, or
+// stopped half-way, but backed up the services they list.
+func (s *Store) ServiceBackupsSinceOK(ctx context.Context, repository string) (map[string]ServiceBackup, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT started_at, finished_at, services FROM backup_runs
+		WHERE repository = ? AND services != '' AND id > (SELECT COALESCE(MAX(id), 0) FROM backup_runs WHERE repository = ? AND ok = 1)
+		ORDER BY id`, repository, repository)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]ServiceBackup{}
+	for rows.Next() {
+		var started, finished int64
+		var services string
+		if err := rows.Scan(&started, &finished, &services); err != nil {
+			return nil, err
+		}
+		for name := range strings.SplitSeq(services, ",") {
+			out[name] = ServiceBackup{Started: time.Unix(started, 0), Finished: time.Unix(finished, 0)}
+		}
+	}
+	return out, rows.Err()
 }
 
 const backupQuery = `SELECT started_at, finished_at, ok, snapshot_id, files_new, data_added, error, repository, stored, services FROM backup_runs`

@@ -220,3 +220,9 @@ func TestRunRecord(t *testing.T) {
 		t.Errorf("record of a failed run: %+v", failed)
 	}
 }
+
+// idleCoordinator never runs anything.
+func idleCoordinator() *maintenance.Coordinator {
+	return &maintenance.Coordinator{Policy: maintenance.DefaultPolicy(), Now: time.Now, Journal: nopJournal{},
+		Ticks: make(chan time.Time), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+}

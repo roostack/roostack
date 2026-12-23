@@ -762,7 +762,7 @@ func (m *Manager) ServiceInfos(ctx context.Context) map[string]ServiceInfo {
 	nodes := m.allNodes()
 	type result struct {
 		details map[string]node.ServiceDetail
-		backup  *store.BackupRun
+		backups backup.Status
 	}
 	results := make([]result, len(nodes))
 	var wg sync.WaitGroup
@@ -775,7 +775,7 @@ func (m *Manager) ServiceInfos(ctx context.Context) map[string]ServiceInfo {
 			results[i].details = d
 			if b := n.Backups(); b != nil {
 				if st, err := b.Status(ctx); err == nil {
-					results[i].backup = st.LastOK
+					results[i].backups = st
 				}
 			}
 		})
@@ -785,8 +785,7 @@ func (m *Manager) ServiceInfos(ctx context.Context) map[string]ServiceInfo {
 	for i, n := range nodes {
 		for name, d := range results[i].details {
 			info := ServiceInfo{ServiceDetail: d, Server: n.Identity().Name, ServerID: n.Identity().ID}
-			// A backup from before runs listed their services counts.
-			if b := results[i].backup; b != nil && (b.Services == nil || slices.Contains(b.Services, name)) {
+			if b, ok := results[i].backups.LastOf(name); ok {
 				info.LastBackup = b.Finished
 			}
 			out[name] = info

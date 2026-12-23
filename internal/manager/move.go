@@ -321,9 +321,13 @@ func (j *transferJob) moveViaBackup(ctx context.Context, target store.BackupTarg
 	if err := b.RunNow(ctx); err != nil && !errors.Is(err, backup.ErrAlreadyQueued) {
 		return err
 	}
-	run, err := waitBackup(ctx, b, started)
+	run, err := waitRun(ctx, b, started)
 	if err != nil {
 		return err
+	}
+	// Another service's failure doesn't matter here.
+	if !run.Covers(j.name) {
+		return fmt.Errorf("the backup didn't include all of %s: %s", j.title, run.Error)
 	}
 	if j.repo, err = j.m.adminRepo(ctx, target); err != nil {
 		return err
@@ -348,17 +352,28 @@ func (j *transferJob) moveViaBackup(ctx context.Context, target store.BackupTarg
 	return j.finishMove(ctx)
 }
 
-// waitBackup waits for a backup that started after t, and returns it.
+// waitBackup waits for a backup that finished after t and worked for
+// every service, and returns it.
 func waitBackup(ctx context.Context, b node.Backups, t time.Time) (*store.BackupRun, error) {
+	run, err := waitRun(ctx, b, t)
+	if err != nil {
+		return nil, err
+	}
+	if !run.OK {
+		return nil, fmt.Errorf("the backup didn't finish: %s", run.Error)
+	}
+	return run, nil
+}
+
+// waitRun waits for a backup that finished after t, and returns it whether
+// or not it worked.
+func waitRun(ctx context.Context, b node.Backups, t time.Time) (*store.BackupRun, error) {
 	for {
 		st, err := b.Status(ctx)
 		if err != nil {
 			return nil, err
 		}
 		if !st.Running && !st.Queued && st.Last != nil && st.Last.Finished.After(t) {
-			if !st.Last.OK {
-				return nil, fmt.Errorf("the backup didn't finish: %s", st.Last.Error)
-			}
 			return st.Last, nil
 		}
 		if !sleep.For(ctx, 5*time.Second) {

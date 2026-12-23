@@ -479,4 +479,12 @@ func TestServiceLastBackup(t *testing.T) {
 			t.Errorf("a backup of %q: forgejo's last backup %v, want %v", c.services, got, c.want)
 		}
 	}
+	// The newest backup failed for immich alone.
+	newer := t0.Add(30 * time.Minute)
+	vps := &fakeRemote{backups: fakeBackups{st: backup.Status{Configured: true, LastOK: &store.BackupRun{Finished: t0, OK: true},
+		SinceOK: map[string]store.ServiceBackup{"forgejo": {Finished: newer}}}}}
+	m.Others = func() []RemoteServer { return []RemoteServer{vps} }
+	if got := m.ServiceInfos(context.Background())["forgejo"].LastBackup; !got.Equal(newer) {
+		t.Errorf("in a backup that failed for another: %v, want %v", got, newer)
+	}
 }

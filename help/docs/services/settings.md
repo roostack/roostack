@@ -234,6 +234,9 @@ version again by itself; **Try again** will. The app may already have
 changed its data for the new version: if the service isn't working as it
 did, the Owner can put back the backup taken just before the update.
 
+If the service's own backup doesn't work, Roostack won't update it. The
+page will say why.
+
 Without backups set up, you can still update, but there's no copy of the
 service's data to go back to.
 

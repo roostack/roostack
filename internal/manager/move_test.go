@@ -327,6 +327,9 @@ type realBackups struct {
 	dir  string
 	mu   sync.Mutex
 	last *store.BackupRun
+	// services, if set, makes its runs fail for some service, listing
+	// these as backed up.
+	services []string
 }
 
 func (b *realBackups) RunNow(context.Context) error {
@@ -338,6 +341,9 @@ func (b *realBackups) RunNow(context.Context) error {
 	b.last = &store.BackupRun{Started: started, Finished: time.Now(), OK: err == nil}
 	if err == nil {
 		b.last.SnapshotID = sum.SnapshotID
+	}
+	if b.services != nil {
+		b.last.OK, b.last.Services, b.last.Error = false, b.services, "one of them failed"
 	}
 	return err
 }
@@ -406,6 +412,33 @@ func TestMoveThroughBackup(t *testing.T) {
 	}
 	if !slices.Contains(b.log, "load dumps") || !slices.Contains(a.log, "stop") {
 		t.Errorf("home did %v, vps %v", a.log, b.log)
+	}
+}
+
+// A move through a backup needs the backup to have worked for the service
+// that's moving, not for the others.
+func TestMoveThroughBackupThatFailedForOne(t *testing.T) {
+	t.Parallel()
+	m, a, _ := setUpBackupMove(t)
+	ctx := context.Background()
+	backups := a.backups.(*realBackups)
+	// A snapshot of it was made, with files missing.
+	backups.services = []string{"immich"}
+	if err := m.MoveService(ctx, "forgejo", "n-0000000003", MoveBackup); err != nil {
+		t.Fatal(err)
+	}
+	if l := waitMove(t, m); !strings.Contains(l.Err, "the backup didn't include all of Forgejo: one of them failed") {
+		t.Fatalf("its own failed: %q\n%s", l.Err, strings.Join(l.Lines, "\n"))
+	}
+	if slices.Contains(a.log, "stop") {
+		t.Error("it was stopped though nothing could be moved")
+	}
+	backups.services = []string{"forgejo"}
+	if err := m.MoveService(ctx, "forgejo", "n-0000000003", MoveBackup); err != nil {
+		t.Fatal(err)
+	}
+	if l := waitMove(t, m); l.Err != "" {
+		t.Fatalf("another's failed: %s\n%s", l.Err, strings.Join(l.Lines, "\n"))
 	}
 }
 
