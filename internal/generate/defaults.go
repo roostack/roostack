@@ -11,6 +11,9 @@ package generate
 // and MariaDB 11.8 (to June 2028). Moving a pin to a newer major version
 // relies on the servers upgrading their data as they start (ASSUMPTIONS
 // I3).
+//
+// The "Image pins" workflow (tools/imagepins) says each month which of
+// these, and of the system parts' pins, have a newer build.
 const (
 	DefaultMySQLImage   = "docker.io/library/mysql:8.4.11@sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70"
 	DefaultMariaDBImage = "docker.io/library/mariadb:11.8.9@sha256:f16d7a344413e519dff518f27bdb221388f84b0d274c97c4fb5f2cb0dc1b34fa"

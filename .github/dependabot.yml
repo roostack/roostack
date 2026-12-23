@@ -1,7 +1,11 @@
 # Dependabot's monthly pull requests, one per ecosystem with every update
 # grouped in it (the Owner, 2026-10-22; quality review G2): the actions the
-# workflows pin by commit, and Go's modules in go.mod. Each still needs the
-# maintainer's review, as any dependency change does (CONTRIBUTING.md).
+# workflows pin by commit, Go's modules in go.mod, and the Caddy image's
+# base images. Each still needs the maintainer's review, as any dependency
+# change does (CONTRIBUTING.md). A new base image fails a test until the
+# image is published and named in internal/generate/caddyimage.go
+# (docs/RELEASING.md). The pinned database and system images are the "Image
+# pins" workflow's.
 # A Go module's update fails TestThirdPartyFile until THIRD_PARTY.md is
 # regenerated on its branch (make generated).
 # The tools' versions Dependabot can't see are in .github/versions.env,
@@ -22,4 +26,12 @@ updates:
       interval: monthly
     groups:
       go:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /build/caddy
+    schedule:
+      interval: monthly
+    groups:
+      caddy:
         patterns: ["*"]

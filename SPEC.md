@@ -1667,7 +1667,7 @@ The brief (TASKS 1.12, "apt repository and signing"): patch releases install the
   - Rejected: packages shipping Quadlet templates plus a manifest. Every package would do things differently, and Roostack couldn't reason about them as well.
 - **Backups are declared, not scripted:** `databases` entries (`sqlite`, `postgres`, …) and `storage` classes (`critical` / `replaceable`) drive Roostack's standard backup methods.
 - **Secrets** are declared (optionally `generate: true`) and delivered as Podman secrets, so they never appear in generated unit files.
-- **Images are pinned** by tag + digest. Roostack's own images too (2026-09-29): rest-server by digest, and the Caddy image, published by digest (§6.5) and built from base images pinned by digest and DNS plugins pinned by version (`build/caddy/Containerfile`). Digests are the multi-arch index, so the same pin works on ARM.
+- **Images are pinned** by tag + digest. Roostack's own images too (2026-09-29): rest-server by digest, and the Caddy image, published by digest (§6.5) and built from base images pinned by digest and DNS plugins pinned by version (`build/caddy/Containerfile`). Digests are the multi-arch index, so the same pin works on ARM. Once a month the *Image pins* workflow opens or updates an issue listing newer builds of the database and system images Roostack pins, never across a major version (MySQL and MariaDB stay on their minor line), and Dependabot proposes new Caddy base images.
 - **Templating:** Go templates (e.g. `{{ .Routes.web.Host }}`, `{{ .Settings.x }}`).
 - **Versioning:** `<upstream version>-roostack.<package revision>`.
 - **Additional schema features** (from the Immich stress test):
