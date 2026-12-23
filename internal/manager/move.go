@@ -272,13 +272,28 @@ func (j *transferJob) finishMove(ctx context.Context) error {
 	return nil
 }
 
-// waitApplied waits until a server has applied changes to a service made
-// after t, and returns what went wrong for that service: another one that
-// doesn't start there isn't its failure.
+// waitApplied waits until a server has applied the newest assignment it was
+// given, for a change to a service made just before, and returns what went
+// wrong for that service: another one that doesn't start there isn't its
+// failure. t is when the change was made, for a server on an older Roostack,
+// which doesn't say which assignment it applied: its last apply has to have
+// finished after t by its own clock.
 func (m *Manager) waitApplied(ctx context.Context, n node.Node, service string, t time.Time) error {
+	m.mu.Lock()
+	unsent := m.assignErr
+	m.mu.Unlock()
+	if unsent != nil {
+		return unsent // no server was given the change
+	}
+	want := n.Status().Newest
 	deadline := time.Now().Add(cmp.Or(m.waits.applyWait, applyWait))
 	for time.Now().Before(deadline) {
-		if st := n.Status(); !st.Running && st.LastRun.After(t) {
+		st := n.Status()
+		applied := !st.Running && st.LastRun.After(t)
+		if want > 0 && st.Applied > 0 {
+			applied = st.Applied >= want
+		}
+		if applied {
 			return st.ErrFor(service)
 		}
 		if !sleep.For(ctx, 2*time.Second) {

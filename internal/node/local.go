@@ -187,6 +187,10 @@ type Assignment struct {
 	Glances string
 	// Reason says why it was sent, for the apply's log.
 	Reason string
+	// Version increases with every new assignment (ApplyStatus.Applied): a
+	// Remote gives its server's, and Local gives its own to one without.
+	// Applying the same assignment again keeps it.
+	Version int64
 	// CaddyFirst: the change is to web addresses and mustn't wait behind
 	// an apply that's running, such as a download (a pause of public
 	// access, SPEC.md §6.16). The server running Caddy writes Caddy's
@@ -222,6 +226,11 @@ type ApplyStatus struct {
 	// Roostack gives only LastErr (ErrFor).
 	ServiceErrs map[string]string
 	ServerErr   error
+	// Newest is the version of the newest assignment the server was given,
+	// known without asking it, and Applied of the one its last apply read
+	// as it began (Assignment.Version), 0 from an older Roostack: once
+	// Applied reaches it, a change is applied, or LastErr says why not.
+	Newest, Applied int64
 	// Doing are the changes the running apply is making, and Waiting the
 	// ones that arrived since, oldest first: they'll apply together once
 	// it has finished, so people can see why a change they made hasn't
@@ -470,6 +479,15 @@ func (n *Local) Apply(a Assignment) {
 	for k, v := range a.Secrets {
 		n.userSecrets[k] = v
 	}
+	switch newest := n.assignment; {
+	case a.Version == 0:
+		a.Version = newest.Version + 1
+	case a.Version < newest.Version:
+		// The same assignment again (Reapply), overtaken by a newer one.
+		newest.Reason, newest.CaddyFirst = a.Reason, a.CaddyFirst
+		newest.Secrets, newest.SetUp = a.Secrets, a.SetUp
+		a = newest
+	}
 	old := n.assignment.Services
 	// All of it but what's for this apply alone, so that a field added
 	// later can't be left out (the tunnels were, at first).
@@ -645,6 +663,7 @@ func (n *Local) Status() ApplyStatus {
 	defer n.mu.Unlock()
 	st := n.status
 	st.Doing, st.Waiting = slices.Clone(st.Doing), slices.Clone(st.Waiting)
+	st.Newest = n.assignment.Version
 	return st
 }
 
@@ -663,11 +682,15 @@ func (n *Local) Wait() {
 func (n *Local) applyLoop(done chan struct{}) {
 	defer close(done)
 	for {
-		down, server := n.applyOnce(context.Background())
+		n.mu.Lock()
+		a, doing := n.assignment, slices.Clone(n.status.Doing)
+		n.mu.Unlock()
+		down, server := n.applyOnce(context.Background(), a, doing)
 		err := allErrs(down, server)
 		n.mu.Lock()
 		n.status.LastRun, n.status.LastErr, n.status.Finished = time.Now(), err, true
 		n.status.ServiceErrs, n.status.ServerErr = serviceErrs(down), server
+		n.status.Applied = a.Version
 		if err != nil {
 			n.Log.Error("applying changes", "err", err)
 		}
@@ -721,17 +744,14 @@ func (n *Local) didntStart(service string) bool {
 	return n.status.ServiceErrs[service] != ""
 }
 
-// applyOnce applies the newest assignment. A service whose unit didn't
-// download or start is in down, and the rest is applied without it; server
-// is any other error, one of Roostack's own units not starting included.
-func (n *Local) applyOnce(ctx context.Context) (down reconcile.NotStarted, server error) {
+// applyOnce applies an assignment, for the changes in doing. A service
+// whose unit didn't download or start is in down, and the rest is applied
+// without it; server is any other error, one of Roostack's own units not
+// starting included.
+func (n *Local) applyOnce(ctx context.Context, a Assignment, doing []Change) (down reconcile.NotStarted, server error) {
 	// Every apply has a log saying why it ran and what it did; one that
 	// changed nothing (as at most startups) is routine: shown as the
 	// latest, not kept as history (SPEC.md §6.14).
-	n.mu.Lock()
-	a := n.assignment
-	doing := slices.Clone(n.status.Doing)
-	n.mu.Unlock()
 	gen := n.caddyGen.Load()
 	act := n.Activity.Start(activity.Apply, "Applying changes")
 	defer func() { act.Finish(allErrs(down, server)) }()

@@ -85,7 +85,7 @@ func (s *Server) labRoutes(handle handleFunc) {
 		if st.LastErr != nil {
 			w.LastErr = st.LastErr.Error()
 		}
-		w.ServiceErrs = st.ServiceErrs
+		w.ServiceErrs, w.Applied = st.ServiceErrs, st.Applied
 		if st.ServerErr != nil {
 			w.ServerErr = st.ServerErr.Error()
 		}

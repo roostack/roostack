@@ -102,7 +102,7 @@ func TestAssignmentFieldsSurviveTheWire(t *testing.T) {
 		}
 	}
 
-	w, err := Encode(lab, want, 7)
+	w, err := Encode(lab, want, want.Version)
 	if err != nil {
 		t.Fatal(err)
 	}

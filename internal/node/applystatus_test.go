@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"testing"
+	"time"
 
 	"roostack.cloud/roostack/internal/nodeid"
 )
@@ -71,5 +72,56 @@ func TestApplyErrorsByServiceReachTheController(t *testing.T) {
 		if got := errText(st.ErrFor("forgejo")); got != c.other {
 			t.Errorf("%s: for Forgejo %q, want %q", c.name, got, c.other)
 		}
+	}
+}
+
+// Versions go up even when the controller's clock goes back, or the server
+// has one from a controller whose clock was ahead: it would ignore an older
+// assignment, and the wait for it would take the old one for the change.
+func TestAssignmentVersionsGoUp(t *testing.T) {
+	fn := &fakeNode{applied: make(chan Assignment, 1)}
+	fn.healthy.Store(true)
+	r, api := remoteOf(t, fn)
+	ahead := time.Now().Add(24 * time.Hour).UnixNano()
+	if err := api.Take(WireAssignment{Version: ahead, Reason: "an earlier controller"}); err != nil {
+		t.Fatal(err)
+	}
+	<-fn.applied
+	apply := func(domain string) bool {
+		r.Apply(Assignment{Lab: LabContext{Domain: domain}})
+		select {
+		case a := <-fn.applied:
+			if st := r.Status(); a.Version != st.Newest || a.Version <= ahead {
+				t.Errorf("%s: applied version %d, newest %d, before %d", domain, a.Version, st.Newest, ahead)
+			}
+			return true
+		case <-time.After(time.Second):
+			return false
+		}
+	}
+	// Before it has heard from the server, it can't know: ignored.
+	if apply("one.example.com") {
+		t.Fatal("an older version was applied")
+	}
+	r.fetchStatus()
+	if !apply("one.example.com") {
+		t.Error("the same assignment, ignored before, wasn't sent again")
+	}
+	if !apply("two.example.com") {
+		t.Error("a change wasn't applied")
+	}
+}
+
+// Applying the current assignment again, overtaken by a newer one, applies
+// the newer.
+func TestReapplyDoesNotGoBack(t *testing.T) {
+	n := &Local{status: ApplyStatus{Running: true}} // so nothing starts
+	n.Apply(Assignment{Glances: "old"})
+	old := n.assignment
+	n.Apply(Assignment{Glances: "new"})
+	n.Apply(old)
+	n.nowWG.Wait()
+	if n.assignment.Glances != "new" || n.Status().Newest != 2 {
+		t.Errorf("went back to %q, version %d", n.assignment.Glances, n.Status().Newest)
 	}
 }
