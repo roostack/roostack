@@ -119,6 +119,11 @@ rest of the system.
 - `curl: command not found`? Run `sudo apt install curl` first.
 - It will stop without changing anything if the computer isn't running
   Debian 13 or isn't a 64-bit PC or ARM computer.
+- If Proxmox or Docker is on the computer, or a program is listening on
+  TCP port 80, 443, 445, or 2049, the installer will list what it found
+  and ask before going on. Without a terminal to ask on, it will stop,
+  unless you set `ROOSTACK_EXISTING=yes`:
+  `curl -fsSL https://dl.roostack.cloud/install.sh | sudo ROOSTACK_EXISTING=yes sh`
 
 ??? note "What the command does, and doing it by hand"
 
