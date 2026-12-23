@@ -22,6 +22,10 @@ import (
 // settleEvery is how often the controller looks.
 const settleEvery = time.Minute
 
+// loadAgain is how often it asks the controller's own job to load
+// databases that are still waiting.
+const loadAgain = 10 * time.Minute
+
 // WatchStopped puts right what a restart cut short, now and every minute,
 // until ctx ends: a server may only answer later.
 func (m *Manager) WatchStopped(ctx context.Context) {
@@ -165,6 +169,14 @@ func (m *Manager) settle(ctx context.Context, server node.Parker, in *instance.I
 // of its own (LoadDumps, cmd/roostack's finishLabRestore), if it has one.
 func (m *Manager) loadLeftDumps(ctx context.Context, id string, services []state.Service) {
 	if id == m.Lab.NodeID && m.LoadDumps != nil {
+		// It loads them at start and as they're turned on, but not one
+		// that something else had then.
+		if time.Since(m.askedLoad) > loadAgain && slices.ContainsFunc(services, func(s state.Service) bool {
+			return s.Instance.DumpsPending != nil && s.Instance.Off == nil && !s.Instance.Waiting && m.Busy(s.Name()) == ""
+		}) {
+			m.askedLoad = time.Now()
+			m.LoadDumps()
+		}
 		return
 	}
 	for _, s := range services {

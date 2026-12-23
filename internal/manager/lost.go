@@ -305,14 +305,19 @@ func (m *Manager) RemoveWaiting(ctx context.Context, name string) error {
 	if !in.Waiting {
 		return usererr.New("%s isn't waiting to be restored.", p.Title)
 	}
+	done, err := m.begin(name, p.Title, beingRemoved)
+	if err != nil {
+		return err
+	}
 	host := in.Host
 	act := m.Activity.Start(activity.Restore, "Removing "+p.Title+" and its backups")
 	go func() {
+		defer done()
 		ctx := context.Background()
 		err := m.forgetServiceBackups(ctx, act, name)
 		if err == nil {
 			act.Step("Removing %s from the lab", p.Title)
-			err = m.Remove(ctx, name)
+			err = m.remove(ctx, name)
 		}
 		if err == nil {
 			m.leaveIfDone(ctx, host)

@@ -333,7 +333,12 @@ func (m *Manager) prepareExistingMove(ctx context.Context, name, to string) (fun
 	if _, err := m.checkExisting(ctx, to, *in.Existing); err != nil {
 		return nil, err
 	}
+	done, err := m.begin(name, p.Title, "being moved to "+m.nameOf(to))
+	if err != nil {
+		return nil, err
+	}
 	return func(ctx context.Context) (err error) {
+		defer done()
 		act := m.Activity.Start(activity.Move, fmt.Sprintf("Moving %s to %s", p.Title, m.nameOf(to)))
 		defer func() { act.Finish(err) }()
 		act.Step("Having %s pass visitors on to %s", m.nameOf(to), in.Existing.HostPort())

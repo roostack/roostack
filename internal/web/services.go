@@ -541,6 +541,10 @@ func (s *Server) removeSubmit(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/")
 		return
 	}
+	if msg, ok := usererr.Message(err); ok { // e.g. it's being moved
+		s.renderRemove(w, r, p, http.StatusConflict, msg)
+		return
+	}
 	if err != nil {
 		s.serverError(w, err)
 		return

@@ -216,8 +216,8 @@ func dumpsWaiting(lab config.Lab) map[string]bool {
 }
 
 // loadAllDumps loads each waiting service's databases and starts it, or
-// holds it stopped if they don't load, taking each first (begin). It goes on to the others after a
-// failure, and returns every failure.
+// holds it stopped if they don't load, taking each first (begin). It goes
+// on to the others after a failure, and returns every failure.
 func loadAllDumps(ctx context.Context, restorer *backup.Restorer, services serverServices,
 	begin func(name string) (done func(), ok bool), loaded func(name string, err error) error,
 	controller config.Lab, alog *activity.Log) error {
@@ -236,7 +236,8 @@ func loadAllDumps(ctx context.Context, restorer *backup.Restorer, services serve
 		if !waiting[svc.Service] {
 			continue
 		}
-		// One being moved or restored has them loaded by that.
+		// One something else is being done to is asked for again later
+		// (manager.WatchStopped).
 		done, ok := begin(svc.Service)
 		if !ok {
 			continue

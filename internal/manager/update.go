@@ -539,13 +539,18 @@ func (m *Manager) startUpdate(u *Update, r updateRun) error {
 		m.upd.mu.Unlock()
 		return usererr.New("%s is already updating.", u.Title)
 	}
+	done, err := m.begin(u.Service, u.Title, updatingIt)
+	if err != nil {
+		m.upd.mu.Unlock()
+		return err
+	}
 	r.backup = r.backup && !u.NoBackups
 	m.upd.active[u.Service] = queuedUpdate(u, r.backup, "Waiting for another update to finish")
 	m.upd.mu.Unlock()
 	go func() {
 		m.upd.run.Lock()
 		defer m.upd.run.Unlock()
-		m.runQueued(u, r)
+		m.runQueued(u, r, done)
 	}()
 	return nil
 }
@@ -572,11 +577,12 @@ func queuedUpdate(u *Update, backup bool, waiting string) *ServiceUpdate {
 }
 
 // runQueued runs a queued update, records it, and takes it off the
-// queue. Callers hold upd.run.
-func (m *Manager) runQueued(u *Update, r updateRun) UpdateRecord {
+// queue, letting the service go (done, from begin). Callers hold upd.run.
+func (m *Manager) runQueued(u *Update, r updateRun, done func()) UpdateRecord {
 	m.progress(u.Service, func(su *ServiceUpdate) { su.Waiting = "" })
 	rec := m.runUpdate(u, r)
 	m.saveUpdate(context.Background(), u.Service, rec)
+	done() // first: once it's no longer updating, anything may begin
 	m.upd.mu.Lock()
 	delete(m.upd.active, u.Service)
 	delete(m.upd.keep, u.Service)
@@ -1000,10 +1006,13 @@ func (m *Manager) AutoUpdate(ctx context.Context, since time.Time) {
 				if t, ok := tonight[u.Service]; ok && t.To == u.To {
 					r = updateRun{why: t.By + " chose it on the Updates page to update tonight, after the nightly backup", by: t.By,
 						noBackup: "it runs straight after the nightly backup"}
-					m.takeTonight(ctx, u.Service, u.To)
 				}
+				// One that something else is being done to waits for the
+				// next night, still chosen for it if it was.
 				if err := m.startUpdate(u, r); err != nil {
 					m.Log.Info("automatic update not started", "service", u.Service, "err", err)
+				} else {
+					m.takeTonight(ctx, u.Service, u.To)
 				}
 			}
 		})

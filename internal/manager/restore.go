@@ -278,6 +278,7 @@ func (j *transferJob) restoreBackup(ctx context.Context) (err error) {
 		j.src = nil
 		j.act.Printf("Roostack can't reach %s, where %s ran, so it's restoring %s without stopping it there", m.nameOf(j.from), j.title, j.title)
 	}
+	defer j.holdMaintenance(ctx, 0)()
 	defer func() { j.startAgainIfFailed(ctx, err) }()
 	if j.src != nil {
 		if err := j.stop(ctx); err != nil {

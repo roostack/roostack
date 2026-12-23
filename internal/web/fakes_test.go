@@ -186,6 +186,7 @@ type fakeCatalog struct {
 	added        [][]byte
 	removedLocal []string
 	removed      []string
+	removeErr    error
 	failWith     error
 
 	ports   []manager.PortStatus
@@ -384,6 +385,9 @@ func (f *fakeCatalog) SetOff(_ context.Context, name string, off bool, by string
 }
 
 func (f *fakeCatalog) Remove(_ context.Context, name string) error {
+	if f.removeErr != nil {
+		return f.removeErr
+	}
 	f.removed = append(f.removed, name)
 	return nil
 }

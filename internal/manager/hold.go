@@ -182,7 +182,7 @@ func (m *Manager) PutBackHeld(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	done, err := m.begin(name, title, "having its data from before a restore put back")
+	done, err := m.begin(name, title, puttingBack)
 	if err != nil {
 		return err
 	}
@@ -234,31 +234,33 @@ const (
 // controller restarts before it ends, WatchStopped watches it again.
 func (m *Manager) watchRestore(name, host, backupID string, putBack bool) {
 	ctx := context.Background()
+	x := m.awaitRestore(ctx, host)
+	if x == nil {
+		return
+	}
+	o, err := x.Outcome(ctx, name)
+	if err != nil {
+		m.Log.Error("reading how a restore ended", "service", name, "err", err)
+		return
+	}
+	m.restoreEnded(ctx, name, backupID, putBack, o.Finished && o.Err == "", o.DumpsFailed, instance.Hold{
+		Backup: backupID, Taken: o.Taken, Error: o.Err, Kept: o.Kept, KeptByRestore: true})
+}
+
+// awaitRestore waits until a server has no restore of its own (or put
+// back) queued or running, and returns its restores; nil if it hasn't
+// answered so for restoreWatchFor.
+func (m *Manager) awaitRestore(ctx context.Context, host string) node.Restores {
 	deadline := time.Now().Add(restoreWatchFor)
-	for {
+	for time.Now().Before(deadline) {
 		time.Sleep(cmp.Or(m.waits.restoreWatch, restoreWatch))
-		x := m.node(host).Restores()
-		if x == nil {
-			if time.Now().After(deadline) {
-				return
+		if x := m.node(host).Restores(); x != nil { // nil: it doesn't answer right now
+			if pending, err := x.Pending(ctx); err == nil && !pending {
+				return x
 			}
-			continue // it doesn't answer right now
-		}
-		pending, err := x.Pending(ctx)
-		if err == nil && !pending {
-			o, err := x.Outcome(ctx, name)
-			if err != nil {
-				m.Log.Error("reading how a restore ended", "service", name, "err", err)
-				return
-			}
-			m.restoreEnded(ctx, name, backupID, putBack, o.Finished && o.Err == "", o.DumpsFailed, instance.Hold{
-				Backup: backupID, Taken: o.Taken, Error: o.Err, Kept: o.Kept, KeptByRestore: true})
-			return
-		}
-		if time.Now().After(deadline) {
-			return
 		}
 	}
+	return nil
 }
 
 // restoreEnded holds a service whose databases didn't load (h), or ends

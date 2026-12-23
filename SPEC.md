@@ -147,7 +147,11 @@ Status legend: **Locked** = agreed, **Pending** = under discussion, **Open** = n
 
 #### One thing at a time for a service — as built (2026-12-24)
 
-The controller does one piece of work on a service at a time (`Manager.begin`, `internal/manager/busy.go`): whatever moves or restores it takes it first, and anything else is refused with what's going on ("Immich is being moved to nuc, so try again once that's done."). It's kept in memory: after a restart nothing is being done, and what was cut short is put right first (§6.9, "Stopped for a move or a restore").
+The controller does one piece of work on a service at a time (`Manager.begin`, `internal/manager/busy.go`): an update (from when it's queued), a move, a restore, a kept copy going back, turning it off or on, or removing it takes it first, and anything else is refused with what's going on ("Immich is being moved to nuc, so try again once that's done."). An automatic update that's refused waits for the next night. It's kept in memory: after a restart nothing is being done, and what was cut short is put right first (§6.9, "Stopped for a move or a restore").
+
+- **Roostack's own restarts wait for it.** When a setting restarts Roostack on the controller, it waits until nothing is being done to a service, for up to 12 hours, then lets nothing new begin and waits for the maintenance coordinator as before. The page that waits for the restart names what it's waiting for. Handing the controller over is refused meanwhile. *Considered:* refusing new work as soon as a restart is asked for (one long move would then stop every other service from being updated until it's done).
+- **The servers' own maintenance waits too.** From just before a service stops for a move or a restore until that ends, the queues of both servers and the controller are held, as an update holds its one server's, so none of them backs up, updates its OS, or restarts in the middle. They're taken in the order of the servers' IDs so that two moves can't each wait for the other. The first copy of a direct move isn't covered, as the service is still running and a long copy would keep three servers from backing up. A move through a backup waits for at most 2 minutes, because what changes after the backup isn't moved; it then continues without the hold.
+- Bringing data into a service still has its own list (`import.go`): nothing else begins during its switch, but the switch itself doesn't check for the rest yet.
 
 #### Maintenance coordinator — Locked
 

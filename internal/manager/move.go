@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -204,6 +205,7 @@ func (j *transferJob) moveDirectly(ctx context.Context, src, dst node.DataSyncer
 			return err
 		}
 	}
+	defer j.holdMaintenance(ctx, 0)()
 	if err := j.stop(ctx); err != nil {
 		return err
 	}
@@ -399,6 +401,9 @@ func (j *transferJob) moveViaBackup(ctx context.Context, target store.BackupTarg
 	}
 	j.snap = *snap
 	j.act.Printf("Backup %s", snap.Short)
+	// Not for long: what changes in the service from the backup until it
+	// stops isn't moved.
+	defer j.holdMaintenance(ctx, holdAfterBackup)()
 	if err := j.stop(ctx); err != nil {
 		return err
 	}
@@ -538,7 +543,37 @@ func (m *Manager) PutBackKept(ctx context.Context, serverID, path string) error 
 	if mv == nil {
 		return ErrNotFound
 	}
-	return mv.PutBackKept(ctx, path)
+	copies, err := mv.KeptCopies(ctx)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(copies, func(c kept.Copy) bool { return slices.Contains(c.Paths, path) })
+	if i < 0 {
+		return mv.PutBackKept(ctx, path) // which says what's wrong with it
+	}
+	name := copies[i].Service
+	title := name
+	if p, _, err := m.installedService(name); err == nil {
+		title = p.Title
+	}
+	done, err := m.begin(name, title, puttingBack)
+	if err != nil {
+		return err
+	}
+	if err := mv.PutBackKept(ctx, path); err != nil {
+		done()
+		return err
+	}
+	if m.node(serverID).Restores() == nil {
+		done()
+		return nil
+	}
+	// One whose databases have to be loaded goes back in the background.
+	go func() {
+		defer done()
+		m.awaitRestore(context.Background(), serverID)
+	}()
+	return nil
 }
 
 // RemoveKept deletes a copy kept on a server, named by one of its

@@ -164,6 +164,7 @@ type Manager struct {
 	// (import.go).
 	work      work
 	stuck     atomic.Pointer[map[string]CutShort]
+	askedLoad time.Time // when LoadDumps was last asked by WatchStopped
 	upd       updates
 	switching switchingSet
 	// ssoClients are the services the sign-in page knows, as last read
@@ -997,23 +998,38 @@ func (m *Manager) SetOff(ctx context.Context, name string, off bool, by string) 
 	if off && m.Updating(name) != nil {
 		return usererr.New("It's updating: turn it off once the update has finished.")
 	}
+	done, err := m.begin(name, "It", "being turned "+map[bool]string{true: "off", false: "on"}[off])
+	if err != nil {
+		return err
+	}
+	load, err := m.setOff(name, off, by)
+	done()
+	if load {
+		// Only its databases start: its app waits for their dumps.
+		m.LoadDumps()
+	}
+	return err
+}
+
+// setOff is SetOff's change. load: its databases have to be loaded now.
+func (m *Manager) setOff(name string, off bool, by string) (load bool, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	path := state.InstanceFile(m.Lab, name)
 	in, err := instance.Load(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return ErrNotFound
+		return false, ErrNotFound
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	switch {
 	case off && in.Off != nil, !off && in.Off == nil:
-		return nil
+		return false, nil
 	case off && in.AwaitingData:
-		return usererr.New("It's waiting for its data: bring it in, or remove the service.")
+		return false, usererr.New("It's waiting for its data: bring it in, or remove the service.")
 	case off && (in.Held != nil || in.Waiting):
-		return usererr.New("It's stopped until its restore is sorted out: see its page.")
+		return false, usererr.New("It's stopped until its restore is sorted out: see its page.")
 	}
 	title := cmp.Or(in.Title, name)
 	if off {
@@ -1022,14 +1038,10 @@ func (m *Manager) SetOff(ctx context.Context, name string, off bool, by string) 
 		in.Off = nil
 	}
 	if err := in.Save(path); err != nil {
-		return err
+		return false, err
 	}
 	m.startApplyLocked(map[bool]string{true: "Turning " + title + " off", false: "Turning " + title + " on"}[off])
-	if !off && in.DumpsPending != nil && m.LoadDumps != nil {
-		// Only its databases start: its app waits for their dumps.
-		m.LoadDumps()
-	}
-	return nil
+	return !off && in.DumpsPending != nil && m.LoadDumps != nil, nil
 }
 
 // ServicePackage is an installed service's package, with the service's
@@ -1190,11 +1202,28 @@ func (m *Manager) UpdateSettings(ctx context.Context, name string, req SettingsR
 // Remove takes a service out of desired state and applies the change. Its
 // data stays on disk (SPEC.md: the reconciler never deletes data).
 func (m *Manager) Remove(ctx context.Context, name string) error {
-	if err := m.paused(ctx); err != nil {
-		return err
-	}
 	if !instance.ValidName(name) {
 		return ErrNotFound
+	}
+	title := name
+	if p, _, err := m.installedService(name); err == nil {
+		title = p.Title
+	}
+	done, err := m.begin(name, title, beingRemoved)
+	if err != nil {
+		return err
+	}
+	defer done()
+	return m.remove(ctx, name)
+}
+
+// beingRemoved is what begin is told for removing a service.
+const beingRemoved = "being removed"
+
+// remove is Remove, for a service already taken (begin).
+func (m *Manager) remove(ctx context.Context, name string) error {
+	if err := m.paused(ctx); err != nil {
+		return err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

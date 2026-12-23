@@ -80,6 +80,21 @@ func (j *transferJob) startAgainIfFailed(ctx context.Context, err error) {
 	}
 }
 
+// holdAfterBackup is how long a move waits for the servers' other
+// maintenance between its backup and stopping the service.
+const holdAfterBackup = 2 * time.Minute
+
+// holdMaintenance keeps maintenance waiting on the servers the job is
+// between, and on the controller, from just before the service stops until
+// the job ends (Manager.holdMaintenance).
+func (j *transferJob) holdMaintenance(ctx context.Context, limit time.Duration) (release func()) {
+	title := "Moving " + j.title
+	if j.restore {
+		title = "Restoring " + j.title
+	}
+	return j.m.holdMaintenance(ctx, j.act, title, limit, j.from, j.to)
+}
+
 // stop stops the service where it runs, and keeps it stopped, whatever
 // else happens there, until the job has ended (internal/parked).
 func (j *transferJob) stop(ctx context.Context) error {

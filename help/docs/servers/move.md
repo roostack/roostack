@@ -25,8 +25,10 @@ retiring.
 
 4. Choose **Move**.
 
-The page will show each step. The service will be unavailable only while
-it's stopped for the last part. Its **web address will stay the same**.
+The page will show each step. Until it's done, the service can't be
+updated, restored, or removed, and if a server is backing up or updating
+itself, Roostack will wait for that before it stops the service. The service
+will be unavailable only while it's stopped for the last part. Its **web address will stay the same**.
 
 If one of the servers restarts, or loses power, before everything has
 been copied, the service will start again where it was, and **Needs

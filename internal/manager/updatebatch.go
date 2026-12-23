@@ -100,6 +100,18 @@ func (m *Manager) UpdateServices(ctx context.Context, choices []UpdateChoice, by
 			return usererr.New("%s is already updating.", u.Title)
 		}
 	}
+	done := map[string]func(){}
+	for _, u := range us {
+		d, err := m.begin(u.Service, u.Title, updatingIt)
+		if err != nil {
+			m.upd.mu.Unlock()
+			for _, d := range done {
+				d()
+			}
+			return err
+		}
+		done[u.Service] = d
+	}
 	for i, u := range us {
 		m.upd.active[u.Service] = queuedUpdate(u, !u.NoBackups, fmt.Sprintf("Waiting its turn: %d of %d", i+1, len(us)))
 	}
@@ -125,7 +137,7 @@ func (m *Manager) UpdateServices(ctx context.Context, choices []UpdateChoice, by
 					su.Progress.Steps = slices.DeleteFunc(su.Progress.Steps, func(s node.InstallStep) bool { return s.Key == "backup" })
 				})
 			}
-			if rec := m.runQueued(u, r); !rec.Backup.IsZero() {
+			if rec := m.runQueued(u, r, done[u.Service]); !rec.Backup.IsZero() {
 				backedUp[u.Host], at[u.Host] = u.Title, rec.Backup
 			}
 		}

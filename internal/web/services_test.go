@@ -1927,3 +1927,14 @@ func TestHomeFrameFirst(t *testing.T) {
 		t.Error("the live part isn't the whole of it")
 	}
 }
+
+// Removing a service that's being moved says so on the page.
+func TestRemoveWhileBusy(t *testing.T) {
+	h, fm := loggedIn(t, auth.RoleOwner)
+	h.confirmed(t) // asked again, and right (confirmIt)
+	fm.removeErr = usererr.New("Vaultwarden is being moved to nuc, so try again once that's done.")
+	code, body := h.post("/services/vaultwarden/remove", url.Values{"confirm": {"on"}}, h.srv.URL)
+	if code != http.StatusConflict || !strings.Contains(body, "Vaultwarden is being moved to nuc, so try again once that&#39;s done.") {
+		t.Errorf("%d:\n%s", code, body)
+	}
+}
