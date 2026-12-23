@@ -212,7 +212,7 @@ leave empty will stay as you typed them before.
 
 Once it's running, open its address from the service's page (or the home
 page). The first visit may take a few seconds while its secure certificate
-is ready.
+is ready. To use it from an app, see [Use it on your phone](phone.md).
 
 ??? note "For technical users"
 

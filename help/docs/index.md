@@ -25,6 +25,15 @@ technical users**.
 
     [Getting started](start/index.md)
 
+-   **On your phone**
+
+    ---
+
+    Which app to get, what to type into it, and how to use it away from
+    home.
+
+    [Use it on your phone](services/phone.md)
+
 -   **Keeping your data safe**
 
     ---
