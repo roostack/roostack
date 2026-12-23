@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -99,13 +100,14 @@ func apply(args []string) error {
 	if *dryRun {
 		return nil
 	}
-	if err := r.Apply(ctx, plan); err != nil {
+	err = r.Apply(ctx, plan)
+	if down := (reconcile.NotStarted)(nil); err != nil && !errors.As(err, &down) {
 		return err
 	}
 	if fwOK {
-		return agent.NewClient(agent.DefaultSocket).ApplyFirewall(ctx, fw)
+		err = errors.Join(err, agent.NewClient(agent.DefaultSocket).ApplyFirewall(ctx, fw))
 	}
-	return nil
+	return err
 }
 
 // envSecret reads user-provided secrets from the environment, e.g.

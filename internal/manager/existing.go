@@ -341,7 +341,7 @@ func (m *Manager) prepareExistingMove(ctx context.Context, name, to string) (fun
 		if err := m.switchHost(name, to); err != nil {
 			return err
 		}
-		return m.waitApplied(ctx, m.node(to), since)
+		return m.waitApplied(ctx, m.node(to), name, since)
 	}, nil
 }
 

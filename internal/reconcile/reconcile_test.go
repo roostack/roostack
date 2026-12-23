@@ -181,7 +181,7 @@ func TestPullNoImageForArch(t *testing.T) {
 	if err == nil || !strings.HasPrefix(err.Error(), "This service has no version for this server's kind of processor (arm64)") {
 		t.Errorf("apply: %v", err)
 	}
-	if failed != err {
+	if failed == nil || !errors.Is(err, failed) {
 		t.Errorf("install step's error %v, want the apply's", failed)
 	}
 }
@@ -786,5 +786,115 @@ func TestForwarders(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
 			t.Errorf("%s is still there", f)
 		}
+	}
+}
+
+// downSystemd has units that never start, whatever happens to the others.
+type downSystemd struct {
+	fakeSystemd
+	down map[string]bool
+}
+
+func (f *downSystemd) job(verb string, units []string) error {
+	f.record(verb, units)
+	for _, u := range units {
+		if f.down[u] {
+			return fmt.Errorf("systemctl --user %s %s: Job for %s failed", verb, strings.Join(units, " "), u)
+		}
+	}
+	return nil
+}
+func (f *downSystemd) Start(_ context.Context, u ...string) error   { return f.job("start", u) }
+func (f *downSystemd) Restart(_ context.Context, u ...string) error { return f.job("restart", u) }
+func (f *downSystemd) Status(_ context.Context, units ...string) ([]systemd.UnitStatus, error) {
+	var out []systemd.UnitStatus
+	for _, u := range units {
+		st := systemd.UnitStatus{Unit: u, ActiveState: "active", SubState: "running"}
+		if f.down[u] {
+			st = systemd.UnitStatus{Unit: u, ActiveState: "failed", SubState: "failed", Result: "exit-code"}
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+// A service that doesn't start, whether it was there already, restarts for
+// a change, or is new, holds back only its own new containers: the rest
+// starts, Caddy reloads, and the error says which service it was.
+func TestOneServiceDown(t *testing.T) {
+	const app = "roostack-vaultwarden-app.service"
+	ctx := context.Background()
+	for _, c := range []struct {
+		name string
+		// change is made to its Quadlet once it runs.
+		change string
+	}{
+		{name: "running before"},
+		{name: "changed", change: "# changed\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.apply(t, e.desired(t, "vaultwarden"))
+			sd := &downSystemd{down: map[string]bool{app: true}}
+			e.r.Systemd, e.r.Settle = sd, 10*time.Millisecond
+			d := e.desired(t, "vaultwarden", "immich")
+			for i, f := range d.Services[0].Quadlets {
+				if unitFor(f.Name) == app {
+					d.Services[0].Quadlets[i].Content += c.change
+				}
+			}
+			plan, err := e.r.Plan(ctx, d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = e.r.Apply(ctx, plan)
+			var down NotStarted
+			if !errors.As(err, &down) || len(down) != 1 || down[0].Unit != app || down[0].Service != "vaultwarden" {
+				t.Fatalf("apply: %#v", err)
+			}
+			for _, u := range d.Services[1].Units {
+				if !slices.Contains(sd.calls, "start "+u) {
+					t.Errorf("%s wasn't started: %q", u, sd.calls)
+				}
+			}
+			if last := sd.calls[len(sd.calls)-1]; last != "reload-or-restart "+generate.CaddyUnit+".service" {
+				t.Errorf("Caddy wasn't reloaded last: %q", sd.calls)
+			}
+		})
+	}
+}
+
+// A new service whose first container doesn't download isn't started any
+// further, and the next service is.
+func TestFailedDownloadHoldsItsServiceOnly(t *testing.T) {
+	e := newEnv(t)
+	e.apply(t, e.desired(t))
+	d := e.desired(t, "immich", "vaultwarden")
+	first := ""
+	e.r.Pull = func(_ context.Context, image string, _ io.Writer) error {
+		if first == "" {
+			first = image
+			return errors.New("no route to host")
+		}
+		return nil
+	}
+	ctx := context.Background()
+	plan, err := e.r.Plan(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.systemd.calls = nil
+	err = e.r.Apply(ctx, plan)
+	var down NotStarted
+	if !errors.As(err, &down) || len(down) != 1 || down[0].Service != "immich" || !strings.Contains(err.Error(), "no route to host") {
+		t.Fatalf("apply: %#v", err)
+	}
+	for _, u := range d.Services[0].Units {
+		if slices.Contains(e.systemd.calls, "start "+u) {
+			t.Errorf("%s was started without the rest of Immich", u)
+		}
+	}
+	if !slices.Contains(e.systemd.calls, "start roostack-vaultwarden-app.service") {
+		t.Errorf("Vaultwarden wasn't started: %q", e.systemd.calls)
 	}
 }

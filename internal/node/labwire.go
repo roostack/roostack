@@ -85,6 +85,10 @@ func (s *Server) labRoutes(handle handleFunc) {
 		if st.LastErr != nil {
 			w.LastErr = st.LastErr.Error()
 		}
+		w.ServiceErrs = st.ServiceErrs
+		if st.ServerErr != nil {
+			w.ServerErr = st.ServerErr.Error()
+		}
 		if l := n.Linked(); l != nil {
 			w.Addrs, w.Links = l.LinkStatus(r.Context())
 			if p, ok := l.(PublicIPv4er); ok {

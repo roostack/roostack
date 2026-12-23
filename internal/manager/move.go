@@ -252,7 +252,7 @@ func (j *transferJob) finishMove(ctx context.Context) error {
 	// It runs on the new server now; its old copy stays put.
 	if j.repo != nil {
 		j.act.Step("Loading its databases from the backup")
-		if err := j.m.waitApplied(ctx, j.m.node(j.to), switched); err != nil {
+		if err := j.m.waitApplied(ctx, j.m.node(j.to), j.name, switched); err != nil {
 			return err
 		}
 		if err := j.dst.LoadDumps(ctx, j.name); err != nil {
@@ -272,12 +272,14 @@ func (j *transferJob) finishMove(ctx context.Context) error {
 	return nil
 }
 
-// waitApplied waits until a server has applied changes made after t.
-func (m *Manager) waitApplied(ctx context.Context, n node.Node, t time.Time) error {
+// waitApplied waits until a server has applied changes to a service made
+// after t, and returns what went wrong for that service: another one that
+// doesn't start there isn't its failure.
+func (m *Manager) waitApplied(ctx context.Context, n node.Node, service string, t time.Time) error {
 	deadline := time.Now().Add(cmp.Or(m.waits.applyWait, applyWait))
 	for time.Now().Before(deadline) {
 		if st := n.Status(); !st.Running && st.LastRun.After(t) {
-			return st.LastErr
+			return st.ErrFor(service)
 		}
 		if !sleep.For(ctx, 2*time.Second) {
 			return ctx.Err()

@@ -306,7 +306,7 @@ func (j *transferJob) restoreBackup(ctx context.Context) (err error) {
 		if err != nil {
 			return err
 		}
-		if err := m.waitApplied(ctx, m.node(j.to), switched); err != nil {
+		if err := m.waitApplied(ctx, m.node(j.to), j.name, switched); err != nil {
 			return err
 		}
 	}

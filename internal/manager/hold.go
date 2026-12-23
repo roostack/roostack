@@ -309,7 +309,7 @@ func (j *transferJob) moveBack(ctx context.Context, cause error) error {
 	switched := time.Now()
 	err := m.switchHost(j.name, from)
 	if err == nil {
-		err = m.waitApplied(ctx, m.node(from), switched)
+		err = m.waitApplied(ctx, m.node(from), j.name, switched)
 	}
 	if err != nil {
 		act.Printf("%v", err)

@@ -244,6 +244,10 @@ type WireStatus struct {
 	LastRun  time.Time `json:"last_run"`
 	LastErr  string    `json:"last_err,omitempty"`
 	Finished bool      `json:"finished"`
+	// ServiceErrs and ServerErr are LastErr by whose it is (ApplyStatus),
+	// from 2026-12-23.
+	ServiceErrs map[string]string `json:"service_errs,omitempty"`
+	ServerErr   string            `json:"server_err,omitempty"`
 	// Doing and Waiting are the changes it's applying, and the ones
 	// waiting for that to finish (ApplyStatus).
 	Doing   []Change `json:"doing,omitempty"`
@@ -285,9 +289,12 @@ type WireStatus struct {
 }
 
 func (w WireStatus) apply() ApplyStatus {
-	st := ApplyStatus{Running: w.Running, LastRun: w.LastRun, Finished: w.Finished, Doing: w.Doing, Waiting: w.Waiting}
+	st := ApplyStatus{Running: w.Running, LastRun: w.LastRun, Finished: w.Finished, Doing: w.Doing, Waiting: w.Waiting, ServiceErrs: w.ServiceErrs}
 	if w.LastErr != "" {
 		st.LastErr = errors.New(w.LastErr)
+	}
+	if w.ServerErr != "" {
+		st.ServerErr = errors.New(w.ServerErr)
 	}
 	return st
 }

@@ -696,7 +696,7 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 		return rec
 	}
 	switched := time.Now()
-	herr := m.waitApplied(ctx, n, switched.Add(-time.Second))
+	herr := m.waitApplied(ctx, n, u.Service, switched.Add(-time.Second))
 	if herr == nil {
 		// 4: check.
 		act.Step("Checking %s works", u.Title)
@@ -718,7 +718,7 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 		return rec
 	}
 	back := time.Now()
-	if aerr := m.waitApplied(ctx, n, back.Add(-time.Second)); aerr != nil {
+	if aerr := m.waitApplied(ctx, n, u.Service, back.Add(-time.Second)); aerr != nil {
 		rec.Result, err = UpdateFailed, fmt.Errorf("%w; going back failed too: %v", herr, aerr)
 		return rec
 	}
