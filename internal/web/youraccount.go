@@ -108,11 +108,11 @@ func (s *Server) signInAcct(h acctHandler) http.Handler {
 
 // pagesAcct is Your account at Roostack's own address. Once Caddy serves
 // my.<domain>, a page opened here goes there, unless Roostack is asking
-// for a step first (acctFirst), which Roostack's own session does here.
+// for a step first (firstStep), which Roostack's own session does here.
 func (s *Server) pagesAcct(h acctHandler) http.Handler {
 	return s.requireLogin(func(w http.ResponseWriter, r *http.Request) {
 		u := currentUser(r)
-		if r.Method == http.MethodGet && !s.acctFirst(u) && s.pagesSignIn(r) {
+		if r.Method == http.MethodGet && s.firstStep(r, u) == "" && s.pagesSignIn(r) {
 			to := r.URL.RequestURI()
 			if r.URL.Path == acctPagesServices {
 				to = "/"
@@ -135,13 +135,6 @@ func (s *Server) acctHome(r *http.Request) string {
 		return "https://" + s.SignInHost + "/"
 	}
 	return acctPagesServices
-}
-
-// acctFirst reports whether Roostack asks u for a step before anything
-// else (middleware.go's require): a new password, two-factor, or the
-// Owner's email address.
-func (s *Server) acctFirst(u *store.User) bool {
-	return u.MustChangePassword || ownerNeedsEmail(u) || (!u.HasSecondFactor() && s.twoFactorRequired(u))
 }
 
 // acctPagesRoutes adds Your account to Roostack's own address, with its

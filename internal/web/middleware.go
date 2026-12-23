@@ -70,22 +70,28 @@ func (s *Server) requireLogin(h http.HandlerFunc) http.Handler {
 	})
 }
 
-// require checks the user is logged in and has a permission. Those who
-// must use two-factor authentication set it up before doing anything else
-// (SPEC.md §5).
+// firstStep is the page of what Roostack asks u for before anything else,
+// or "": turning on two-factor if they must use it (SPEC.md §5), a password
+// of their own, then the Owner's email address.
+func (s *Server) firstStep(r *http.Request, u *store.User) string {
+	switch {
+	case !u.HasSecondFactor() && s.twoFactorRequired(u):
+		return s.twoFactorPath(r, u)
+	case u.MustChangePassword:
+		return "/account/security"
+	case ownerNeedsEmail(u):
+		return "/account"
+	}
+	return ""
+}
+
+// require checks the user is logged in and has a permission, once they've
+// done what's asked first (firstStep).
 func (s *Server) require(p auth.Permission, h http.HandlerFunc) http.Handler {
 	return s.requireLogin(func(w http.ResponseWriter, r *http.Request) {
 		u := currentUser(r)
-		if !u.HasSecondFactor() && s.twoFactorRequired(u) {
-			redirect(w, r, firstThen(s.twoFactorPath(r, u), r))
-			return
-		}
-		if u.MustChangePassword {
-			redirect(w, r, firstThen("/account/security", r))
-			return
-		}
-		if ownerNeedsEmail(u) {
-			redirect(w, r, firstThen("/account", r))
+		if step := s.firstStep(r, u); step != "" {
+			redirect(w, r, firstThen(step, r))
 			return
 		}
 		// Members use Your account rather than Roostack's pages (SPEC.md
@@ -222,15 +228,8 @@ func (s *Server) recoverPanics(next http.Handler) http.Handler {
 	})
 }
 
-// requireWizard allows the setup wizard to the Owner.
-func (s *Server) requireWizard(h http.HandlerFunc) http.Handler {
-	return s.requireOwner(func(w http.ResponseWriter, r *http.Request) {
-		h(w, r)
-	})
-}
-
-// requireOwner allows host settings (SPEC.md §5) to the Owner, once they
-// have 2FA.
+// requireOwner allows host settings (SPEC.md §5) and the setup wizard to
+// the Owner, once they've done what's asked first (firstStep).
 func (s *Server) requireOwner(h http.HandlerFunc) http.Handler {
 	return s.requireLogin(func(w http.ResponseWriter, r *http.Request) {
 		u := currentUser(r)
@@ -242,16 +241,8 @@ func (s *Server) requireOwner(h http.HandlerFunc) http.Handler {
 			http.Error(w, "Only the Owner can change these settings.", http.StatusForbidden)
 			return
 		}
-		if !u.HasSecondFactor() {
-			redirect(w, r, firstThen(s.twoFactorPath(r, u), r))
-			return
-		}
-		if u.MustChangePassword {
-			redirect(w, r, firstThen("/account/security", r))
-			return
-		}
-		if ownerNeedsEmail(u) {
-			redirect(w, r, firstThen("/account", r))
+		if step := s.firstStep(r, u); step != "" {
+			redirect(w, r, firstThen(step, r))
 			return
 		}
 		h(w, r)
