@@ -19,6 +19,9 @@ import (
 	"github.com/fxamacker/cbor/v2"
 
 	"roostack.cloud/roostack/authkit"
+	"roostack.cloud/roostack/internal/auth"
+	"roostack.cloud/roostack/internal/config"
+	"roostack.cloud/roostack/internal/dnsrecords"
 	"roostack.cloud/roostack/internal/store"
 )
 
@@ -326,6 +329,84 @@ func addPhone(t *testing.T, srv *httptest.Server, c *http.Client) *softKey {
 		t.Fatalf("adding: %d", resp.StatusCode)
 	}
 	return phone
+}
+
+// Someone whose only second factor is a passkey confirms it's them, with it
+// or their password, before adding an authenticator app or a VPN device.
+func TestPasskeyConfirmsNewWaysIn(t *testing.T) {
+	h := newHarness(t, "")
+	srv, c := withSignIn(t, h, &fakeSSO{on: map[string]bool{"mealie": true}})
+	h.server.Domain = "lab.example.com"
+	h.server.VPN = &fakeVPN{v: config.VPN{On: true}, key: "c2VydmVyLWtleS1zZXJ2ZXIta2V5LXNlcnZlci1rZXk="}
+	h.server.DNS = &fakeDNS{st: dnsrecords.Status{IP: "192.168.1.20"}}
+	ctx := context.Background()
+	id := addPerson(t, h.store, "ali", "member")
+	call(t, srv, c, "POST", signInHost, "/sign-in", url.Values{"username": {"ali"}, "password": {"a long password"}, "next": {"/"}})
+	phone := addPhone(t, srv, c)
+	confirm := func() string {
+		_, opts := askOptions(t, srv, c, signInHost, "/account/passkeys/options/confirm")
+		return phone.get(t, opts, "https://"+signInHost)
+	}
+
+	devices := func() int {
+		list, _ := h.store.UserVPNDevices(ctx, id)
+		return len(list)
+	}
+	if _, body := call(t, srv, c, "GET", signInHost, "/account/devices/add", nil); !strings.Contains(body, `name="current"`) ||
+		!strings.Contains(body, "Add the device with your passkey") || strings.Contains(body, `name="code"`) {
+		t.Errorf("the device form:\n%s", body)
+	}
+	for _, wrong := range []url.Values{{"name": {"Laptop"}}, {"name": {"Laptop"}, "current": {"wrong"}}, {"name": {"Laptop"}, passkeyField: {"{}"}}} {
+		if resp, _ := call(t, srv, c, "POST", signInHost, "/account/devices", wrong); resp.StatusCode != http.StatusBadRequest || devices() != 0 {
+			t.Errorf("a device with %v: %d, %d devices", wrong, resp.StatusCode, devices())
+		}
+	}
+	call(t, srv, c, "POST", signInHost, "/account/devices", url.Values{"name": {"Laptop"}, "current": {"a long password"}})
+	call(t, srv, c, "POST", signInHost, "/account/devices", url.Values{"name": {"Phone"}, passkeyField: {confirm()}})
+	if devices() != 2 {
+		t.Errorf("%d devices, want one by password and one by passkey", devices())
+	}
+
+	_, body := call(t, srv, c, "GET", signInHost, "/account/two-factor", nil)
+	if !strings.Contains(body, `name="current"`) || !strings.Contains(body, "Turn on with your passkey") {
+		t.Errorf("adding an app:\n%s", body)
+	}
+	secret := totpSecretOf(t, body)
+	code, _ := authkit.TOTPCode(secret, nowFunc())
+	for _, wrong := range []url.Values{{}, {"current": {"wrong"}}, {passkeyField: {"{}"}}} {
+		wrong.Set("secret", secret)
+		wrong.Set("code", code)
+		if resp, _ := call(t, srv, c, "POST", signInHost, "/account/two-factor", wrong); resp.StatusCode != http.StatusBadRequest || userSecret(h, "ali") != "" {
+			t.Errorf("an app added with %v: %d", wrong, resp.StatusCode)
+		}
+	}
+	call(t, srv, c, "POST", signInHost, "/account/two-factor", url.Values{"secret": {secret}, "code": {code}, passkeyField: {confirm()}})
+	if userSecret(h, "ali") != secret {
+		t.Error("the app wasn't added with a passkey")
+	}
+	h.store.SetTOTP(ctx, id, "", 0)
+	call(t, srv, c, "POST", signInHost, "/account/two-factor", url.Values{"secret": {secret}, "code": {code}, "current": {"a long password"}})
+	if userSecret(h, "ali") != secret {
+		t.Error("the app wasn't added with the password")
+	}
+}
+
+// The setup wizard's two-factor step sends an Owner who has a passkey to
+// Your account, which asks them to confirm it's them.
+func TestWizardTwoFactorWithPasskey(t *testing.T) {
+	h, _ := loggedIn(t, auth.RoleOwner)
+	h.setSetup(&fakeSetup{})
+	u, _ := h.store.UserByUsername(context.Background(), "u")
+	h.store.SetTOTP(context.Background(), u.ID, "", 0)
+	h.store.AddPasskey(context.Background(), storePasskey(u.ID, "lab.example.com", "Phone"))
+	secret, _ := authkit.NewTOTPSecret()
+	code, _ := authkit.TOTPCode(secret, nowFunc())
+	if status, to := h.sent(http.MethodPost, wizardTwoFactor, url.Values{"secret": {secret}, "code": {code}}); status != http.StatusSeeOther || to != "/account/two-factor" {
+		t.Errorf("the wizard's step: %d to %q", status, to)
+	}
+	if userSecret(h, "u") != "" {
+		t.Error("the wizard's step added an app without confirming")
+	}
 }
 
 // For someone who must use two-factor, a password asks for their passkey

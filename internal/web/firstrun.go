@@ -338,7 +338,7 @@ func (s *Server) setupGate(next http.Handler) http.Handler {
 			redirect(w, r, "/login")
 		case u.Role != auth.RoleOwner:
 			http.Error(w, "Only the Owner can finish setup here.", http.StatusForbidden)
-		case u.TOTPSecret == "" && path != wizardTwoFactor && path != "/logout" && path != "/help" && !strings.HasPrefix(path, "/help/"):
+		case !u.HasSecondFactor() && path != wizardTwoFactor && path != "/logout" && path != "/help" && !strings.HasPrefix(path, "/help/"):
 			// The listener lasts only while the wizard does, so two-factor
 			// is always its step here.
 			redirect(w, r, wizardTwoFactor)

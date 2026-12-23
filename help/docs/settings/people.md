@@ -81,7 +81,7 @@ Account
 Security
 :   Change your password (your other devices will need to sign in again),
     turn on two-factor or move it to a new authenticator app (which asks
-    for your password too), and **Where you're signed in**: each browser
+    for your passkey or password too, once you have either), and **Where you're signed in**: each browser
     you're signed in on, when it was last used, and **Sign out** for each,
     or everywhere else at once.
 

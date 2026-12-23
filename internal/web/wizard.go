@@ -55,9 +55,10 @@ func (s *Server) wizardOpen(r *http.Request) bool {
 
 // twoFactorInWizard reports whether u turns on two-factor as a step of
 // the setup wizard, its first: the Owner, while the wizard lasts.
-// Otherwise it's a page of their account.
+// Otherwise it's a page of their account, as it is for an Owner with a
+// passkey, who's asked to confirm it's them there.
 func (s *Server) twoFactorInWizard(r *http.Request, u *store.User) bool {
-	return u.Role == auth.RoleOwner && s.wizardOpen(r)
+	return u.Role == auth.RoleOwner && u.Passkeys == 0 && s.wizardOpen(r)
 }
 
 // twoFactorPath is where u turns on two-factor (twoFactorInWizard).

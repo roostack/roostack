@@ -315,6 +315,28 @@ func (s *Server) passkeyOffered(r *http.Request, u *store.User) bool {
 // code or password.
 func hasPasskeyAnswer(r *http.Request) bool { return r.FormValue(passkeyField) != "" }
 
+// confirmOwn checks it's u, signed in, before adding a way in to their
+// account or the lab: one of their passkeys, or their password (the form's
+// "current"). It returns "" once it is, or what to tell them and the status.
+func (s *Server) confirmOwn(w http.ResponseWriter, r *http.Request, u *store.User) (status int, msg string) {
+	if hasPasskeyAnswer(r) {
+		if s.checkPasskeyOf(w, r, u, ceremonyConfirm) {
+			return 0, ""
+		}
+		time.Sleep(s.failedLoginDelay)
+		return http.StatusBadRequest, "The passkey didn't work, or you cancelled it. Try again, or use your password."
+	}
+	ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("current"))
+	if errors.Is(err, authkit.ErrBusy) {
+		return http.StatusServiceUnavailable, busyMessage
+	}
+	if err != nil || !ok {
+		time.Sleep(s.failedLoginDelay)
+		return http.StatusBadRequest, "Your password is wrong."
+	}
+	return 0, ""
+}
+
 // passkeyUsed records a passkey's use: its counter and when. A counter
 // that went backwards means a copy of the passkey may be in use, so it's
 // refused and audited.

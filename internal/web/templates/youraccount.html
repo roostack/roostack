@@ -279,15 +279,23 @@
     </li>
     <li>Enter the 6-digit code the app shows.</li>
   </ol>
-  <form method="post" action="{{$.Action}}">
+  <form method="post" action="{{$.Action}}" id="two-factor-form">
     <input type="hidden" name="secret" value="{{.Secret}}">
-    {{if .Change}}<label>Your password <input name="current" type="password" autocomplete="current-password" required></label>{{end}}
     <label>Code
       <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" required{{if not .Change}} autofocus{{end}}>
     </label>
-    <button type="submit">{{if .Change}}Use this app{{else}}Turn on{{end}}</button>
+    {{if .Passkey}}<div data-passkey-area>
+      <p class="error" role="alert" data-passkey-error hidden></p>
+      <p data-passkey-shown hidden><button type="button" class="passkey-button" data-passkey="/account/passkeys/options/confirm" data-form="two-factor-form"
+        data-failed="The passkey didn't work, or you cancelled it. Try again, or use your password.">{{icon "key"}} {{if .Change}}Use this app{{else}}Turn on{{end}} with your passkey</button></p>
+      <p class="or" data-passkey-shown hidden><span>or</span></p>
+    </div>{{end}}
+    {{if .Confirm}}<label>Your password <input name="current" type="password" autocomplete="current-password" required>
+      <small>To check it's you.</small></label>{{end}}
+    <button type="submit"{{if .Passkey}} class="secondary"{{end}}>{{if .Change}}Use this app{{else}}Turn on{{end}}</button>
     <a class="button secondary" href="/account/security">Cancel</a>
   </form>
+  {{if .Passkey}}<script src="/static/passkey.js" defer></script>{{end}}
   {{end}}
 </section>
 {{end}}
@@ -374,10 +382,12 @@
     {{if .Passkey}}<div data-passkey-area>
       <p class="error" role="alert" data-passkey-error hidden></p>
       <p data-passkey-shown hidden><button type="button" class="passkey-button" data-passkey="/account/passkeys/options/confirm" data-form="device-form"
-        data-failed="The passkey didn't work, or you cancelled it. Try again, or enter your code.">{{icon "key"}} {{if .ID}}Save{{else}}Add the device{{end}} with your passkey</button></p>
+        data-failed="The passkey didn't work, or you cancelled it. Try again, or {{if .NeedCode}}enter your code{{else}}use your password{{end}}.">{{icon "key"}} {{if .ID}}Save{{else}}Add the device{{end}} with your passkey</button></p>
       <p class="or" data-passkey-shown hidden><span>or</span></p>
     </div>{{end}}
     {{if .NeedCode}}<label>Your two-factor code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" class="acct-code" required>
+      <small>To check it's you, since this page can be reached from anywhere.</small></label>{{end}}
+    {{if .NeedPassword}}<label>Your password <input name="current" type="password" autocomplete="current-password" required>
       <small>To check it's you, since this page can be reached from anywhere.</small></label>{{end}}
     <button type="submit"{{if .Passkey}} class="secondary"{{end}}>{{if .ID}}Save{{else}}Add the device{{end}}</button>
     <a class="button secondary" href="/account/devices">Cancel</a>
