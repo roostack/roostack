@@ -2,7 +2,7 @@
 
 Every page is built from the tokens and components here. The gallery shows them all, in light and dark side by side:
 
-- In Roostack: **/design** (linked in the footer of every page).
+- In Roostack: **/design**, for anyone logged in (no page links to it).
 - In the repo: [docs/design/gallery.html](design/gallery.html). Open it straight in a browser; it links the real CSS files. It's generated from the same templates as `/design`, and a test fails if it's out of date. Regenerate it with:
 
   ```sh

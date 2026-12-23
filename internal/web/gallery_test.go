@@ -63,7 +63,8 @@ func TestGalleryPage(t *testing.T) {
 	if strings.Contains(body, `hx-get="/activity/gallery`) {
 		t.Error("activity examples must not poll")
 	}
-	if _, home := h.get("/"); !strings.Contains(home, `href="/design"`) {
-		t.Error("the UI should link to the design system")
+	// It's for whoever works on Roostack, so no page links to it.
+	if _, home := h.get("/"); strings.Contains(home, `href="/design"`) {
+		t.Error("the footer links everybody to the design system")
 	}
 }
