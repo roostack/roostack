@@ -211,8 +211,7 @@ func (s *Server) serverViews(r *http.Request) []serverView {
 	var wg sync.WaitGroup
 	for i, mc := range servers {
 		wg.Go(func() {
-			v := serverView{Server: mc, Reachable: mc.This || mc.Status.LastErr == nil ||
-				!strings.HasPrefix(mc.Status.LastErr.Error(), "Roostack can't reach")}
+			v := serverView{Server: mc, Reachable: mc.This || !mc.Unreached()}
 			n := s.Manager.NodeByID(mc.ID)
 			if n != nil && v.Reachable {
 				if b := n.Backups(); b != nil {
