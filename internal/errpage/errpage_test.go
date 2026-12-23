@@ -56,7 +56,7 @@ func TestPausedPage(t *testing.T) {
 		t.Fatalf("503.html doesn't start by choosing:\n%.300s", p)
 	}
 	offPage, rest, ok := strings.Cut(strings.TrimPrefix(p, off), "</html>"+blocked)
-	if !ok || !strings.Contains(offPage, "<h1>Turned off for now.</h1>") || !strings.Contains(offPage, tplService+" has been turned off for a while") {
+	if !ok || !strings.Contains(offPage, "<h1>Turned off for now.</h1>") || !strings.Contains(offPage, tplService+" is turned off until its owner turns it on again") {
 		t.Fatalf("the turned-off page:\n%.600s", offPage)
 	}
 	for _, leak := range []string{"Smiths", "roost.lab.example.com", "Try again", "<details>", "refresh"} {
@@ -83,7 +83,7 @@ func TestRefusedPage(t *testing.T) {
 	p := CaddyPages(`The Smiths' lab`, "https://roost.lab.example.com")["403.html"]
 	waf := `{{if eq (placeholder "http.vars.roostack_waf") "yes"}}`
 	i, j := strings.Index(p, waf+"<h1>"+fill(exploitPage.Headline)), strings.Index(p, "{{else}}<h1>"+fill(bannedPage.Headline))
-	if i < 0 || j < i || !strings.Contains(p, "<title>"+waf) || !strings.Contains(p, tplService+", because it looked like an attack") {
+	if i < 0 || j < i || !strings.Contains(p, "<title>"+waf) || !strings.Contains(p, "looked like an attack, so it was stopped before it reached "+tplService) {
 		t.Errorf("the two refusals:\n%s", p)
 	}
 	for _, leak := range []string{"Smiths", "roost.lab.example.com", ".Host", "http.request", "http.error.message", "Try again", "<details>"} {

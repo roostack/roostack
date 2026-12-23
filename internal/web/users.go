@@ -128,7 +128,7 @@ func (s *Server) targetUser(w http.ResponseWriter, r *http.Request) (*store.User
 	}
 	if u.ID == currentUser(r).ID {
 		s.renderUsers(w, r, http.StatusBadRequest, map[string]any{
-			"Error": "You can't change your own account here. Use the Account page for your password."})
+			"Error": "You can't change your own account here. Your password is under Your account."})
 		return nil, false
 	}
 	return u, true

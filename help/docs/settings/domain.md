@@ -165,13 +165,13 @@ changes records it created itself.
 **Settings → Where it is and DNS** shows whether devices at home can reach
 your services, and fixes are suggested when they can't:
 
-The record exists, but your home network's DNS won't return it
+The record exists, but your home network is blocking it
 :   Usually your router's **DNS rebinding protection**, which blocks
     answers that point at home addresses. Allow your domain in the router's
     settings (often called *rebind protection* or *private domain
     exceptions*).
 
-Your home network's DNS answers with another address
+Something on your home network is sending your address somewhere else
 :   Something on your network overrides your domain, such as Pi-hole,
     AdGuard, or a router setting. Point it at your server there, or remove
     the override.

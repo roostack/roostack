@@ -19,7 +19,7 @@ var ownPages = map[int]errpage.Page{
 	http.StatusForbidden: {Status: http.StatusForbidden, Scene: "pecking", Headline: "That's above your pecking order.",
 		Text: "Your account can't open this page. The lab's Owner can change what you can do."},
 	http.StatusInternalServerError: {Status: http.StatusInternalServerError, Scene: "scrambled", Headline: "Roostack scrambled that one.",
-		Text: "Something went wrong showing this page. The details are in Roostack's log; trying again often works."},
+		Text: "Something went wrong showing this page. Try again. If it keeps happening, the details are in Roostack's log."},
 }
 
 // errorPages shows the page for a plain-text 403, 404 or 500 (http.Error,
