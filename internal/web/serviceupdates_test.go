@@ -119,7 +119,7 @@ func TestServiceUpdateWithdrawn(t *testing.T) {
 	fm.svcUpdates = map[string]*manager.Update{"immich": {Service: "immich", Title: "Immich", From: "1.9.4-roostack.1", To: "1.9.5-roostack.1",
 		Kind: pkgspec.UpdatePatch, Policy: "notify"}}
 	_, body := h.get("/services/immich")
-	for _, want := range []string{"update it to 1.9.5, which the service registry offers instead", ">Update now</button>"} {
+	for _, want := range []string{"update it to 1.9.5, or", ">Update now</button>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("withdrawn page missing %q", want)
 		}

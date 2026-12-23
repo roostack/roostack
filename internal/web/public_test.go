@@ -384,8 +384,7 @@ func TestPublicAfterSetupPages(t *testing.T) {
 	fm.setup = map[string]manager.HookStatus{"vaultwarden": {Running: true}}
 	_, body := h.get("/services/vaultwarden")
 	for _, want := range []string{"Home only for now:", `<a href="#setup-status">it will be public once setup has finished</a>`,
-		"Roostack is keeping Vaultwarden private until then, since some apps belong to whoever reaches them first",
-		"and it will be public as soon as setup has finished."} {
+		"Vaultwarden will become public once that's done.", "Until then it's private so that nobody else can set it up first."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("service page missing %q", want)
 		}
@@ -394,7 +393,7 @@ func TestPublicAfterSetupPages(t *testing.T) {
 		t.Error("not public yet")
 	}
 	fm.setup["vaultwarden"] = manager.HookStatus{Failed: "exit status 1"}
-	if _, body := h.get("/services/vaultwarden"); !strings.Contains(body, "Roostack will keep Vaultwarden private until setup has finished") {
+	if _, body := h.get("/services/vaultwarden"); !strings.Contains(body, "Vaultwarden will stay private until setup has finished") {
 		t.Error("a failed setup says it stays private")
 	}
 	_, body = h.get("/services/vaultwarden/public/web")

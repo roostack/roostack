@@ -63,7 +63,7 @@
         <div class="seg-group" id="updates">
           <p class="field-label">Updates</p>
           {{segmented "updates" "How it updates" .UpdatePolicy (choice "notify" "Tell me") (choice "patch" "Fixes") (choice "minor" "Fixes and features") (choice "all" "Everything")}}
-          <p class="seg-panel hint seg-hint" data-seg="1">Updates will be shown on its page and under “Needs attention”, and you'll apply them.</p>
+          <p class="seg-panel hint seg-hint" data-seg="1">You'll see updates on its page and under “Needs attention”, and choose when to install them.</p>
           <p class="seg-panel hint seg-hint" data-seg="2">Roostack will install fix releases automatically after the nightly backup, and larger updates will be shown for you to apply.</p>
           <p class="seg-panel hint seg-hint" data-seg="3">Roostack will install fix and feature releases automatically after the nightly backup; not new major
             versions, which can change how it works.</p>
@@ -86,8 +86,8 @@
         <input id="service-title" name="title" value="{{.Service.Title}}" maxlength="60" required>
         <button type="submit" class="secondary">Rename</button>
       </form>
-      <p class="hint">This will change what it's called on your pages. Its name, <code>{{.Service.Name}}</code>, is used for its folders,
-        containers, and backups, so it will stay.</p>
+      <p class="hint">This will only change the name on your pages. Its folders, containers, and backups will still use
+        <code>{{.Service.Name}}</code>.</p>
     </section>
     {{with .Env}}{{template "env-card" .}}{{end}}
   </div>

@@ -55,7 +55,7 @@ func TestHeldService(t *testing.T) {
 	for _, want := range []string{
 		"<strong>Immich is stopped: its restore didn't finish.</strong> Its files were put back from the backup of Tue 20 Oct 03:00",
 		"<em>pg_restore: error: could not write to the database</em>",
-		"So Roostack will keep it stopped until you choose.", `href="/backups/restore/immich">See the restore's log`,
+		"stopped until you choose what to do.", `href="/backups/restore/immich">See the restore's log`,
 		`href="/backups/restore/immich?backup=backup%3An-0123456789%409a6817f7aaaa">Restore again…`,
 		"Put back Immich&#39;s data from before the restore, as it was at Thu 22 Oct 14:12? Immich will start again as it was before you restored it.",
 		`action="/services/immich/held/start"`, "Start it anyway",

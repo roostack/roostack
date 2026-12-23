@@ -36,7 +36,7 @@ func TestServiceMailCard(t *testing.T) {
 	h.server.Manager = mailPackages{fm}
 	fmail := &fakeMail{}
 	h.server.Mail = fmail
-	if _, body := h.get("/services/vaultwarden"); !strings.Contains(body, `id="email"`) || !strings.Contains(body, "has no email settings yet, because the lab can't send email") ||
+	if _, body := h.get("/services/vaultwarden"); !strings.Contains(body, `id="email"`) || !strings.Contains(body, "can't send email because the lab has no email set up") ||
 		!strings.Contains(body, "It emails sign-up links and two-factor codes.") || strings.Contains(body, "hasn't sent any email") {
 		t.Fatalf("not set up: %s", body)
 	}

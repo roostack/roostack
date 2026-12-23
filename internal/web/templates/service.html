@@ -24,8 +24,8 @@
   {{/* Turned off for a while (SPEC.md §6.3.5). */}}
   <div id="off" class="notice notice-warn" role="status">
     <p><strong>{{$t}} is turned off.</strong> {{with .By}}{{.}} turned it off{{else}}It was turned off from the server's command line{{end}} {{when .Since}},
-      and Roostack will keep it off until someone turns it on again.</p>
-    <p>Its data and settings are kept, and so is its last backup. Anyone who opens its address is getting a page saying it's turned off.</p>
+      and it will stay off until someone turns it on again.</p>
+    <p>Its data, settings, and last backup are kept. Its address is showing a page saying it's turned off.</p>
   </div>{{end}}
   {{with .Withdrawal}}{{$t := $.Service.Title}}
   {{/* The registry withdrew its version (SPEC.md §8.3.4). */}}
@@ -34,29 +34,29 @@
     <p><strong>Roostack stopped {{$t}} to protect your lab.</strong> The Roostack service registry says the version you have,
       {{.Version}}, is dangerous: <em>“{{.Reason}}”</em></p>
     <p>Everything {{$t}} keeps is still here, and so are its backups. Its addresses are off until it runs again.
-      {{- if .LastBackup}} Its database will keep running until one more backup has finished so that the backup has everything.{{end}}</p>
-    {{if $.Update}}<p><strong>What to do:</strong> update it to {{$.Update.ToApp}}, which the service registry offers instead{{if $.CanManage}}, or
+      {{- if .LastBackup}} Its database will keep running until one last backup has finished.{{end}}</p>
+    {{if $.Update}}<p><strong>What to do:</strong> update it to {{$.Update.ToApp}}{{if $.CanManage}}, or
       <a href="/services/{{$.Service.Name}}/remove">remove it</a>{{end}}.</p>{{template "update-form" $}}
     {{else}}<p><strong>What to do:</strong> wait for a fixed version, then update it{{if $.CanManage}}, or
-      <a href="/services/{{$.Service.Name}}/remove">remove it</a>{{end}}. If you understand the risk and need it now, you can start it again.</p>{{end}}
+      <a href="/services/{{$.Service.Name}}/remove">remove it</a>{{end}}. If you need it now and accept the risk, you can start it anyway.</p>{{end}}
     {{else if .StartedAnyway}}
     <p><strong>{{$t}} is running a version the service registry says is dangerous.</strong> The registry says {{.Version}}
       is dangerous: <em>“{{.Reason}}”</em> You started it anyway, so Roostack won't stop this version again.</p>
-    {{if $.Update}}<p><strong>What to do:</strong> update it to {{$.Update.ToApp}}, which the service registry offers instead{{if $.CanManage}}, or
+    {{if $.Update}}<p><strong>What to do:</strong> update it to {{$.Update.ToApp}}{{if $.CanManage}}, or
       <a href="/services/{{$.Service.Name}}/remove">remove it</a>{{end}}.</p>{{template "update-form" $}}
     {{else}}<p><strong>What to do:</strong> update it when a fixed version is out{{if $.CanManage}}, or
       <a href="/services/{{$.Service.Name}}/remove">remove it</a>{{end}}.</p>{{end}}
     {{else if eq .Level "stop"}}
     <p><strong>The service registry says this version of {{$t}} is dangerous.</strong> It says {{.Version}}: <em>“{{.Reason}}”</em>
       Roostack would stop it, but that's turned off in <a href="/settings/updates#registry">Settings → Updates</a>.</p>
-    {{if $.Update}}<p><strong>What to do:</strong> update it to {{$.Update.ToApp}}, which the service registry offers instead{{if $.CanManage}}, or
+    {{if $.Update}}<p><strong>What to do:</strong> update it to {{$.Update.ToApp}}{{if $.CanManage}}, or
       <a href="/services/{{$.Service.Name}}/remove">remove it</a>{{end}}.</p>{{template "update-form" $}}
     {{else}}<p><strong>What to do:</strong> update it when a fixed version is out{{if $.CanManage}}, or
       <a href="/services/{{$.Service.Name}}/remove">remove it</a>{{end}}.</p>{{end}}
     {{else if eq .Shown "warning"}}
     <p><strong>This version of {{$t}} has been withdrawn.</strong> The service registry says {{.Version}} shouldn't be used:
       <em>“{{.Reason}}”</em> It will keep running, but it can't be installed any more.</p>
-    {{if $.Update}}<p><strong>What to do:</strong> update it to {{$.Update.ToApp}}, which the service registry offers instead{{if $.CanManage}}, or
+    {{if $.Update}}<p><strong>What to do:</strong> update it to {{$.Update.ToApp}}{{if $.CanManage}}, or
       <a href="/services/{{$.Service.Name}}/remove">remove it</a>{{end}}.</p>{{template "update-form" $}}
     {{else}}<p><strong>What to do:</strong> update it when a fixed version is out{{if $.CanManage}}, or
       <a href="/services/{{$.Service.Name}}/remove">remove it</a>{{end}}.</p>{{end}}
@@ -102,7 +102,7 @@
       <form method="post" action="/services/{{$.Service.Name}}/public-anyway">
         <input type="hidden" name="advisory" value="{{$a.ID}}">
         <p class="hint">Only do this if you know {{$t}} isn't affected, or you're about to update it: anyone on the internet can try this problem.
-          It will be recorded in the history, and it will end when {{$t}}'s version changes.</p>
+          It will be recorded in History and last until {{$t}}'s version changes.</p>
         {{if $a.Exploited}}{{confirmSubmit (printf "Keep %s public anyway? Anyone on the internet will be able to try this security problem against it, and it's being used in attacks now." $t) "Keep it public anyway" "danger"}}
         {{- else}}{{confirmSubmit (printf "Keep %s public anyway? Anyone on the internet will be able to try this security problem against it." $t) "Keep it public anyway" "danger"}}{{end}}
       </form>
@@ -139,13 +139,13 @@
     {{else if .NoBackup}}
     <p><strong>{{$t}} is stopped: Roostack found no backup of it when it restored the lab,</strong> so it was restored without its files
       and database: <em>{{firstLine .Error}}</em>.</p>
-    <p>If it started now, {{$t}} would set itself up again as new, and its next backup would keep that. So Roostack will keep it
-      stopped until you choose: restore it from a backup you know has it, or start it anyway as new.</p>
+    <p>If it started now, {{$t}} would set itself up as new, and the next backup would save that. It will stay stopped until you
+      restore it from a backup that has it or start it as new.</p>
     {{else}}
     <p><strong>{{$t}} is stopped: its restore didn't finish.</strong> Its files were put back from the backup of {{.TakenText}}, but its
       database couldn't be loaded: <em>{{firstLine .Error}}</em>.</p>
-    <p>If it started now, {{$t}} would be running on files without the database that goes with them: it could lose track of what it
-      keeps, or offer to set itself up again for whoever opens it first. So Roostack will keep it stopped until you choose.</p>
+    <p>Without its database, {{$t}} could lose track of its files or let whoever opens it first set it up again. It will stay
+      stopped until you choose what to do.</p>
     <p><a href="/backups/restore/{{$.Service.Name}}">See the restore's log</a></p>
     {{end}}
     {{if $.IsOwner}}
@@ -154,9 +154,9 @@
       <p><a class="button" href="/services/{{$.Service.Name}}/move">Move it again…</a></p>
       {{else}}
       {{if .NoBackup}}<p><a class="button" href="{{.RestoreAgain $.Service.Name}}">Restore from a backup…</a><br>
-        <small class="hint">Choose a backup that has it, at another place your backups go, say.</small></p>
+        <small class="hint">Choose a backup that has it, perhaps from another backup place.</small></p>
       {{else}}<p><a class="button" href="{{.RestoreAgain $.Service.Name}}">Restore again…</a><br>
-        <small class="hint">Try the same backup again once the cause is fixed (a full disk, say), or an older one.</small></p>{{end}}
+        <small class="hint">Fix the cause first, such as a full disk, or choose an older backup.</small></p>{{end}}
       {{if .Kept}}<p>{{confirm (printf "/services/%s/held/put-back" $.Service.Name)
         (printf "Put back %s's data from before the restore, as it was at %s? %s will start again as it was before you restored it. The files from the backup will be kept, so you can try the restore again." $t .AtText $t)
         "Put back what was there…" "secondary"}}</p>{{end}}
@@ -212,17 +212,15 @@
   <div id="install-status" class="notice{{if .Failed}} notice-error{{else if slowStep .}} notice-warn{{end}}" role="status"
     {{if not .Failed}}hx-get="/services/{{$.Service.Name}}?installing=1" hx-trigger="every 3s" hx-select="#install-status" hx-swap="outerHTML"{{end}}>
     {{if .Failed}}<p><strong>Installing {{$.Service.Title}} didn't finish:</strong> {{.Failed}}</p>
-    <p>Roostack will try again the next time it applies a change or restarts{{if $.CanManage}}, or now with <em>Try again</em>{{end}}.
-      The details below say more.</p>
+    <p>Roostack will try again the next time it applies a change or restarts{{if $.CanManage}}, or now with <em>Try again</em>{{end}}.</p>
     {{if $.CanManage}}<form method="post" action="/services/{{$.Service.Name}}/setup/retry"><button type="submit">Try again</button></form>{{end}}
     {{else if slowStep .}}<p><strong>Still {{lowerFirst .Step.Title}}, for {{took .Step.Started .Step.Finished}}.</strong> That's longer than usual,
       {{with took .LogUpdated .Step.Finished}}but it's still going: its log last changed {{.}} ago.{{else}}but it's still going.{{end}}
-      A slow or busy connection can do this. If it fails, this page will say what went wrong.</p>
-    {{else}}<p><strong>Installing {{$.Service.Title}}.</strong> This usually takes a few minutes. You can leave this page: it will continue,
-      and the Services page shows how far it's got.</p>{{end}}
+      A slow or busy connection can cause this.</p>
+    {{else}}<p><strong>Installing {{$.Service.Title}}.</strong> This usually takes a few minutes. You can leave this page, and it will continue.</p>{{end}}
     {{template "install-steps" .}}
-    {{if and $.PublicAfterSetup (not .Failed)}}<p class="hint">Roostack is keeping {{$.Service.Title}} private until setup has finished,
-      since some apps belong to whoever reaches them first until they're set up, and it will be public as soon as setup has finished.</p>{{end}}
+    {{if and $.PublicAfterSetup (not .Failed)}}<p class="hint">{{$.Service.Title}} will become public once setup has finished.
+      Until then it's private so that nobody else can set it up first.</p>{{end}}
   </div>
   {{with $.InstallActivity}}
   <details class="activity-details">
@@ -236,20 +234,18 @@
   {{/* Polls this page but swaps only this notice, so forms aren't reset. */}}
   <p id="setup-status" class="notice" role="status" hx-get="/services/{{$.Service.Name}}" hx-trigger="every 5s"
     hx-select="#setup-status" hx-swap="outerHTML">
-    Finishing setup (for example, creating the administrator account). This can take a few minutes after installing.
-    {{- if $.PublicAfterSetup}} Roostack is keeping {{$.Service.Title}} private until then, since some apps belong to whoever reaches them first
-    until they're set up, and it will be public as soon as setup has finished.{{end}}</p>
+    Finishing setup, such as creating the administrator account. This can take a few minutes.
+    {{- if $.PublicAfterSetup}} {{$.Service.Title}} will become public once that's done. Until then it's private so that nobody else can set it up first.{{end}}</p>
   {{else if .Failed}}
   <div id="setup-status" class="notice notice-error" role="alert">
     <p><strong>Setup didn't finish.</strong> {{$.Service.Title}} is running, but a setup step failed:</p>
     <pre class="output">{{.Failed}}</pre>
-    {{if $.PublicAfterSetup}}<p>Roostack will keep {{$.Service.Title}} private until setup has finished, since some apps belong to whoever
-      reaches them first until they're set up.</p>{{end}}
+    {{if $.PublicAfterSetup}}<p>{{$.Service.Title}} will stay private until setup has finished so that nobody else can set it up first.</p>{{end}}
     <form method="post" action="/services/{{$.Service.Name}}/setup/retry"><button type="submit">Try again</button></form>
     {{with $.InstallFields}}
     <details{{if $.RetryError}} open{{end}}>
       <summary>Change what you entered, then try again</summary>
-      <p class="hint">If the error is about something you typed when installing (an invalid username, say), fix it here.</p>
+      <p class="hint">If the error is about something you typed, such as a username, fix it here.</p>
       {{with $.RetryError}}<p class="error" role="alert">{{.}}</p>{{end}}
       <form method="post" action="/services/{{$.Service.Name}}/setup/retry-with">
         {{range .}}
@@ -294,7 +290,7 @@
   {{with .SSO}}{{template "sso-card" .}}{{end}}
   {{with .MailCard}}<section class="card" id="email">
     <div class="card-head"><h2>Email</h2></div>
-    {{if not .Ready}}<p>{{$.Service.Title}} has no email settings yet, because the lab can't send email. Once an Owner sets it up in
+    {{if not .Ready}}<p>{{$.Service.Title}} can't send email because the lab has no email set up. Once an Owner sets it up in
       <a href="/settings/email">Settings → Email</a>, Roostack will restart {{$.Service.Title}} with a login of its own on the lab's mail server.</p>
     {{- else}}<p>{{$.Service.Title}} sends its email through Roostack, which gave it a login of its own.
       {{- if .ViaCloud}} Roostack passes it on through Roostack Cloud, only to the lab's people who have confirmed they want its email: email to anyone else won't be sent.
@@ -379,7 +375,7 @@
       {{if not .On}}<p><span class="dot dot-warn" aria-hidden="true"></span>Not blocked: requests that try a known exploit reach {{$.Service.Title}}.</p>
       {{else if .Unknown}}<p class="hint">Blocked, but CrowdSec isn't answering yet, so what it refused can't be shown.</p>
       {{else}}<span class="big-figure">{{.Count}}<small>refused this week</small></span>
-      <p class="hint">Requests from the internet that tried an exploit of a known vulnerability, refused before they reached {{$.Service.Title}}.</p>
+      <p class="hint">Requests from the internet that tried to use a known weakness, refused before they reached {{$.Service.Title}}.</p>
       {{with .Latest}}<ul class="plain">{{range .}}
         <li>{{or .What .Rule}}<br><small class="hint"><code>{{.Path}}</code> · {{when .At}} · from {{.From}}<br>Rule: {{.Rule}}</small></li>{{end}}
       </ul>{{end}}
@@ -497,8 +493,7 @@
       <details class="action"{{if or (eq .OpenAction "turn-off") .OffError}} open{{end}}>
         <summary>Turn it off for a while</summary>
         {{with .OffError}}<p class="error" role="alert">{{.}}</p>{{end}}
-        <p class="hint">For a service you don't need for now, or one you'd rather nobody used until you've looked at something.</p>
-        <p>Roostack will stop {{.Service.Title}} and turn its address off, and it will stay off, after restarts too, until you turn it on again here. Nothing will be deleted:</p>
+        <p>{{.Service.Title}} will stop and stay off, after restarts too, until you turn it on again here. Nothing will be deleted:</p>
         <ul>
           <li>its data and settings will stay as they are;</li>
           <li>its last backup will be kept, and backups won't take a new copy of its database while it's off;</li>
@@ -583,10 +578,10 @@
   {{if $u.Local}}<p>It's the version of your own package you added last, so nobody has reviewed it.</p>{{end}}
   {{with $u.Notes}}<ul>{{range .}}<li><strong>{{appVersion .Version}}:</strong> {{.Note}}</li>{{end}}</ul>{{end}}
   {{if $u.Blocked}}<p>{{$u.Blocked}}</p>
-  {{else if $u.NoBackups}}<p>{{.Service.Title}}'s server has no backups set up, so if the update changes its data there's no copy to go back to.
-    Roostack will still go back to {{$u.FromApp}} if {{$u.ToApp}} doesn't start properly.</p>
-  {{else}}<p>Roostack will back {{.Service.Title}} up first, download the new version while the old one keeps running, then switch over and check it works.
-    If it doesn't, Roostack will go back to {{$u.FromApp}}.{{if or $u.Notes (eq $u.Kind "major")}} Once {{.Service.Title}} has changed its data for
+  {{else if $u.NoBackups}}<p>{{.Service.Title}}'s server has no backups set up, so if the update changes its data, you won't be able to get the old data back.
+    If {{$u.ToApp}} doesn't start properly, Roostack will still go back to {{$u.FromApp}}.</p>
+  {{else}}<p>{{.Service.Title}} will be backed up first and checked after the update.
+    If it doesn't work, Roostack will go back to {{$u.FromApp}}.{{if or $u.Notes (eq $u.Kind "major")}} Once {{.Service.Title}} has changed its data for
     {{$u.ToApp}}, only that backup can take you back.{{end}}</p>{{end}}
   {{with .UpdateError}}<p class="error" role="alert">{{.}}</p>{{end}}
   {{template "update-form" .}}
@@ -598,7 +593,7 @@
     {{else if $u.Notes}}It has notes to read, so Roostack is waiting for you.
     {{else if $u.NewRisks}}It asks for more than the version it runs, so Roostack is waiting for the Owner.
     {{else if $u.NoBackups}}Automatic updates will wait until backups are set up.
-    {{else}}This is {{updateKind $u.Kind}}, which your choice doesn't apply by itself.{{end}}
+    {{else}}This is {{updateKind $u.Kind}}, which won't be installed automatically.{{end}}
     {{if .CanManage}}<a href="/services/{{.Service.Name}}/settings#updates">Change this</a>{{end}}</small></p>
 </div>
 {{else if .LastUpdate}}{{$r := .LastUpdate}}
