@@ -3,7 +3,7 @@
 **Single sign-on** gives everyone one account for the lab's services: the
 one they have for Roostack. They sign in once, on your lab's own sign-in
 page, and each service knows who they are. You choose who can use each
-service, and the sign-in page wears your lab's name, logo, and colours.
+service, and the sign-in page has your lab's name, logo, and colours.
 
 It's for services whose package says how to take it (the service's page
 says so). Your lab needs its address first: the sign-in page is at

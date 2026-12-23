@@ -36,9 +36,10 @@ come, with the full log under **Details**.
 The home page and **Services** will show which step it's on, and its
 address will become a link once it's running.
 
-On a brand-new server, the first install may also wait for Roostack's web
-proxy to finish building (once only, a few minutes). If a step takes much
-longer than usual, the page will say so and whether it's still moving.
+On a brand-new server, the first install may also wait a few minutes while
+Roostack downloads its web server, which happens once. If a step takes much
+longer than usual, the page will say so, and whether it's still making
+progress.
 
 ## Official and community services
 
