@@ -7,13 +7,13 @@
 </div>
 <section class="card narrow">
   {{if .Existing}}
-  <p>Roostack will delete its web address and stop checking that it answers. <strong>The existing service itself won't be changed:</strong> it will keep running where it is.</p>
+  <p>Its web address will be deleted, and Roostack will stop checking it. <strong>The service itself won't be changed</strong> and will keep running where it is.</p>
   {{else}}
   <p>{{.Package.Title}} will be stopped and removed from your lab.</p>
   <p><strong>Your data will be kept.</strong> It will stay in:</p>
   <ul>{{range .DataDirs}}<li><code>{{.}}</code></li>{{end}}</ul>
-  <p class="hint">Installing {{.Package.Title}} again later will use this data. It will be listed under
-    <a href="/services?removed=1#removed">Services → Removed, data kept</a>, where you can delete it.</p>
+  <p class="hint">Installing {{.Package.Title}} again later will use this data. You can delete it under
+    <a href="/services?removed=1#removed">Services → Removed, data kept</a>.</p>
   {{end}}
   {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
   <form method="post" action="/services/{{.Name}}/remove">

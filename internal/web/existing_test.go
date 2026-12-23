@@ -185,7 +185,7 @@ func TestExistingPage(t *testing.T) {
 		t.Errorf("restoring: %d", code)
 	}
 	_, body = h.get("/services/existing-nas/remove")
-	wantAll(t, "removing", body, "The existing service itself won't be changed:")
+	wantAll(t, "removing", body, "<strong>The service itself won't be changed</strong>")
 	wantNone(t, "removing", body, "Its data")
 
 	// Changing it.

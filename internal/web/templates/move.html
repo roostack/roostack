@@ -33,10 +33,10 @@
       <legend>How</legend>
       <label class="check"><input type="radio" name="way" value="copy" {{if eq $.Info.Suggested "copy"}}checked{{end}}>
         <span>Copy directly{{if eq $.Info.Suggested "copy"}} (suggested){{end}}
-          <small>Roostack will copy its data while it keeps running, then stop it for a final copy of what changed. Quickest when both servers are on the same network or the data is small.</small></span></label>
+          <small>It will keep running while its data is copied, then stop for a final copy of what changed. Quickest on the same network or with little data.</small></span></label>
       <label class="check"><input type="radio" name="way" value="backup" {{if eq $.Info.Suggested "backup"}}checked{{end}} {{if not $.Info.ViaBackup}}disabled{{end}}>
         <span>Through a backup{{if eq $.Info.Suggested "backup"}} (suggested){{end}}
-          <small>{{if $.Info.ViaBackup}}Roostack will back it up (only what changed since the last backup), stop it, and restore it on the new server. Better for lots of data or a slow link.
+          <small>{{if $.Info.ViaBackup}}It will be backed up, stopped, and restored on the new server. Better for a lot of data or a slow link.
             {{- else}}Available once {{$.Info.From.Name}}'s backups are set up through Roostack (its Backups page).{{end}}</small></span></label>
     </fieldset>
     <p class="hint">Its web address will stay the same. The old copy will stay on {{$.Info.From.Name}} until you delete it.</p>

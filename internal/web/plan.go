@@ -274,7 +274,7 @@ func (s *Server) backupPlan(r *http.Request, m serverRef, wizard bool) *planView
 		switch {
 		case n == 2 && p.Internet:
 			slot.Title, slot.Suggest = "Your main backup", "Suggested: online storage (such as Backblaze B2), or space at your own or a friend's lab. "+
-				"A disk on this server restores quickest, but goes if the server does."
+				"A disk on this server restores quickest, but you'd lose it with the server."
 		case n == 2:
 			slot.Title, slot.Suggest = "Your main backup", "Suggested: a drive at home, like a USB drive or a NAS. Restoring from it is quick."
 		case n > p.More:

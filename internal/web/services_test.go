@@ -1228,7 +1228,7 @@ func TestBackupOnTheSameDiskWarns(t *testing.T) {
 		t.Error("online storage isn't on the same disk")
 	}
 	fm.destination = "drive:system"
-	if _, body := h.get("/backups"); !strings.Contains(body, "if the disk fails or ransomware gets onto the server") {
+	if _, body := h.get("/backups"); !strings.Contains(body, "If the disk fails or ransomware gets onto the server") {
 		t.Error("a backup on this server's disk should warn")
 	}
 }

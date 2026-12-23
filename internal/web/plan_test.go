@@ -26,8 +26,8 @@ func TestPlanSafeFromRansomware(t *testing.T) {
 	fm.copies = []manager.BackupCopy{{Ref: "provider:1", Title: "Wasabi", Repository: "s3:https://s3.wasabisys.com/b/roostack/l/n"}}
 	_, body := h.get("/backups")
 	for _, want := range []string{`pill-warn plan-warn">` + safe,
-		"its backups here could be deleted too. Keep another backup it can&#39;t delete",
-		"it has the account&#39;s key. To protect them, turn on versioning",
+		"they could delete its backups here. Keep another backup they can&#39;t delete",
+		"they could delete its backups here. Turn on versioning",
 		"A backup safe from ransomware (optional)", "<strong>1 safe from ransomware.</strong>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("deletable plan missing %q", want)
@@ -146,7 +146,7 @@ func TestPlanB2KeyHelp(t *testing.T) {
 	fm.backupAccess = map[string]manager.Access{"provider:1": {B2: true, CanDelete: true}}
 	_, body := h.get("/backups")
 	const command = "b2 key create roostack listBuckets,listFiles,readFiles,writeFiles,deleteFiles,writeKeys,deleteKeys,listKeys"
-	for _, want := range []string{"it uses the account&#39;s key because the key Roostack was given can&#39;t make a key for each server", `href="/backups?key=provider:1#plan-key-3"`,
+	for _, want := range []string{"Give Roostack a Backblaze key that can make keys", `href="/backups?key=provider:1#plan-key-3"`,
 		">Change the key<", command, "b2 account authorize", "give them to Roostack\n  with Change the key",
 		"Then delete the old key under App Keys", "Suggested: give Roostack a Backblaze key that can make keys (see Backblaze)"} {
 		if !strings.Contains(body, want) {

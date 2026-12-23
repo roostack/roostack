@@ -596,7 +596,7 @@ func (lab *Lab) backups(ctx context.Context, m Server, n Node, owner bool, l *Li
 			where = m.Name
 		}
 		l.add(Item{Key: "backup-local-only:" + m.ID, Level: Warning,
-			Text: "Backups are only stored on " + where + ". Add a copy somewhere else to protect " +
+			Text: "Backups are only stored on " + where + ". Add one somewhere else to protect " +
 				"against theft, fire, or a failed disk.",
 			Link: link, LinkText: "Improve backups"})
 	}

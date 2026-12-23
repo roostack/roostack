@@ -151,13 +151,13 @@
     {{end}}{{end}}
     {{with .LastOK}}{{$w := whenParts .Finished}}
       <p class="backup-last"><span class="sr-only">Last backup: </span><span class="big-figure">{{index $w 1}}<small>{{index $w 0}}{{if stale .Finished}} <span class="error">(over 2 days ago)</span>{{end}}</small></span>
-        <span class="hint">The last backup: {{.FilesNew}} new or changed files, {{bytes .DataAdded}} added.</span></p>
+        <span class="hint">{{.FilesNew}} new or changed files, {{bytes .DataAdded}} added.</span></p>
     {{else}}
       <p class="error">No backup has finished yet.</p>
     {{end}}
     <p class="hint">Next backup: {{when .Next}}</p>
     {{if .LocalOnly}}
-      {{notice "warn" "Backups are only stored on this server. Add an off-site copy to protect against theft, fire, or a failed disk."}}
+      {{notice "warn" "Backups are only stored on this server. Add one somewhere else to protect against theft, fire, or a failed disk."}}
     {{end}}
   {{end}}
 </section>
@@ -435,7 +435,7 @@
         makes) can only be added to from here, so they protect against this, as do backups in online storage that keeps old versions with a
         key that can't erase them.</li>
     </ul>
-    <p>Roostack backs up every night to each backup below. Backups are encrypted and readable with your recovery key.
+    <p>Each backup below is updated every night and encrypted with your recovery key.
       Restores use the <strong>main backup</strong> first{{if not .Internet}}: it's best at home, where restoring is quickest{{end}}. Extra backups past
       the three are optional.</p>
   </details>
@@ -467,17 +467,17 @@
         {{else}}
         {{notice "warn" (printf "These backups are going through %s, which uses its connection twice: Roostack doesn't know where this server can reach %s directly. If both are on the same home network, set them both to At home; otherwise enter %s's address for direct links (host:port)." .Via .HostName .HostName) (printf "link=/servers#server-%s" .Host) "linkText=Set it on Servers"}}
         {{end}}{{end}}
-        {{if eq .Kind "system"}}{{notice "warn" "This backup is on the same disk as your data. It helps if something is deleted or changed by mistake, but if the disk fails or ransomware gets onto the server, your data and this backup will be lost together. Keep your other backups on a separate drive or away from home."}}
+        {{if eq .Kind "system"}}{{notice "warn" "This backup is on the same disk as your data, so it only helps if something is deleted or changed by mistake. If the disk fails or ransomware gets onto the server, you'll lose both. Keep your other backups on a separate drive or away from home."}}
         {{- else if and .Access.CanDelete .Access.B2}}
-        {{- $warn := "If this server were taken over, its backups here could be deleted too: it uses the account's key because the key Roostack was given can't make a key for each server. Give Roostack one that can, and every server backing up here will get a key of its own that can add backups but not delete them."}}
+        {{- $warn := "If someone took over this server, they could delete its backups here. Give Roostack a Backblaze key that can make keys, and each server will get its own, which can add backups but not delete them."}}
         {{- if .KeyAction}}{{notice "warn" $warn (printf "link=%s?key=%s#plan-key-%d" $.Plan.Back .Ref .Number) "linkText=Change the key"}}{{else}}{{notice "warn" $warn}}{{end}}
         <details class="plan-more">
           <summary>Tell me more</summary>
           {{template "b2-key-help" "change"}}
         </details>
         {{- else if and .Access.CanDelete .Access.Versioned (eq .Kind "online")}}{{notice "warn" "If this server were taken over, its backups here could be deleted too: the bucket keeps old versions, but the account's key, which every server here has, can erase them. Give Roostack a key that can't delete old versions (in AWS's terms, without s3:DeleteObjectVersion)."}}
-        {{- else if and .Access.CanDelete (eq .Kind "online")}}{{notice "warn" "If this server were taken over, its backups here could be deleted too: it has the account's key. To protect them, turn on versioning for the bucket with a rule that keeps old versions for 30 days, and give Roostack a key that can't delete old versions. Or use Backblaze B2, where Roostack will give each server a key that can't delete."}}
-        {{- else if .Access.CanDelete}}{{notice "warn" "If this server were taken over, its backups here could be deleted too. Keep another backup it can't delete: on another server, at a friend's lab, Roostack Cloud, or Backblaze B2."}}{{end}}
+        {{- else if and .Access.CanDelete (eq .Kind "online")}}{{notice "warn" "If someone took over this server, they could delete its backups here. Turn on versioning for the bucket, keep old versions for 30 days, and give Roostack a key that can't delete them. Or use Backblaze B2, where Roostack will give each server a key that can't delete."}}
+        {{- else if .Access.CanDelete}}{{notice "warn" "If someone took over this server, they could delete its backups here. Keep another backup they can't delete: on another server, at a friend's lab, in Roostack Cloud, or on Backblaze B2."}}{{end}}
         {{with .KeyChange}}{{activity .}}{{end}}
         {{with .Access}}{{if .HidesOnly}}<p class="hint">{{if .B2}}This server's key here can add backups but not erase them{{else}}The bucket keeps old versions, and the account's key can't erase them{{end}}; anything this server deletes is only hidden.</p>
         {{if lt .KeepsHidden 0}}<p class="hint">Roostack couldn't check how long this bucket keeps hidden files.</p>
