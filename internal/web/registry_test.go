@@ -32,7 +32,7 @@ func TestCatalogRegistry(t *testing.T) {
 	}
 
 	reg.status.Date = time.Now().Add(-20 * 24 * time.Hour)
-	if _, body := h.get("/catalog"); !strings.Contains(body, "doesn&#39;t know of fixes or withdrawn versions") ||
+	if _, body := h.get("/catalog"); !strings.Contains(body, "it may be missing fixes and warnings") ||
 		!strings.Contains(body, `href="/install/immich">Install`) {
 		t.Error("an old list should be offered with a warning")
 	}
@@ -199,7 +199,7 @@ func TestCatalogWaitingForRegistry(t *testing.T) {
 	reg := &fakeRegistry{on: true, status: registry.Status{Fetching: true}}
 	h.server.Registry = reg
 	_, body := h.get("/catalog")
-	if !strings.Contains(body, "This page will show them as soon as it has them") || !strings.Contains(body, `hx-get="/catalog/ready"`) {
+	if !strings.Contains(body, "It will appear here once Roostack has it") || !strings.Contains(body, `hx-get="/catalog/ready"`) {
 		t.Errorf("fetching:\n%s", body)
 	}
 	resp, err := h.client.Get(h.srv.URL + "/catalog/ready")

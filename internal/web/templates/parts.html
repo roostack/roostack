@@ -199,7 +199,6 @@
   {{else if .Managing}}
   <p class="hint">Roostack is managing DNS records at {{.Provider}}: {{.Record}} → {{.IP}}.</p>
   {{confirm "/dns/manage" (printf "Stop managing DNS records at %s? The records will stay as they are, but Roostack will stop updating them: if this server's address changes, %s won't find your services until you change %s at %s yourself." .Provider (or (and .Internet "visitors") "devices at home") .Record .Provider) "Stop managing DNS records" "secondary" "manage=off"}}
-  <p class="hint">Records will stay in place, and Roostack will just stop creating and updating them.</p>
   {{end}}
 </section>
 {{end}}
@@ -221,9 +220,9 @@
   <legend>Share attack reports with CrowdSec's community?</legend>
   <label class="check"><input type="radio" name="share" value="yes" checked>
     <span>Share them (recommended)<small>Only attackers' addresses and what they tried, never anything about you or your people.
-      In return, addresses others have seen attacking will be blocked before they try.</small></span></label>
+      In return, addresses that attacked other people will be blocked here too.</small></span></label>
   <label class="check"><input type="radio" name="share" value="no">
-    <span>Don't share<small>Blocking attacks will still work, but you won't get the community's list of attackers.</small></span></label>
+    <span>Don't share<small>Attacks will still be blocked, but without the community's list of attackers.</small></span></label>
 </fieldset>
 <p class="hint">You can change this later in Settings → Public access.</p>
 {{end}}
@@ -979,7 +978,7 @@
 <section class="card cta" aria-label="Migrating photos">
   <span class="cta-icon">{{icon "import"}}</span>
   <div class="cta-text"><h2>Moving from Google Photos or iCloud?</h2>
-    <p>Migrate your photos and videos into {{.Title}}, with their dates, places, and albums. Roostack will walk you through it.</p></div>
+    <p>Migrate your photos and videos into {{.Title}}, with their dates, places, and albums.</p></div>
   <div class="cta-actions"><a class="button" href="/services/{{.Name}}/photos">Migrate photos…</a>
     <form method="post" action="/services/{{.Name}}/photos/hide"><button type="submit" class="quiet">Hide</button></form></div>
 </section>

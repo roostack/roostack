@@ -1100,7 +1100,7 @@ func TestOwnSignInPages(t *testing.T) {
 	fm.ownSignIn = true
 	withSignIn(t, h, &fakeSSO{on: map[string]bool{"forgejo": true}})
 	_, body := h.get("/install/forgejo")
-	if !strings.Contains(body, "Protect it with your lab's sign-in page") || !strings.Contains(body, "won't sign them in") ||
+	if !strings.Contains(body, "Protect it with your lab's sign-in page") || !strings.Contains(body, "then to Forgejo with its own account") ||
 		strings.Contains(body, "Sign in with your lab's account") {
 		t.Errorf("the install form:\n%s", body)
 	}
