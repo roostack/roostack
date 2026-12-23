@@ -102,7 +102,7 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, action string, a
 		ok = res == codeOK
 	}
 	if !ok {
-		s.Log.Warn("wrong password or code", "for", action, "user", u.Username, "remote", r.RemoteAddr)
+		s.Log.Warn("wrong password or code", "for", action, "user", u.Username, "remote", visitorAddr(r))
 		time.Sleep(s.failedLoginDelay)
 		s.stepUps.mu.Lock()
 		s.stepUps.byUser[u.ID]++

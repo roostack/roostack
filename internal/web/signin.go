@@ -424,8 +424,8 @@ func (s *Server) signInSubmit(w http.ResponseWriter, r *http.Request) {
 		if known {
 			who = u.Username
 		}
-		s.Log.Warn("failed sign-in", "user", who, "remote", r.RemoteAddr)
-		s.Store.Audit(ctx, nil, "failed sign-in", who+" on the sign-in page from "+r.RemoteAddr)
+		s.Log.Warn("failed sign-in", "user", who, "remote", visitorAddr(r))
+		s.Store.Audit(ctx, nil, "failed sign-in", who+" on the sign-in page from "+visitorAddr(r))
 		var acct *store.User
 		if known {
 			acct = u

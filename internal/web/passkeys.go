@@ -344,8 +344,8 @@ func (s *Server) passkeyUsed(r *http.Request, pu *passkeyUser, cred *webauthn.Cr
 // passkeyRefused logs a passkey that didn't work, and audits it without
 // naming an account unless the person was already known.
 func (s *Server) passkeyRefused(r *http.Request, u *store.User, err error) {
-	s.Log.Warn("passkey refused", "remote", r.RemoteAddr, "err", err)
-	s.Store.Audit(r.Context(), u, "failed passkey", "from "+r.RemoteAddr)
+	s.Log.Warn("passkey refused", "remote", visitorAddr(r), "err", err)
+	s.Store.Audit(r.Context(), u, "failed passkey", "from "+visitorAddr(r))
 }
 
 // passkeyConfirmed reports whether a confirmed it's them in the last few

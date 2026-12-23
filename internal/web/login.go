@@ -46,11 +46,7 @@ type pendingLogin struct {
 // (passwordTries) and tells the lab's Owners when an account (u, nil for
 // none) has had passwordWarnTries in a day.
 func (s *Server) wrongPassword(r *http.Request, username string, u *store.User) {
-	addr, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		addr = r.RemoteAddr
-	}
-	day, addrs := s.passwordTries.fail(username, addr, time.Now())
+	day, addrs := s.passwordTries.fail(username, visitorAddr(r), time.Now())
 	if day > 0 && u != nil {
 		s.Store.Audit(r.Context(), u, attention.AuditPasswordGuesses, fmt.Sprintf("%d times today, from %d %s", day, addrs,
 			map[bool]string{true: "address", false: "addresses"}[addrs == 1]))
@@ -115,8 +111,8 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		if known {
 			who = u.Username
 		}
-		s.Log.Warn("failed login", "user", who, "remote", r.RemoteAddr)
-		s.Store.Audit(r.Context(), nil, "failed login", who+" from "+r.RemoteAddr)
+		s.Log.Warn("failed login", "user", who, "remote", visitorAddr(r))
+		s.Store.Audit(r.Context(), nil, "failed login", who+" from "+visitorAddr(r))
 		s.wrongPassword(r, username, u)
 		time.Sleep(s.failedLoginDelay)
 		w.WriteHeader(http.StatusUnauthorized)
@@ -252,7 +248,7 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if res != codeOK {
-			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", r.RemoteAddr)
+			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", visitorAddr(r))
 			time.Sleep(s.failedLoginDelay)
 			if res == codeLocked {
 				s.Store.Audit(r.Context(), u, attention.AuditLocked, "at login")
@@ -370,19 +366,28 @@ func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u *store.Use
 	}
 }
 
+// visitorAddr is the address a request came from. Caddy passes requests on
+// from this server's own address and puts the visitor's last in
+// X-Forwarded-For (it trusts no proxies in front of it), so the header
+// counts only on a request from this server.
+func visitorAddr(r *http.Request) string {
+	if fromLoopback(r) {
+		fwd := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		if ip := strings.TrimSpace(fwd[len(fwd)-1]); ip != "" {
+			return ip
+		}
+	}
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return ip
+}
+
 // deviceDescription says where a login came from: the address, and the
 // browser and system as the browser names them.
 func deviceDescription(r *http.Request) string {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
-	if fromLoopback(r) {
-		if fwd := strings.Split(r.Header.Get("X-Forwarded-For"), ","); fwd[0] != "" {
-			ip = strings.TrimSpace(fwd[len(fwd)-1])
-		}
-	}
-	return "from " + ip + ", " + deviceName(r.UserAgent())
+	return "from " + visitorAddr(r) + ", " + deviceName(r.UserAgent())
 }
 
 // deviceName is the browser and system as a browser names them, shortened:

@@ -257,12 +257,12 @@ func (s *Server) pagesCallback(w http.ResponseWriter, r *http.Request) {
 			// Going again is safe, as the sign-in page will hand over
 			// whoever is signed in there in this browser, and it won't ask
 			// an Owner or Admin who has just confirmed (pagesConfirmFor).
-			s.Log.Info("starting the trip to the sign-in page again: its cookie had gone", "remote", r.RemoteAddr)
+			s.Log.Info("starting the trip to the sign-in page again: its cookie had gone", "remote", visitorAddr(r))
 			redirect(w, r, pathPagesStart+"?"+url.Values{"next": {h.next}, "again": {"1"}}.Encode())
 			return
 		}
-		s.Log.Warn("refused a sign-in from the sign-in page", "remote", r.RemoteAddr)
-		s.Store.Audit(ctx, nil, "failed login", "a link from the sign-in page that didn't work, from "+r.RemoteAddr)
+		s.Log.Warn("refused a sign-in from the sign-in page", "remote", visitorAddr(r))
+		s.Store.Audit(ctx, nil, "failed login", "a link from the sign-in page that didn't work, from "+visitorAddr(r))
 		w.WriteHeader(http.StatusBadRequest)
 		s.renderLogin(w, r, map[string]any{"Error": "Signing in through the sign-in page didn't work: the link was too old " +
 			"or opened in another browser. Try again or log in here."})
@@ -420,7 +420,7 @@ func (s *Server) signInConfirm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if res != codeOK {
-			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", r.RemoteAddr)
+			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", visitorAddr(r))
 			time.Sleep(s.failedLoginDelay)
 			if res == codeLocked {
 				s.Store.Audit(ctx, u, attention.AuditLocked, "opening Roostack's pages from the sign-in page")
@@ -429,7 +429,7 @@ func (s *Server) signInConfirm(w http.ResponseWriter, r *http.Request) {
 			}
 			msg := usedCodeMessage
 			if res == codeWrong {
-				s.Store.Audit(ctx, u, "failed sign-in", "a wrong code opening Roostack's pages from "+r.RemoteAddr)
+				s.Store.Audit(ctx, u, "failed sign-in", "a wrong code opening Roostack's pages from "+visitorAddr(r))
 				msg = "That code didn't work. Check your authenticator app and try again."
 			}
 			s.renderSignIn(w, r, http.StatusUnauthorized, s.confirmView(r, sess, trip, msg))
@@ -445,8 +445,8 @@ func (s *Server) signInConfirm(w http.ResponseWriter, r *http.Request) {
 			s.Log.Error("verify password", "user", u.Username, "err", err)
 		}
 		if !ok {
-			s.Log.Warn("failed sign-in", "user", u.Username, "remote", r.RemoteAddr)
-			s.Store.Audit(ctx, u, "failed sign-in", "a wrong password opening Roostack's pages from "+r.RemoteAddr)
+			s.Log.Warn("failed sign-in", "user", u.Username, "remote", visitorAddr(r))
+			s.Store.Audit(ctx, u, "failed sign-in", "a wrong password opening Roostack's pages from "+visitorAddr(r))
 			time.Sleep(s.failedLoginDelay)
 			s.renderSignIn(w, r, http.StatusUnauthorized, s.confirmView(r, sess, trip, "Wrong password."))
 			return
