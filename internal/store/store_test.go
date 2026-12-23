@@ -2,13 +2,17 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"roostack.cloud/roostack/internal/usererr"
 )
 
 func open(t *testing.T) *Store {
@@ -19,6 +23,71 @@ func open(t *testing.T) *Store {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s
+}
+
+// databaseAt makes a database at path with these statements and version.
+func databaseAt(t *testing.T, path string, statements []string, version int) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := (&Store{db: db}).step(statements, version); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// databaseVersion reads the version of the database at path.
+func databaseVersion(t *testing.T, path string) (version int) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	return version
+}
+
+// TestOpenAtSchemaVersion: a database at the schema's own version keeps its
+// data, and gets the migrations since.
+func TestOpenAtSchemaVersion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	databaseAt(t, path, append(slices.Clone(schema),
+		`INSERT INTO settings (key, value) VALUES ('lab.id', 'lab-0123456789')`), schemaVersion)
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, err := s.LabID(context.Background()); err != nil || id != "lab-0123456789" {
+		t.Errorf("lab ID after opening: %q %v", id, err)
+	}
+	if _, err := s.RemovedServices(context.Background()); err != nil { // the first migration's table
+		t.Errorf("after the migrations: %v", err)
+	}
+	s.Close()
+	if v := databaseVersion(t, path); v != schemaVersion+len(migrations) {
+		t.Errorf("version after opening: %d", v)
+	}
+}
+
+// TestOpenRefusesOlderDatabase: a database from before the schema's version
+// is from a development version and needs a fresh install. It's left as it
+// was.
+func TestOpenRefusesOlderDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "older.db")
+	databaseAt(t, path, nil, 30)
+	_, err := Open(path)
+	var fe *usererr.Error
+	if !errors.As(err, &fe) || !strings.Contains(fe.Msg, "fresh install") || !strings.Contains(fe.Msg, "version 30") {
+		t.Fatalf("opening a database at version 30: %v", err)
+	}
+	if v := databaseVersion(t, path); v != 30 {
+		t.Errorf("the refused database's version: %d", v)
+	}
 }
 
 func TestUsersAndSessions(t *testing.T) {
