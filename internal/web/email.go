@@ -218,8 +218,8 @@ func (s *Server) emailTestSubmit(w http.ResponseWriter, r *http.Request) {
 		name = "your lab"
 	}
 	err := s.Mail.Send(r.Context(), mail.Message{To: []string{to}, Subject: "Roostack test email",
-		Body: "This is a test email from Roostack, for " + name + ".\n\n" +
-			"It worked: Roostack can send email through this server. Nothing else to do.\n"})
+		Body: "This is a test email from Roostack for " + name + ".\n\n" +
+			"If you're reading it, email is working.\n"})
 	if err != nil {
 		msg := "Couldn't send it: " + err.Error()
 		if m, ok := usererr.Message(err); ok {

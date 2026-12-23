@@ -118,7 +118,7 @@ func TestNotDeletedRecords(t *testing.T) {
 	if _, body := h.get("/settings/public"); !strings.Contains(body, `id="not-deleted"`) || !strings.Contains(body, "<code>photos.lab.example.com</code>") {
 		t.Error("public access: the record left")
 	}
-	if _, body := h.get("/partials/home"); !strings.Contains(body, "couldn&#39;t delete the DNS record of an address that isn&#39;t public any more") {
+	if _, body := h.get("/partials/home"); !strings.Contains(body, "couldn&#39;t delete the DNS record of an address that&#39;s no longer public") {
 		t.Error("home: the record left")
 	}
 }

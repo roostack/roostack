@@ -134,8 +134,8 @@ func (lab *Lab) cloudRefused(l *List) {
 		host := strings.Join(c.Hosts, " and ")
 		switch c.State {
 		case cloudapi.NameOwnPackage:
-			item.Text = c.Title + " is staying private: Roostack Cloud only allows public access through free roost.ac names for services from the registry, and " +
-				c.Title + " is from one of your own packages. Roostack will make " + host + " public by itself once your account is approved, or you can use your own domain."
+			item.Text = c.Title + "  is staying private. On free roost.ac names, Roostack Cloud only allows public access for services from the registry, and  " +
+				c.Title + " is from one of your own packages. Roostack will make " + host + " public once your account is approved, or you can use your own domain."
 		case cloudapi.NameNeedsApproval:
 			item.Text = c.Title + " is staying private: Roostack Cloud only allows public access for it through roost.ac for approved accounts. " +
 				"Roostack will make " + host + " public by itself once your account is approved."

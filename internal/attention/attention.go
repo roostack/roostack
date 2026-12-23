@@ -102,8 +102,8 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 	if owner {
 		for _, e := range lab.Manager.EndingStorages(ctx) {
 			l.add(Item{Key: "ending-storage:" + e.HostName, Level: Warning,
-				Text: e.HostName + " has stopped storing your backups. What's there will be deleted on " +
-					e.DeleteOn.Local().Format("2 January") + ": send them somewhere else.",
+				Text: e.HostName + " has stopped storing your backups, and will delete them on " +
+					e.DeleteOn.Local().Format("2 January") + ". Choose another place for them.",
 				Link: "/backups#destination", LinkText: "Choose where backups go"})
 		}
 		// Another lab moving this lab's backups to a new server of its
@@ -112,12 +112,12 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 		for _, mv := range lab.Manager.MovingStorages(ctx) {
 			if mv.Moved.IsZero() {
 				l.add(Item{Key: "moving-storage:" + mv.HostName, Level: Warning,
-					Text: mv.HostName + " is moving your backups to a new server. Your backups there will carry on as usual, " +
-						"and Roostack will switch to the new server by itself once they've moved."})
+					Text: mv.HostName + " is moving your backups to a new server. They'll continue as usual, " +
+						"and Roostack will switch to the new server once they've moved."})
 				continue
 			}
 			l.add(Item{Key: "moved-storage:" + mv.HostName, Level: Info,
-				Text: "Your backups at " + mv.HostName + " are on its new server now: Roostack switched to it (" + mv.Endpoint + ")."})
+				Text: "Your backups at " + mv.HostName + " have moved to its new server (" + mv.Endpoint + ")."})
 		}
 	}
 	if owner {
@@ -434,8 +434,8 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 		st := lab.DNS.Status()
 		if len(st.NotDeleted) > 0 {
 			l.add(Item{Key: "dns-not-deleted", Level: Warning,
-				Text: "Roostack couldn't delete the DNS record of an address that isn't public any more, so it still " +
-					"points at your home. Roostack will keep trying.",
+				Text: "Roostack couldn't delete the DNS record of an address that's no longer public. It still " +
+					"points at your lab, and Roostack will keep trying.",
 				Link: "/settings/public#not-deleted", LinkText: "View"})
 		}
 		switch o := st.Old; {
@@ -612,7 +612,7 @@ func (lab *Lab) hostUpdates(ctx context.Context, m Server, n Node, l *List) {
 	if c, ok := lab.HostChecks.Get(ctx, m.ID, u); ok && c.Any() && !c.Known {
 		l.add(Item{Key: "host-changes:" + m.ID, Level: Warning,
 			Text: "Changes Roostack didn't make" + m.on() + ": " + hostChangesText(c) +
-				". They can stop updates or the firewall from working as Roostack expects.",
+				". They can stop updates or the firewall working.",
 			Link: m.updates() + "#host-changes", LinkText: "See the changes"})
 	}
 	if last, err := u.Last(ctx); err == nil && last != nil && !last.OK {
@@ -792,7 +792,7 @@ func (lab *Lab) registry(l *List) {
 	text := "Roostack can't get the list of services from the service registry, so you can't install services."
 	if st.Serial != 0 {
 		text = "Roostack's list of services is from " + words.When(st.Date) +
-			": it hasn't been able to get a newer one, so it doesn't know of fixes or withdrawn versions since."
+			". It can't get a newer one, so it may be missing fixes and warnings."
 	}
 	l.add(Item{Key: "registry-stale", Level: Warning, Text: text, Link: "/settings/updates#registry", LinkText: "See why"})
 }

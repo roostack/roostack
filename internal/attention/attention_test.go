@@ -451,7 +451,7 @@ func TestMovingStorage(t *testing.T) {
 	}
 	fm.moving = []manager.MovingStorage{{HostName: "Mum's lab", Moved: time.Now(), Endpoint: "198.51.100.4:51821"}}
 	it = find(lab.For(ctx, owner()), "moved-storage:Mum's lab")
-	if it == nil || it.Level != Info || !strings.Contains(it.Text, "on its new server now") || !strings.Contains(it.Text, "198.51.100.4:51821") {
+	if it == nil || it.Level != Info || !strings.Contains(it.Text, "have moved to its new server") || !strings.Contains(it.Text, "198.51.100.4:51821") {
 		t.Errorf("moved: %+v", it)
 	}
 }

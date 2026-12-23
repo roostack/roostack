@@ -1279,7 +1279,7 @@ func TestServerDiskSpace(t *testing.T) {
 	}
 	// 55 GB still to come of 55 GB free reaches into the 10 GB kept free.
 	fm.guests[0].Quota = 60 * units.GB
-	if _, body := h.get("/partials/home"); !strings.Contains(body, "Space promised to other labs now takes some of what&#39;s kept free on this server&#39;s disk") {
+	if _, body := h.get("/partials/home"); !strings.Contains(body, "Space promised to other labs is cutting into what&#39;s kept free on this server&#39;s disk") {
 		t.Error("promised space reaching into the headroom")
 	}
 	fm.guests[0].Quota = 45 * units.GB

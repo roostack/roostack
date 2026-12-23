@@ -48,8 +48,7 @@ func VitalsText(p vitals.Problem, titles map[string]string, now time.Time) strin
 	for_ := words.RoughDuration(now.Sub(p.Since))
 	switch p.Kind {
 	case vitals.LowMemory:
-		t := fmt.Sprintf("%s is low on memory: it has had less than 10%% of its memory free for %s, so its services may slow down, "+
-			"or the system may stop one to free some.", p.Name, for_)
+		t := fmt.Sprintf("%s is low on memory: less than 10%% has been free for %s. Its services may slow down or stop.", p.Name, for_)
 		if len(v.Services) > 0 && v.Services[0].Service != "" {
 			s := v.Services[0].Service
 			t += fmt.Sprintf(" %s is using the most (%s).", cmp.Or(node.OwnTitle(s), titles[s], s), units.Bytes(v.Services[0].Memory))
