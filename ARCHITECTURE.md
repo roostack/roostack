@@ -266,4 +266,4 @@ Installing or removing a service from the UI only changes desired state (an inst
 
 ## Not built yet
 
-The main pieces still to come: an SFTP backup destination, and moving the controller and failover between servers. See [TASKS.md](TASKS.md) for everything, by phase.
+The main pieces still to come: an SFTP backup destination, and automatic failover, so that a server takes over the lab by itself when the controller dies. See [TASKS.md](TASKS.md) for everything, by phase.

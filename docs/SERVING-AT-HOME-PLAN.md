@@ -2,7 +2,7 @@
 
 **Decided (2026-12-21), the maintainer:** 1A, 2A, 4A, 5a and 5b as recommended; 6 as a setting, on by default (below). Built the same day: SPEC.md §10.5, "At home with the controller in the cloud".
 
-A design for the maintainer to decide on, before any code. It extends "Serving directly", phase 2 (SPEC.md §10.5), so that a server at home serves its private routes to devices on its home network even when the lab's controller is a cloud server. Nothing is built yet.
+A design for the maintainer to decide on, before any code. It extends "Serving directly", phase 2 (SPEC.md §10.5), so that a server at home serves its private routes to devices on its home network even when the lab's controller is a cloud server. (This was written before the decision above.)
 
 ## Why
 

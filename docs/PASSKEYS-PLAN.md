@@ -1,6 +1,6 @@
 # Passkeys (plan, 2026-11-19)
 
-**Asked by the maintainer (2026-11-19):** begin building passkey support, for Roostack's own pages and the sign-in page at `my.<domain>`. SPEC §5 says "Passkeys later", and §5.2's "Signing in" names `go-webauthn` as the module to agree when they come. Nothing is built yet: this is the design, the choice of dependency, and a mock-up, for the maintainer to approve before any code. The questions are at the end.
+**Asked by the maintainer (2026-11-19):** begin building passkey support, for Roostack's own pages and the sign-in page at `my.<domain>`. SPEC §5 says "Passkeys later", and §5.2's "Signing in" names `go-webauthn` as the module to agree when they come. This is the design, the choice of dependency, and a mock-up, as put to the maintainer before any code. The questions are at the end.
 
 The mock-up is in [docs/mockups/passkeys](mockups/passkeys/README.md).
 

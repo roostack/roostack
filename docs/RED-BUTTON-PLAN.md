@@ -1,8 +1,7 @@
 # Taking services off the internet quickly: the "big red button" (2026-10-22)
 
-**Decided by the maintainer the same day. Not built:** building waits until the code-quality
-review is completely finished (the maintainer, 2026-10-22). The short version
-is SPEC.md §6.16; this document has the reasoning, the formats and the
+**Decided by the maintainer the same day. Partly built** (from 2026-10-23): TASKS.md
+says what's left. The short version and what's built are in SPEC.md §6.16; this document has the reasoning, the formats and the
 questions with their answers (§12). Where the text below says
 "proposed" or "recommended", §12 says what was chosen. Mock-ups are in [docs/mockups/red-button/](mockups/red-button/README.md).
 

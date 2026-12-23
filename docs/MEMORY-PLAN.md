@@ -1,6 +1,6 @@
 # Keeping Roostack responsive when memory runs short (proposal, 2026-11-19)
 
-A proposal for the maintainer: nothing here is built yet. The questions are at the end.
+**Built** (2026-11-19 to 21): SPEC.md, "Memory: Roostack stays quick when the services fill the server", is the record. What follows is the proposal as it was put to the maintainer, with their answers at the end.
 
 ## The problem
 

@@ -1,6 +1,8 @@
 # Handing the controller to another server (plan, 2026-11-30)
 
-A design for the maintainer to decide on: a planned hand-over first, then promotion from a node's replica on the same machinery (TASKS.md, Phase 2; SPEC.md §10.1). Nothing is built yet.
+**Built** (2026-11-30 to 2026-12-13): SPEC.md §10.1 is the record of what was built.
+
+The design as it was put to the maintainer: a planned hand-over first, then promotion from a node's replica on the same machinery.
 
 **Decided (2026-11-30), the maintainer:** 1A (the job moves), 2A (`100.96.0.1` moves with it), 3A (an epoch from the lab's certificate authority), and 5B (between home and the internet from the start). Decisions 4 and 6 as proposed below (the maintainer, 2026-11-30). **Decided (2026-12-01):** the lab's DNS server and VPN stay on the old controller (home devices and the router know them by its address; Settings can move them later), and a router's port forward for public services is named and confirmed before the switch. **Changed (2026-12-01), the maintainer: decision 2 is now "each server keeps its own address".** Backup repositories on a server's disk are reached at that server's address (`rest:http://100.96.0.2:8000/…`, in the controller's database and each server's lab.yaml), which the swap would have broken. So `100.96.0.1` is a second address on whichever server runs the lab (beside its own, which its store keeps using), and only the lab's first controller, whose own address was `100.96.0.1`, takes a free one; backups at its store follow it there. Its own-disk backups (a local folder only the controller could reach) become a store on it, with the same files; a drive or another folder stops the hand-over until the Owner chooses another place. Replicas come with promotion, but the state copy is built once for both ("What I'd build first", step 2).
 
