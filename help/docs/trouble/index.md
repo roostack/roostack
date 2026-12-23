@@ -83,9 +83,35 @@ what went wrong. Visitors from outside see only the picture and the words.
 ## Other problems
 
 - [Locked out](locked-out.md): a forgotten password or a lost phone.
-- [Restore a whole lab](restore-lab.md): the server died or was lost.
+- [Restore a whole lab](restore-lab.md): your lab's only server died or was
+  lost.
 - [Files removed from backups](backup-junk.md): junk a server added.
 - A service's data is broken: [Get something back](../backups/restore.md).
+
+### Nothing opens
+
+If Roostack's page and your services don't load at all, and you don't see a
+[chicken](#a-service-shows-a-chicken-instead-of-itself):
+
+1. Check that the server is switched on, its network cable is in, and your
+   router is up.
+2. At home, check that your device is on the same network as the server,
+   such as your home Wi-Fi rather than mobile data.
+3. If only the names don't open, see [Reaching your services from
+   home](../settings/domain.md#reaching-your-services-from-home).
+
+### It works at home but not away
+
+A private service only opens at home or over your [lab's
+VPN](../settings/vpn.md). For a service you've [made
+public](../services/public.md), see [If it doesn't
+work](../services/public.md#if-it-doesnt-work).
+
+### The server that runs your lab is gone
+
+If your lab has other servers, you can [run the lab from one of
+them](../servers/gone.md#when-the-server-that-runs-the-lab-is-gone). Try that
+before restoring the whole lab from its backups.
 
 ??? note "For technical users"
 
