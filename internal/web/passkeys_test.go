@@ -391,6 +391,21 @@ func TestPasskeyConfirmsNewWaysIn(t *testing.T) {
 	}
 }
 
+// When too many passwords are being checked at once, adding a passkey says
+// so, not that the password is wrong.
+func TestPasskeyAddBusy(t *testing.T) {
+	h := newHarness(t, "")
+	srv, c := withSignIn(t, h, &fakeSSO{})
+	h.server.Domain = "lab.example.com"
+	addPerson(t, h.store, "ali", "member")
+	call(t, srv, c, "POST", signInHost, "/sign-in", url.Values{"username": {"ali"}, "password": {"a long password"}, "next": {"/"}})
+	h.server.verifyPassword = func(string, string) (bool, error) { return false, authkit.ErrBusy }
+	resp, body := call(t, srv, c, "POST", signInHost, "/account/passkeys/confirm", url.Values{"current": {"a long password"}})
+	if resp.StatusCode != http.StatusServiceUnavailable || !strings.Contains(body, busyMessage) || strings.Contains(body, "Your password is wrong") {
+		t.Errorf("while busy: %d\n%s", resp.StatusCode, body)
+	}
+}
+
 // The setup wizard's two-factor step sends an Owner who has a passkey to
 // Your account, which asks them to confirm it's them.
 func TestWizardTwoFactorWithPasskey(t *testing.T) {

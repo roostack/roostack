@@ -409,7 +409,12 @@ func (s *Server) passkeyAddConfirm(w http.ResponseWriter, r *http.Request, a *ac
 			return
 		}
 	} else {
-		if ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("current")); err != nil || !ok {
+		ok, err := s.verifyPassword(u.PasswordHash, r.FormValue("current"))
+		if errors.Is(err, authkit.ErrBusy) {
+			s.renderPasskeyAdd(w, r, a, http.StatusServiceUnavailable, busyMessage)
+			return
+		}
+		if err != nil || !ok {
 			time.Sleep(s.failedLoginDelay)
 			s.renderPasskeyAdd(w, r, a, http.StatusUnauthorized, "Your password is wrong.")
 			return
