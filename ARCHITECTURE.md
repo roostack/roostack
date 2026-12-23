@@ -157,6 +157,7 @@ Grouped by layer, from the commands down. Sub-packages that exist only for tests
 |---|---|
 | `internal/setup` | The first-run wizard's logic (SPEC.md §6.3.2): where the lab is, the time zone, SSH access, the lab's address with its DNS provider's login or a roost.ac name, the backup destination, and the recovery key, checked and saved step by step; Settings reuses it to change them |
 | `internal/sso` | The identity provider for single sign-on (SPEC.md §5.2), standard library only: signing keys and ID tokens, the OIDC code flow (discovery, authorise, token, userinfo, refresh), and forward auth's check, hand-off, and per-address cookie. Its pages are `internal/web` (`signin.go`); people, groups, and who may use each service are `internal/store` (`sso.go`) |
+| `internal/mailrelay` | The lab's own small mail server for its services (SPEC.md §6.13): it runs on the controller and passes each service's email on as Settings → Email says |
 | `internal/monitor` | Monitoring (SPEC.md §6.15): the controller's checks every minute (each route through its own Caddy, the servers, the lab's address, people's own: HTTPS, TCP, and ping with the standard library), their state (down after three failures, paused), uptime and day bars from the results and hourly summaries kept in `store`. The web layer adds the pages and the public status page it writes for Caddy; `internal/attention` puts what's down in "needs attention" |
 | `internal/vitals` | How each server is doing (SPEC.md §6.15.1): every minute the controller asks each server for its latest reading (`node.Vitals`, read from `/proc`, `/sys`, and the services' cgroups), keeps it in `store`, and works out the problems (memory running out, heavy swapping, too hot), which `internal/attention` puts in "needs attention"; the web layer draws the charts |
 | `internal/attention` | What needs attention (SPEC.md §6.13): the rules that make each "Needs attention" item, with its level, group, and key (backups, servers, disks running low, DNS, Roostack Cloud, the registry, services' updates, holds and withdrawals, monitoring), reading the lab through `Lab`, which `internal/web` fills from its features; and the notifier, which emails each person the groups they chose (a problem once it has lasted a few minutes, what waits for them, security events from the audit log, the weekly summary). The pages only show the items |
@@ -263,6 +264,50 @@ Shared pieces (attention list, backup and DNS cards) live in `templates/parts.ht
 Installing or removing a service from the UI only changes desired state (an instance file); `internal/manager` then builds this server's Assignment (the services placed on it, plus any values typed into the install form, which the manager forgets once handed over) and gives it to the node, which applies it in the background, one apply at a time; the dashboard shows progress or the last error. Another server gets the same assignment over the lab API (`node.Remote`, SPEC.md §10.3); "Life of an install" above follows it step by step. Removing a service never deletes its data. A service starts private; the Owner can make it public from its page (SPEC.md §6.11).
 
 **Package hooks** run commands inside a service's containers with `podman exec`. After an apply succeeds, `install` hooks run once, retried every 10 s for up to 10 minutes while the app starts; their progress is kept in the settings table (`hooks.<service>.install`). `action` hooks are buttons on the service page. Values from users (settings, action inputs, secrets) reach the command only as environment variables, passed as an env file on stdin, so they never appear in a command line, a unit file, or a process listing. `install_only` secrets (e.g. Forgejo's admin password) are deleted once the install hooks succeed.
+
+## Adding things
+
+One real example of each, in the order to read or write it. Each needs its tests, and anything people see or do needs its [help page](help/).
+
+Labs upgrade from the last release, so stored data and files have to keep working. `lab.yaml` and instance files are read strictly: an unknown key is an error, so don't rename or remove one, and give a new one `omitempty`.
+
+**A page** (Settings → Media libraries):
+1. The routes in `internal/web/server.go`, behind `requireOwner` or `require(auth.…)`, and the page's name in the list there that parses templates.
+2. An entry in `settingsAreas` and its `Icon` (`web/settings.go`).
+3. The handler (`web/media.go`): `pageData`, then `render` with `withArea`. A POST redirects, or shows the form again with a `usererr` sentence.
+4. `templates/settings-media.html`, with its `page-help`, from the design system's components. A shared part that only Go renders by name goes in `partsFor` (`web/pagetemplates.go`).
+5. What it asks the manager is an interface in `web` (`LibraryManager`), with a fake in `web/fakes_test.go`.
+6. The help page, in the nav in `help/zensical.toml`, and the [Web UI](#web-ui) table above.
+
+**A setting on a service** (its memory limit):
+1. A field on `instance.Instance`. A server on an older release will refuse an assignment whose instance file has a key it doesn't know, so `omitempty` keeps services that don't use the setting working there.
+2. A manager method (`manager.SetMemoryLimit`): check the value, then under `m.mu` save the instance file and start an apply.
+3. The method in `web`'s interface, a `POST /services/{name}/…` route, its handler with an audit entry (`web/memory.go`), and a card in `templates/service-settings.html`.
+4. What reads it when units are written (`generate.MemoryLimit`, called from `internal/state`).
+
+**An agent call** (`PUT /v1/timezone`): every one crosses into root, so keep it narrow.
+1. The request and its `Validate` in `agent/wire.go`: the agent checks what it's given.
+2. A method on `agent.Host` and the route in `agent/agent.go`, with what the agent's log will say and the largest body allowed.
+3. The work (`agent/timezone.go`), the client's method (`agent/client.go`), and the method on the fake host in `agent_test.go`.
+4. The caller gets the client's method from `cmd/roostack` (`local.go` hands `SetTimezone` to `node.HostSettings`).
+5. Check that the agent's unit (`packaging/systemd/roostack-agent.service`) allows what it needs.
+
+**A lab API call** (`GET /v1/memory`, controller to server):
+1. The method on one of `node`'s interfaces (`node.Memory`), implemented for `Local`.
+2. In the wire file (`node/hostwire.go`): `Remote`'s method and the route, added with `capRoute`. A new wire file is registered in `Server.Handler` (`node/api.go`).
+3. A row in `TestRoundTrip` (`node/roundtrip_test.go`) and the method on its fake. A new interface also goes on `nodetest.Base` and `bareNode`.
+4. The other server may be on an older release and answer 404: say what the controller does then (see `Remote.Usage`).
+
+**A store migration** (the VPN devices' `endpoint` column):
+1. A new step at the end of `store.migrations` (`store/schema.go`), with its number and date. Never edit `schema` or a step that has shipped.
+2. The methods in that area's file (`store/vpn.go`), and a test that upgrades a database from the step before if the step moves data.
+3. For a hand-over (`store/handover.go`): a new table is the lab's unless it's in `ownTables`, and a settings key is the lab's unless it starts with one of `ownSettings`. Bulky history also goes in `TrimForReplica`.
+
+**A `lab.yaml` key** (`public.advisories`):
+1. The field in `internal/config/config.go`, its values as constants, and what an empty one means (`AdvisoryPolicy`), since no existing lab has it.
+2. A manager method that checks the value, saves it with `saveLab`, and applies (`manager.SetAdvisoryPolicy`), then the route, handler, and form (`web/pause.go`).
+3. A new top-level field goes with the lab in a hand-over unless it's added to `ServerOwn` and `WithServerOwn` (`config/handover.go`).
+4. Other servers don't read the controller's `lab.yaml`: what they need goes in the assignment (`node.LabContext`).
 
 ## Not built yet
 
