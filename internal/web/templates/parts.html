@@ -813,7 +813,7 @@
 {{with .StartError}}<p class="error" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/settings/cloud/link">
   <button type="submit">Link to Roostack Cloud</button>
-  <small>You'll sign up or log in there (a free account), confirm this lab, and come straight back here. No password will be typed here, and nothing secret will be copied by hand.</small>
+  <small>You'll sign up or log in there (a free account), confirm this lab, and come straight back here.</small>
 </form>
 {{template "cloud-requests" .}}
 {{- else}}

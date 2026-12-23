@@ -7,7 +7,7 @@
 <div class="page-head">
   <div>
     <h1>Pause public access</h1>
-    <p class="lede">For when something is wrong and you want to take services off the internet now. You'll be able to open them again just as easily.</p>
+    <p class="lede">For when something is wrong and you want to take services off the internet now.</p>
   </div>
 </div>
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
@@ -43,10 +43,10 @@
   <hr class="form-rule">
   <h2 class="form-section">What will happen</h2>
   <ul class="plain will-list">
-    <li>{{icon "globe"}}Within a few seconds, visitors from the internet will see a page saying it's closed, whichever way they come in.</li>
+    <li>{{icon "globe"}}Within a few seconds, visitors from the internet will see a page saying it's closed.</li>
     <li>{{icon "home"}}{{if .Internet}}On{{else}}At home and on{{end}} your lab's VPN, everything will keep working as it is.</li>
-    <li>{{icon "check"}}Nothing else will change: the services will keep running, and their addresses, settings, and certificates will stay as they are.</li>
-    <li>{{icon "pause"}}It will stay paused until an Owner opens it again, and Roostack will email the Owners now to say who paused it.</li>
+    <li>{{icon "check"}}The services will keep running, with the same addresses and settings.</li>
+    <li>{{icon "pause"}}It will stay paused until an Owner opens it again. The Owners will get an email now saying who paused it.</li>
   </ul>
   <div class="actions-row"><button type="submit" class="danger">{{icon "pause"}}Pause now</button><a href="{{.Next}}">Cancel</a></div>
 </form>

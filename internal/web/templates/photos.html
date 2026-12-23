@@ -51,8 +51,8 @@
      the page (web.photoPage). */}}
 {{define "photos-steps"}}{{$p := .}}{{$o := .Open}}{{$r := .Reached}}{{$v := .V}}
 {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
-{{if .Watching}}<div class="notice notice-info" role="status"><p><strong>{{$v.Who}}'s migration.</strong> You can stop it or carry it on; the
-  steps are theirs to change.</p></div>{{end}}
+{{if .Watching}}<div class="notice notice-info" role="status"><p><strong>{{$v.Who}}'s migration.</strong> You can stop or continue it,
+  but only they can change its steps.</p></div>{{end}}
 {{with $v.Busy}}{{if or (not $v.Run) (not $v.Run.Running)}}
 <div class="notice notice-info" role="status"><p><strong>{{.Who}} is migrating their photos now.</strong> One migration runs at a time:
   you can get everything ready and start yours once theirs is done.</p></div>
