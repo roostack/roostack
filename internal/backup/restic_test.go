@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"roostack.cloud/roostack/cloudapi"
+	"roostack.cloud/roostack/internal/activity"
 	"roostack.cloud/roostack/internal/backup/restictest"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/testwait"
@@ -663,6 +664,82 @@ func TestForgetContinuesPastAFailedGroup(t *testing.T) {
 	for name, want := range map[string]int{"a": 3, "b": 2} {
 		if snaps, _ := r.Snapshots(ctx, ServiceTag(name)); len(snaps) != want {
 			t.Errorf("%s has %d backups, want %d", name, len(snaps), want)
+		}
+	}
+}
+
+// killedCheck leaves the lock of a check that was killed: an exclusive
+// one, as a prune's is.
+func killedCheck(t *testing.T, r *Repo) {
+	t.Helper()
+	big := filepath.Join(t.TempDir(), "big")
+	if err := os.WriteFile(big, random(300_000)(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := r.Backup(ctx, BackupOptions{Paths: []string{big}}); err != nil {
+		t.Fatal(err)
+	}
+	// Slow enough to be killed while it reads the data back.
+	cmd := r.command(ctx, "check", "--read-data", "--limit-download", "2")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	testwait.For(t, 30*time.Second, func() bool {
+		entries, _ := os.ReadDir(filepath.Join(r.URL, "locks"))
+		return len(entries) > 0
+	})
+	cmd.Process.Kill()
+	cmd.Wait()
+	if _, err := r.Snapshots(ctx); !errors.Is(err, ErrLocked) {
+		t.Fatalf("a killed check's lock blocks everything: %v", err)
+	}
+}
+
+// A backup clears the lock of a check or prune that was killed, and goes
+// ahead; a lock still in use stays, and the backup says it's locked.
+func TestBackupClearsStaleLock(t *testing.T) {
+	t.Parallel()
+	r := testRepo(t)
+	killedCheck(t, r)
+	paths := config.Paths{StateDir: t.TempDir()}
+	writeFile(t, filepath.Join(paths.StateDir, "lab.yaml"), "domain: x")
+	d := JobDeps{Repo: r, Preparer: &Preparer{}, Paths: paths, Host: "test",
+		DumpState: func(_ context.Context, path string) error { writeFile(t, path, "db copy"); return nil },
+		Plan:      func() (Plan, error) { return LabPlan(paths, nil), nil }}
+	if _, err := Run(context.Background(), d, nopReporter{}); err != nil {
+		t.Errorf("the backup after a killed check: %v", err)
+	}
+
+	// Locked whatever unlock does: one unlock, one more try.
+	log := filepath.Join(t.TempDir(), "log")
+	busy := *r
+	busy.Bin = filepath.Join(t.TempDir(), "restic")
+	script := "#!/bin/sh\necho $1 >>'" + log + "'\n[ $1 = unlock ] || exit 11\n"
+	if err := os.WriteFile(busy.Bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d.Repo = &busy
+	if _, err := Run(context.Background(), d, nopReporter{}); !errors.Is(err, ErrLocked) {
+		t.Errorf("a repository in use: %v", err)
+	}
+	if got, _ := os.ReadFile(log); string(got) != "cat\nunlock\ncat\n" {
+		t.Errorf("ran %q", got)
+	}
+}
+
+// The weekly maintenance clears stale locks first, here and at the
+// copies, also where the controller does the pruning.
+func TestMaintenanceClearsStaleLocks(t *testing.T) {
+	t.Parallel()
+	for _, elsewhere := range []bool{false, true} {
+		main, extra := testRepo(t), testRepo(t)
+		killedCheck(t, main)
+		killedCheck(t, extra)
+		s := &Service{PrunedElsewhere: elsewhere, Activity: activity.New(),
+			Deps: &JobDeps{Repo: main, Copies: []Copy{{Name: "c", Title: "a copy", Repo: extra}}}}
+		if err := s.MaintenanceJob().Run(context.Background(), nil); err != nil {
+			t.Errorf("pruned elsewhere %v: %v", elsewhere, err)
 		}
 	}
 }

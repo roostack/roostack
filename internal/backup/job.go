@@ -423,9 +423,22 @@ func upload(ctx context.Context, d JobDeps, repo *Repo, to string, snaps []snaps
 		d.Log.Step("Copying to %s", to)
 	}
 	d.Log.Printf("Repository: %s", repo.URL)
+	// A prune or check that was killed leaves a lock that stops backups
+	// too. The first time the repository is found locked, stale locks are
+	// cleared and the command tried once more; a running prune's lock stays.
+	unlocked := false
+	unlocking := func(ctx context.Context, command func() error) error {
+		err := command()
+		if !errors.Is(err, ErrLocked) || unlocked {
+			return err
+		}
+		unlocked = true
+		clearLocks(ctx, repo, d.Log)
+		return command()
+	}
 	limit := cmp.Or(d.ReachTimeout, reachTimeout)
 	ictx, cancel := context.WithTimeout(ctx, limit)
-	err := repo.Init(ictx)
+	err := unlocking(ictx, func() error { return repo.Init(ictx) })
 	cancel()
 	if ictx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
 		return nil, fmt.Errorf("couldn't reach %s in %s: is it switched on and connected?", cmp.Or(to, "the backup storage"), limit)
@@ -435,7 +448,7 @@ func upload(ctx context.Context, d JobDeps, repo *Repo, to string, snaps []snaps
 	}
 	// Out of date (another copy of this lab is newer, or the lab removed
 	// this server): nothing is uploaded, here or anywhere.
-	if err := checkFence(ctx, repo, d.Generation); err != nil {
+	if err := unlocking(ctx, func() error { return checkFence(ctx, repo, d.Generation) }); err != nil {
 		return nil, err
 	}
 	total := &Summary{Services: []string{}}

@@ -141,6 +141,12 @@ func (s *Service) MaintenanceJob() maintenance.Job {
 		Run: func(ctx context.Context, h *maintenance.Handle) (err error) {
 			act := s.Activity.Start(activity.Backup, "Backup maintenance")
 			defer func() { act.Finish(err) }()
+			// Stale locks first: a backup, prune or check that was killed
+			// leaves one, and it blocks both steps below.
+			clearLocks(ctx, s.Deps.Repo, act)
+			for _, c := range s.Deps.Copies {
+				clearLocks(ctx, c.Repo, act)
+			}
 			if s.PrunedElsewhere {
 				act.Step("Not removing old backups here: the controller will do that")
 			} else {
@@ -174,6 +180,18 @@ func (s *Service) MaintenanceJob() maintenance.Job {
 			}
 			return nil
 		},
+	}
+}
+
+// clearLocks removes a repository's stale locks (Unlock), and says so in
+// the log. Failing to isn't an error: what needs the lock will say.
+func clearLocks(ctx context.Context, repo *Repo, log *activity.Log) {
+	if n, err := repo.Unlock(ctx); err != nil {
+		log.Printf("Couldn't clear old locks: %v", err)
+	} else if n == 1 {
+		log.Printf("Cleared an old lock left by a backup or a check that didn't finish")
+	} else if n > 1 {
+		log.Printf("Cleared %d old locks left by backups or checks that didn't finish", n)
 	}
 }
 
