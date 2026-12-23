@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -394,48 +393,15 @@ func (s *Server) signInSubmit(w http.ResponseWriter, r *http.Request) {
 	again := func(status int, msg string) {
 		s.renderSignIn(w, r, status, signInView{State: "sign-in", Next: next, Error: msg, Username: name, Remember: remember})
 	}
-	u, err := s.Store.UserByUsername(ctx, name)
-	if errors.Is(err, store.ErrNotFound) && strings.Contains(name, "@") {
-		u, err = s.Store.UserByEmail(ctx, name)
-	}
-	ok, known := false, err == nil
-	if wait := s.passwordTries.wait(name, time.Now()); wait > 0 && !(known && s.knownDevice(r, u, store.SignInDevice)) {
-		again(http.StatusTooManyRequests, slowedMessage(wait))
-		return
-	}
-	switch {
-	case err == nil:
-		ok, err = authkit.VerifyPassword(u.PasswordHash, r.FormValue("password"))
-	case errors.Is(err, store.ErrNotFound):
-		err = authkit.VerifyNoAccount(r.FormValue("password"))
-	default:
+	u, status, msg, err := s.checkLogin(r, atSignIn, name)
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if errors.Is(err, authkit.ErrBusy) {
-		again(http.StatusServiceUnavailable, busyMessage)
+	if u == nil {
+		again(status, msg)
 		return
 	}
-	if err != nil && known {
-		s.Log.Error("verify password", "user", u.Username, "err", err)
-	}
-	if !ok {
-		who := "an unknown username"
-		if known {
-			who = u.Username
-		}
-		s.Log.Warn("failed sign-in", "user", who, "remote", visitorAddr(r))
-		s.Store.Audit(ctx, nil, "failed sign-in", who+" on the sign-in page from "+visitorAddr(r))
-		var acct *store.User
-		if known {
-			acct = u
-		}
-		s.wrongPassword(r, name, acct)
-		time.Sleep(s.failedLoginDelay)
-		again(http.StatusUnauthorized, "Wrong username or password.")
-		return
-	}
-	s.passwordTries.clear(name)
 	blocked := ""
 	switch {
 	case u.MustChangePassword:

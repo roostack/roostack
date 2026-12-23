@@ -1,12 +1,10 @@
 package web
 
 import (
-	"errors"
 	"net/http"
 	"sync"
 	"time"
 
-	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/internal/attention"
 )
 
@@ -78,15 +76,16 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, action string, a
 		}
 		return true
 	}
-	ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("password"))
-	if errors.Is(err, authkit.ErrBusy) {
-		again(http.StatusServiceUnavailable, busyMessage)
-		return false
-	}
+	pw, err := s.checkPassword(u, r.FormValue("password"))
 	if err != nil {
 		s.serverError(w, err)
 		return false
 	}
+	if pw == passwordBusy {
+		again(http.StatusServiceUnavailable, busyMessage)
+		return false
+	}
+	ok := pw == passwordOK
 	if ok && u.TOTPSecret != "" {
 		// Wrong codes count against the account here as at login.
 		res, until, err := s.checkCode(r.Context(), u.ID, r.FormValue("code"))
@@ -104,11 +103,12 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, action string, a
 			again(http.StatusBadRequest, codeMessage(res, until))
 			return false
 		}
-		ok = res == codeOK
+		if ok = res == codeOK; !ok {
+			time.Sleep(s.failedLoginDelay)
+		}
 	}
 	if !ok {
 		s.Log.Warn("wrong password or code", "for", action, "user", u.Username, "remote", visitorAddr(r))
-		time.Sleep(s.failedLoginDelay)
 		s.stepUps.mu.Lock()
 		s.stepUps.byUser[u.ID]++
 		tooMany := s.stepUps.byUser[u.ID] >= maxStepUpFailures

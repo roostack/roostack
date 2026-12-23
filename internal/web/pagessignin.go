@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"html/template"
 	"io"
 	"net"
@@ -436,18 +435,13 @@ func (s *Server) signInConfirm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("password"))
-		if errors.Is(err, authkit.ErrBusy) {
+		switch pw, _ := s.checkPassword(u, r.FormValue("password")); pw {
+		case passwordBusy:
 			s.renderSignIn(w, r, http.StatusServiceUnavailable, s.confirmView(r, sess, trip, busyMessage))
 			return
-		}
-		if err != nil {
-			s.Log.Error("verify password", "user", u.Username, "err", err)
-		}
-		if !ok {
+		case passwordWrong:
 			s.Log.Warn("failed sign-in", "user", u.Username, "remote", visitorAddr(r))
 			s.Store.Audit(ctx, u, "failed sign-in", "a wrong password opening Roostack's pages from "+visitorAddr(r))
-			time.Sleep(s.failedLoginDelay)
 			s.renderSignIn(w, r, http.StatusUnauthorized, s.confirmView(r, sess, trip, "Wrong password."))
 			return
 		}

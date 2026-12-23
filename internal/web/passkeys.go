@@ -326,12 +326,10 @@ func (s *Server) confirmOwn(w http.ResponseWriter, r *http.Request, u *store.Use
 		time.Sleep(s.failedLoginDelay)
 		return http.StatusBadRequest, "The passkey didn't work, or you cancelled it. Try again, or use your password."
 	}
-	ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("current"))
-	if errors.Is(err, authkit.ErrBusy) {
+	switch pw, _ := s.checkPassword(u, r.FormValue("current")); pw {
+	case passwordBusy:
 		return http.StatusServiceUnavailable, busyMessage
-	}
-	if err != nil || !ok {
-		time.Sleep(s.failedLoginDelay)
+	case passwordWrong:
 		return http.StatusBadRequest, "Your password is wrong."
 	}
 	return 0, ""
@@ -409,13 +407,11 @@ func (s *Server) passkeyAddConfirm(w http.ResponseWriter, r *http.Request, a *ac
 			return
 		}
 	} else {
-		ok, err := s.verifyPassword(u.PasswordHash, r.FormValue("current"))
-		if errors.Is(err, authkit.ErrBusy) {
+		switch pw, _ := s.checkPassword(u, r.FormValue("current")); pw {
+		case passwordBusy:
 			s.renderPasskeyAdd(w, r, a, http.StatusServiceUnavailable, busyMessage)
 			return
-		}
-		if err != nil || !ok {
-			time.Sleep(s.failedLoginDelay)
+		case passwordWrong:
 			s.renderPasskeyAdd(w, r, a, http.StatusUnauthorized, "Your password is wrong.")
 			return
 		}

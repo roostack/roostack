@@ -540,13 +540,11 @@ func (s *Server) acctPasswordSubmit(w http.ResponseWriter, r *http.Request, a *a
 		v.Error = msg
 		s.renderAcct(w, r, a, http.StatusBadRequest, v)
 	}
-	ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("current"))
-	if errors.Is(err, authkit.ErrBusy) {
+	switch current, _ := s.checkPassword(u, r.FormValue("current")); current {
+	case passwordBusy:
 		fail(busyMessage)
 		return
-	}
-	if err != nil || !ok {
-		time.Sleep(s.failedLoginDelay)
+	case passwordWrong:
 		fail("Your current password is wrong.")
 		return
 	}

@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -80,46 +79,16 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	username := strings.TrimSpace(r.FormValue("username"))
-	u, err := s.Store.UserByUsername(r.Context(), username)
-	ok, known := false, err == nil
-	if wait := s.passwordTries.wait(username, time.Now()); wait > 0 && !(known && s.knownDevice(r, u, "")) {
-		w.WriteHeader(http.StatusTooManyRequests)
-		s.renderLogin(w, r, map[string]any{"Error": slowedMessage(wait), "Username": username, "Next": localNext(r.FormValue("next"))})
-		return
-	}
-	switch {
-	case err == nil:
-		ok, err = authkit.VerifyPassword(u.PasswordHash, r.FormValue("password"))
-	case errors.Is(err, store.ErrNotFound):
-		err = authkit.VerifyNoAccount(r.FormValue("password"))
-	default:
+	u, status, msg, err := s.checkLogin(r, atPages, username)
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if errors.Is(err, authkit.ErrBusy) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-		s.renderLogin(w, r, map[string]any{"Error": busyMessage, "Username": username, "Next": localNext(r.FormValue("next"))})
+	if u == nil {
+		w.WriteHeader(status)
+		s.renderLogin(w, r, map[string]any{"Error": msg, "Username": username, "Next": localNext(r.FormValue("next"))})
 		return
 	}
-	if err != nil && known {
-		s.Log.Error("verify password", "user", username, "err", err)
-	}
-	if !ok {
-		// What was typed isn't logged or audited unless it's an account's
-		// name: people type passwords into the wrong box.
-		who := "an unknown username"
-		if known {
-			who = u.Username
-		}
-		s.Log.Warn("failed login", "user", who, "remote", visitorAddr(r))
-		s.Store.Audit(r.Context(), nil, "failed login", who+" from "+visitorAddr(r))
-		s.wrongPassword(r, username, u)
-		time.Sleep(s.failedLoginDelay)
-		w.WriteHeader(http.StatusUnauthorized)
-		s.renderLogin(w, r, map[string]any{"Error": "Wrong username or password.", "Username": username, "Next": localNext(r.FormValue("next"))})
-		return
-	}
-	s.passwordTries.clear(username)
 	if s.secondStep(u, s.twoFactorRequired(u)) {
 		// Say so now rather than after a code that can't work.
 		if until := authkit.TOTPLockedUntil(u.TOTPFailures, u.TOTPFailedAt); u.TOTPSecret != "" && u.Passkeys == 0 && time.Now().Before(until) {
