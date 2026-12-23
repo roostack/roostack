@@ -30,9 +30,10 @@ isn't private: compare the certificate's fingerprint with the installer's
 first, as [Check the setup page's certificate](install.md#check-the-setup-pages-certificate)
 explains, then go on to the page.
 
-Setup will stay on this page until it's finished, all seven steps. Then the
+You'll do all of setup on this page. Then the
 page will close for good and tell you where Roostack is from then on: at
-your lab's address if you gave it one (step 5), otherwise through SSH.
+your lab's address if you [gave it one](#5-your-labs-address), otherwise
+through SSH.
 
 Once your account exists, the page will ask you to log in if you come back
 to it later, and it will close **24 hours** after your account was made,
@@ -43,7 +44,7 @@ setup will continue where you left it.
 On a cloud server, or if the page doesn't open, use SSH instead:
 [Not on the same network?](install.md#not-on-the-same-network)
 
-## 1. Create your account
+## Create your account { #1-create-your-account }
 
 Enter the setup code and choose **Continue**. Roostack will then ask
 **What's this server for?**:
@@ -66,11 +67,10 @@ Restore a lab from its backups
 
 Nothing is chosen for you, since each is hard to undo.
 
-## 2. Turn on two-factor authentication
+## Turn on two-factor authentication { #2-turn-on-two-factor-authentication }
 
-From here until setup is finished, the page will show only setup: where you
-are (Step 1 of 5 is this one), the help, and **Log out** at the top.
-The rest of Roostack will appear once you're done.
+Until setup is finished, the page will show only the setup steps, the help,
+and **Log out**.
 
 The Owner can change everything, so Roostack asks for a second proof that
 it's you each time you log in: a six-digit code from your phone.
@@ -82,7 +82,7 @@ it's you each time you log in: a six-digit code from your phone.
 Keep your phone safe. If you lose it, see
 [Locked out](../trouble/locked-out.md).
 
-## 3. Where is this server?
+## Where is this server? { #3-where-is-this-server }
 
 Choose the server's time zone. Roostack uses it for everything it shows and
 schedules, such as the nightly backup at 2 am. If your device is in a
@@ -95,7 +95,7 @@ internet, services start public and Roostack's own pages are at
 `roost.<your domain>`; [Where your lab is](../settings/domain.md#where-your-lab-is)
 explains the difference.
 
-## 4. Who can log in to this server?
+## Who can log in to this server? { #4-who-can-log-in-to-this-server }
 
 This is about **SSH**, a way for someone to log in to the server from
 another computer to fix things Roostack can't. Roostack's firewall blocks
@@ -219,7 +219,7 @@ keys only.
     quotes in a root shell. Roostack sees the login in sshd's own log
     (`journalctl _UID=0 _EXE=/usr/lib/openssh/sshd-session`).
 
-## 5. Your lab's address
+## Your lab's address { #5-your-labs-address }
 
 Your services each get their own web address, with a secure (HTTPS)
 certificate. Choose one of:
@@ -236,7 +236,7 @@ Choose **Set this up later** to skip this for now. Your services will still
 run, but they can't be reached on the web until your lab has an address.
 See [Your lab's address](../settings/domain.md).
 
-## 6. Your backup plan
+## Your backup plan { #6-your-backup-plan }
 
 Choose where your backups go: a USB drive, a second disk, online storage,
 or a friend's Roostack. Roostack will list the drives it can see, best
@@ -244,7 +244,7 @@ first. [Your backup plan](../backups/index.md) explains the choices.
 
 Choose **Set up backups later** to skip this for now.
 
-## 7. Save your recovery key
+## Save your recovery key { #7-save-your-recovery-key }
 
 If you set up backups, Roostack will show your **recovery key**. It's the
 only way to open your backups if this server is lost. Write it down or save
@@ -278,5 +278,5 @@ seconds, and then the page will open the home page by itself, ready for [your fi
     | Domain | `/var/lib/roostack/lab.yaml`; the DNS credentials as Podman secrets |
     | Backups | The recovery key in `/var/lib/roostack/backup-key`; where backups go in `/var/lib/roostack/lab.yaml` (`backup:`; each server has its own) |
 
-    Settings from steps 3 to 6 will take effect together at the restart at
-    the end so that you don't watch Roostack restart after every step.
+    The settings you choose, from the time zone to your backups, will take
+    effect together at the restart at the end so that you don't watch Roostack restart after every step.
