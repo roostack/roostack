@@ -2,7 +2,7 @@
 
 A list for the maintainer to review before Roostack marks options "untested" in its pages. Nothing has been labelled or changed yet.
 
-"Tried for real" means used against the real thing on a dev VM or a real account, as recorded in `docs/ASSUMPTIONS.md` (cited by its IDs, such as N8), `TASKS-DONE.md`, `SPEC.md`, or a package's commit. No Go test runs against a live service: every provider, S3, and Cloud test uses a fake (`dnstest`, `b2test`, `s3fake`, `cloudtest`), so a passing test suite says nothing about these.
+"Tried for real" means used against the real thing on a dev VM or a real account, as recorded in `docs/ASSUMPTIONS.md` (cited by its IDs, such as N8), `TASKS-DONE.md` (since deleted, in git's history), `SPEC.md`, or a package's commit. No Go test runs against a live service: every provider, S3, and Cloud test uses a fake (`dnstest`, `b2test`, `s3fake`, `cloudtest`), so a passing test suite says nothing about these.
 
 Since 2026-10-13 the dev VMs have run on an Apple Silicon Mac, so almost everything newer has only run on **arm64**. There's no physical hardware in the testing at all (W8).
 
@@ -24,7 +24,7 @@ These are candidates for the label.
 - **A second internal disk:** the same code as a USB drive, but there's no record of one being tried.
 
 ### Restoring a whole lab
-- **From Roostack Cloud:** it found the backups, then stopped before restoring (TASKS-DONE, 2026-10-13).
+- **From Roostack Cloud:** it found the backups, then stopped before restoring (2026-10-13).
 - **From an S3 or B2 bucket**, or **from a restic address:** never run to the end. A whole-lab restore has only been done from a folder and from a USB drive (O13).
 
 ### Making a service public

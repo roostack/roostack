@@ -123,8 +123,8 @@ The release workflow then calls [.github/workflows/apt-publish.yml](.github/work
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): how we treat each other
 - [PLAN.md](PLAN.md): the project brief
 - [CLAUDE.md](CLAUDE.md): how AI agents work on the project
-- [SPEC.md](SPEC.md): decisions, with rationale
-- [TASKS.md](TASKS.md): what's next ([TASKS-DONE.md](TASKS-DONE.md): what's done)
+- [SPEC.md](SPEC.md): how each part works now, and why
+- [TASKS.md](TASKS.md): what's next
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the code fits together
 - [help/](help/): the help site, for people running Roostack
 - [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md): things the code assumes that haven't been verified on a real host yet

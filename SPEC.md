@@ -1,6 +1,6 @@
 # Roostack Specification
 
-This document records decisions (locked and pending) and the reasoning behind them. See PLAN.md for the project brief and TASKS.md for progress.
+This document says how Roostack works now, why, and what was considered instead. Sections not yet tidied also tell how they came about: where two passages disagree, the one with the later date holds. Git has the history, PLAN.md the project brief, and TASKS.md what's next.
 
 Status legend: **Locked** = agreed, **Pending** = under discussion, **Open** = not yet discussed.
 

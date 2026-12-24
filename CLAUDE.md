@@ -6,11 +6,11 @@ Guidance for Claude (and other agents) working on Roostack. Read [CONTRIBUTING.m
 
 Roostack (pronounced "Roost Stack") self-hosts useful services (photos, passwords, git, media) on your own hardware: one-click installs, automatic HTTPS, backups and updates, from a simple web UI. The end user is often **not technical** (a NUC at someone's parents' house), but **a technical user must never find anything magical**: every page says what Roostack is doing, where files live, and shows the log.
 
-Stack: Go (module `roostack.cloud/roostack`, Go 1.26), Debian 13, rootless Podman driven by systemd Quadlets, Caddy, restic, WireGuard, SQLite, server-rendered HTML with htmx and Alpine.js. Early development: nothing is released, and only fresh installs are supported (no migration of pre-release data beyond `store` schema additions). The store's schema is one squashed step at version 37 (`store.schema`, 2026-10-22); a schema change is a new step at the end of `store.migrations`, never an edit to `schema` or to a step that has shipped, and a database from before the squash is refused with a sentence asking for a fresh install.
+Stack: Go (module `roostack.cloud/roostack`, Go 1.26), Debian 13, rootless Podman driven by systemd Quadlets, Caddy, restic, WireGuard, SQLite, server-rendered HTML with htmx and Alpine.js. 0.x is released and existing labs update themselves (a new minor version once the Owner accepts it), so a change to the store, `lab.yaml`, service files, or on-disk paths must work on a lab upgraded from the last release. The store's schema starts from one squashed step at version 37 (`store.schema`); a schema change is a new step at the end of `store.migrations`, never an edit to `schema` or to a step that has shipped, and a database from before the squash is refused with a sentence asking for a fresh install.
 
 ## Documents: read before, update with every change
 
-CONTRIBUTING.md's table says which document holds what and when to update it; its reading order is the way in. Two more rules for agents:
+CONTRIBUTING.md's table says which document holds what and when to update it; its reading order is the way in. SPEC.md says how Roostack works now and why, so replace old text rather than adding to it, and never renumber its sections. Two more rules for agents:
 
 - [PLAN.md](PLAN.md) is the user's: change it only when they ask.
 - `NOTES.local.md` is the user's own notes: never edit or commit it.
@@ -66,6 +66,6 @@ CONTRIBUTING.md has the commands. On top of them:
 
 ## Commits
 
-- Commit a finished, tested piece of work with a message that says what and why (subject ≤ 72 characters, body wrapped). Don't commit half-done work, and never commit `NOTES.local.md`.
+- Commit a finished, tested piece of work with a message that says what and why, and who decided it and when (subject ≤ 72 characters, body wrapped). Don't commit half-done work, and never commit `NOTES.local.md`.
 - End the message with the trailer the session provides (e.g. `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`).
 - Don't push, tag or open PRs unless asked.

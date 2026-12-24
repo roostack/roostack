@@ -33,4 +33,4 @@ Roostack hasn't had a release yet. Once it has, fixes will go into the latest re
 
 ## Earlier reviews
 
-Before the first release, Roostack and Roostack Cloud had a security review in October 2026: the root boundary, network trust, restore integrity and a set of smaller fixes. The fixes made in Roostack are listed in [TASKS-DONE.md](TASKS-DONE.md), under the "Security review" headings, and the decisions behind them are in [SPEC.md](SPEC.md).
+Before the first release, Roostack and Roostack Cloud had a security review in October 2026: the root boundary, network trust, restore integrity and a set of smaller fixes. The decisions behind the fixes made in Roostack are in [SPEC.md](SPEC.md), and the fixes themselves are in git's history.

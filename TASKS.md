@@ -1,6 +1,6 @@
 # Roostack Tasks
 
-What's still to do, by phase. Finished items are in [TASKS-DONE.md](TASKS-DONE.md) under the same headings, moved there on 2026-10-22; move them across as you finish them. A finished item stays here while something under it is still open, so the open work keeps its context.
+What's still to do, by phase. Delete an item once it's finished, as git has the history, but keep it while something under it is still open, so the open work keeps its context.
 
 ## Phase 0: Requirements & Decisions ✅
 
