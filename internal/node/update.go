@@ -188,17 +188,21 @@ func (n *Local) runUpdate(x *update, req UpdateRequest) {
 		n.updates.set(x, func(s *UpdateStatus) { s.Stage, s.Backup = UpdateWaiting, run.Finished })
 		n.Jobs.Coord.Submit(hold)
 	}
-	started := time.Now()
-	err := b.Submit(hold)
+	last, err := n.lastBackup(ctx)
+	if err != nil {
+		fail(err)
+		return
+	}
+	err = b.Submit(hold)
 	if errors.Is(err, backup.ErrAlreadyQueued) {
 		// One is already queued or running, perhaps since before this update
 		// was asked for: wait for it, then make a fresh one.
-		run, werr := n.waitBackup(ctx, started, req.Service)
+		run, werr := n.waitBackup(ctx, last, req.Service)
 		if werr != nil {
 			fail(werr)
 			return
 		}
-		started = time.Now()
+		last = run
 		if err = b.Submit(hold); errors.Is(err, backup.ErrAlreadyQueued) {
 			holdAfter(run) // busy again: this one is fresh enough
 			return
@@ -210,7 +214,7 @@ func (n *Local) runUpdate(x *update, req UpdateRequest) {
 	}
 	// The hold runs straight after a backup that worked. One that failed
 	// drops it, but it's good enough if only other services failed.
-	run, err := n.waitBackup(ctx, started, req.Service)
+	run, err := n.waitBackup(ctx, last, req.Service)
 	if err != nil {
 		fail(err)
 	} else if !run.OK {
@@ -218,15 +222,21 @@ func (n *Local) runUpdate(x *update, req UpdateRequest) {
 	}
 }
 
-// waitBackup waits for a backup that finished after t, and returns it if
+// lastBackup is the last backup that finished, or nil.
+func (n *Local) lastBackup(ctx context.Context) (*store.BackupRun, error) {
+	st, err := n.Jobs.Backups.Status(ctx)
+	return st.Last, err
+}
+
+// waitBackup waits for a backup after before to finish, and returns it if
 // it has the service in it.
-func (n *Local) waitBackup(ctx context.Context, t time.Time, service string) (*store.BackupRun, error) {
+func (n *Local) waitBackup(ctx context.Context, before *store.BackupRun, service string) (*store.BackupRun, error) {
 	for {
 		st, err := n.Jobs.Backups.Status(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if !st.Running && !st.Queued && st.Last != nil && st.Last.Finished.After(t) {
+		if !st.Running && !st.Queued && st.Last.NewSince(before) {
 			switch {
 			case st.Last.Covers(service), service != "" && !n.hasData(service):
 				return st.Last, nil

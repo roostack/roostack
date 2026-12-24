@@ -11,6 +11,9 @@ import (
 
 // BackupRun is one finished backup attempt.
 type BackupRun struct {
+	// ID numbers it, later ones higher (0: not recorded, or from a server
+	// on an older Roostack).
+	ID                int64
 	Started, Finished time.Time
 	OK                bool
 	SnapshotID        string
@@ -32,6 +35,22 @@ type BackupRun struct {
 // Covers reports whether service is safely in this run: every service is
 // if it worked, else those it lists.
 func (r BackupRun) Covers(service string) bool { return r.OK || slices.Contains(r.Services, service) }
+
+// NewSince reports whether r is another run than before, the last one when
+// someone began to wait for a backup (nil: there was none). Its times
+// can't say: they're kept in whole seconds, and may be from another
+// server's clock.
+func (r *BackupRun) NewSince(before *BackupRun) bool {
+	switch {
+	case r == nil:
+		return false
+	case before == nil:
+		return true
+	case r.ID == 0 || before.ID == 0:
+		return !r.Started.Equal(before.Started) || !r.Finished.Equal(before.Finished) || r.SnapshotID != before.SnapshotID
+	}
+	return r.ID != before.ID
+}
 
 // ServiceBackup is when a backup with a service in it ran.
 type ServiceBackup struct{ Started, Finished time.Time }
@@ -90,7 +109,7 @@ func (s *Store) ServiceBackupsSinceOK(ctx context.Context, repository string) (m
 	return out, rows.Err()
 }
 
-const backupQuery = `SELECT started_at, finished_at, ok, snapshot_id, files_new, data_added, error, repository, stored, services FROM backup_runs`
+const backupQuery = `SELECT id, started_at, finished_at, ok, snapshot_id, files_new, data_added, error, repository, stored, services FROM backup_runs`
 
 // AdoptBackupRuns gives runs recorded before repositories were (by role:
 // destination "" for the main backup, else a copy's name) the repository
@@ -139,7 +158,7 @@ func (s *Store) scanBackup(row *sql.Row) (*BackupRun, error) {
 	var r BackupRun
 	var started, finished int64
 	var services sql.NullString
-	err := row.Scan(&started, &finished, &r.OK, &r.SnapshotID, &r.FilesNew, &r.DataAdded, &r.Error, &r.Repository, &r.Stored, &services)
+	err := row.Scan(&r.ID, &started, &finished, &r.OK, &r.SnapshotID, &r.FilesNew, &r.DataAdded, &r.Error, &r.Repository, &r.Stored, &services)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

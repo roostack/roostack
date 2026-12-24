@@ -105,7 +105,7 @@ func TestUpdateServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	since := time.Now()
+	since := time.Now().Add(-time.Second)
 	backups.Submit()
 	m.AutoUpdate(ctx, since)
 	if len(m.UpdatesTonight(ctx)) != 1 || version("vaultwarden") != "1.34.4-roostack.1" {

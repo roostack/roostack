@@ -377,10 +377,7 @@ func (j *transferJob) moveViaBackup(ctx context.Context, target store.BackupTarg
 	b := j.m.node(j.from).Backups()
 	started := time.Now()
 	j.act.Step("Backing up %s on %s (only what changed since the last backup is uploaded)", j.title, j.m.nameOf(j.from))
-	if err := b.RunNow(ctx); err != nil && !errors.Is(err, backup.ErrAlreadyQueued) {
-		return err
-	}
-	run, err := waitRun(ctx, b, started)
+	run, err := backUpAndWait(ctx, b)
 	if err != nil {
 		return err
 	}
@@ -414,28 +411,30 @@ func (j *transferJob) moveViaBackup(ctx context.Context, target store.BackupTarg
 	return j.finishMove(ctx)
 }
 
-// waitBackup waits for a backup that finished after t and worked for
-// every service, and returns it.
-func waitBackup(ctx context.Context, b node.Backups, t time.Time) (*store.BackupRun, error) {
-	run, err := waitRun(ctx, b, t)
+// backUpAndWait backs a server up, or takes the backup that's running or
+// queued there already, and returns it once it has finished, whether or not
+// it worked.
+func backUpAndWait(ctx context.Context, b node.Backups) (*store.BackupRun, error) {
+	st, err := b.Status(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !run.OK {
-		return nil, fmt.Errorf("the backup didn't finish: %s", run.Error)
+	before := st.Last
+	if err := b.RunNow(ctx); err != nil && !errors.Is(err, backup.ErrAlreadyQueued) {
+		return nil, err
 	}
-	return run, nil
+	return waitRun(ctx, b, func(last *store.BackupRun) bool { return last.NewSince(before) })
 }
 
-// waitRun waits for a backup that finished after t, and returns it whether
-// or not it worked.
-func waitRun(ctx context.Context, b node.Backups, t time.Time) (*store.BackupRun, error) {
+// waitRun waits until no backup is running or queued on a server and its
+// last one is the one wanted, and returns that.
+func waitRun(ctx context.Context, b node.Backups, wanted func(*store.BackupRun) bool) (*store.BackupRun, error) {
 	for {
 		st, err := b.Status(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if !st.Running && !st.Queued && st.Last != nil && st.Last.Finished.After(t) {
+		if !st.Running && !st.Queued && st.Last != nil && wanted(st.Last) {
 			return st.Last, nil
 		}
 		if !sleep.For(ctx, 5*time.Second) {

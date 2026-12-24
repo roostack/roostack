@@ -1029,7 +1029,7 @@ func (m *Manager) AutoUpdate(ctx context.Context, since time.Time) {
 			}
 			wctx, cancel := context.WithTimeout(ctx, nightlyWait)
 			defer cancel()
-			run, err := waitRun(wctx, n.Backups(), since)
+			run, err := waitRun(wctx, n.Backups(), func(last *store.BackupRun) bool { return last.Finished.After(since) })
 			if err != nil {
 				m.Log.Warn("automatic updates skipped: no nightly backup", "server", m.nameOf(host), "err", err)
 				return

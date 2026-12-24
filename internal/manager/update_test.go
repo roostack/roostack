@@ -63,6 +63,8 @@ type chainBackups struct {
 	mu    sync.Mutex
 	last  *store.BackupRun
 	runs  int
+	// queued are the runs asked for and not finished.
+	queued int
 	// failed, if set, are the services whose backup fails: the run then
 	// does, and lists backedUp.
 	failed   string
@@ -79,16 +81,20 @@ func (b *chainBackups) failFor(failed string, others ...string) {
 func (b *chainBackups) Status(context.Context) (backup.Status, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return backup.Status{Configured: true, Last: b.last, LastOK: b.last}, nil
+	return backup.Status{Configured: true, Queued: b.queued > 0, Last: b.last, LastOK: b.last}, nil
 }
 func (b *chainBackups) RunNow(context.Context) error { return b.Submit() }
 func (b *chainBackups) Submit(chain ...maintenance.Job) error {
+	b.mu.Lock()
+	b.queued++
+	b.mu.Unlock()
 	b.coord.Submit(append([]maintenance.Job{{Name: "backup", Run: func(context.Context, *maintenance.Handle) error {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		b.runs++
-		now := time.Now()
-		b.last = &store.BackupRun{Started: now, Finished: now, OK: true}
+		b.queued--
+		now := time.Now().Truncate(time.Second) // as the store keeps it
+		b.last = &store.BackupRun{ID: int64(b.runs), Started: now, Finished: now, OK: true}
 		if b.failed != "" {
 			b.last.OK, b.last.Services, b.last.Error = false, b.backedUp, b.failed+"'s database couldn't be copied"
 			return errors.New(b.last.Error)
@@ -329,7 +335,7 @@ func TestServiceUpdate(t *testing.T) {
 	// takes is applied (no second backup); one with notes waits.
 	bad = ""
 	offerVersion(t, m, "vaultwarden", "1.35.0-roostack.1", "1.34.5-roostack.1")
-	since := time.Now()
+	since := time.Now().Add(-time.Second)
 	backups.Submit()
 	m.AutoUpdate(ctx, since)
 	waitUpdated(t, m, "vaultwarden")
@@ -426,7 +432,7 @@ func TestUpdateWhenABackupFailsForOneService(t *testing.T) {
 
 	// At night, neither.
 	m.SetUpdatePolicy(ctx, "vaultwarden", "all")
-	since := time.Now()
+	since := time.Now().Add(-time.Second)
 	if err := m.UpdateTonight(ctx, []UpdateChoice{{Service: "vaultwarden", To: to}}, "bob"); err != nil {
 		t.Fatal(err)
 	}
@@ -439,7 +445,7 @@ func TestUpdateWhenABackupFailsForOneService(t *testing.T) {
 
 	// The other service's failed: updated at night.
 	backups.failFor("stirling-pdf", "vaultwarden")
-	since = time.Now()
+	since = time.Now().Add(-time.Second)
 	backups.Submit()
 	m.AutoUpdate(ctx, since)
 	waitUpdated(t, m, "vaultwarden")
