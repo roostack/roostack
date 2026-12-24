@@ -220,7 +220,7 @@ Packages go to the registry (`roostack/services`), each checked with `roostack v
   - [x] While the lab is relayed, a public port's card says it needs port forwarding or a cloud server in the lab, since the relay won't carry it (SPEC §8.1, §10.5; 2026-12-20)
 - [ ] **Home Assistant** (docs/HOME-ASSISTANT-PLAN.md; the maintainer chose every recommendation, 2026-12-25)
   - [x] Stage 1: guided set-up for one on a device of its own, and a check that it trusts the server (SPEC §8.6). Built 2026-12-25
-  - [ ] Stage 2: Home Assistant OS in a virtual machine Roostack sets up and backs up. A prototype first, on a real mini PC with a real Zigbee stick, and with apps installed during a backup
+  - [ ] Stage 2: Home Assistant OS in a virtual machine Roostack sets up and backs up. Prototype done on a dev VM, 2026-12-25 (the plan has what it found). Before it ships: a real mini PC with a real Zigbee stick
   - [ ] Stage 3: reaching services on the same server, a warning when a public one is out of date, moving it to another server, and ARM
 - [ ] **Monitoring** (design locked 2026-10-19, built the same day, SPEC §6.15): Roostack's own checks every minute from the controller, history in SQLite, alerts through "needs attention" and the notifier, a public status page Roostack writes. Gatus was tried on VM3 and set aside (SPEC)
   - [ ] Wording: the Owner doesn't like it yet (the status page's subtitle, the uptime card); revisit with them before or while building the pages

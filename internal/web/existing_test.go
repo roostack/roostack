@@ -185,6 +185,7 @@ func TestHomeAssistant(t *testing.T) {
 	wantAll(t, "trusted", check(found), "it's accepting visitors from your lab")
 	found.RefusesProxy = true
 	wantAll(t, "not trusted", check(found), "it's refusing visitors from your lab", "<code>192.168.1.10</code>", "within 5 minutes")
+	wantAll(t, "still being installed", check(node.ExistingCheck{Answered: true, Title: "Home Assistant"}), "it's still getting ready")
 	wantAll(t, "something else", check(node.ExistingCheck{Answered: true, Title: "Router"}), "doesn't look like Home Assistant", "a page called “Router”")
 
 	// A mistake shows Home Assistant's form again.

@@ -59,14 +59,14 @@ What the policy does prevent is a service reaching **the server's own loopback**
 | Home network | A macvtap device on the server's network card. The router gives Home Assistant an address of its own, and nothing about the server's own connection changes. It has to let all multicast through (`allmulticast on`), or devices aren't found |
 | Address in the lab | A second network card that only the server can use: QEMU listens on a loopback port and passes connections in. Caddy, DNS, certificates, and monitoring see an ordinary port, as for an existing service, and it doesn't matter if the router changes Home Assistant's address |
 | Reaching services on the same server | Macvtap stops a virtual machine and its server reaching each other, so Home Assistant couldn't use Frigate or an MQTT broker in Roostack. A small extra network device on the server and one route fix it |
-| USB radios | The agent hands one stick, known by its maker, model, and serial number, to `roostack-vm`. QEMU passes it in |
+| USB radios | The agent hands one stick, known by its maker, model, and serial number, to `roostack-vm`. QEMU passes it in. Roostack has to notice when it's plugged back in and hand it over again, since QEMU doesn't do it reliably |
 | Backups | Each night, Home Assistant holds its database writes, QEMU starts a copy of the disk, and the hold is released. restic backs the copy up, so a restore brings back everything: apps, history, and the radio's network. It needs free space for a second copy of the disk for a few minutes |
 | Updates | Home Assistant updates itself from its own pages. QEMU is updated by Debian, and the virtual machine will need a restart to use the new version |
 | ARM | Home Assistant publishes an image and Debian has the packages. Not tested |
 
 **Why a cable is needed.** The virtual machine appears on the home network as a second computer sharing the server's network card. A Wi-Fi access point normally accepts traffic only from the device that joined it, so it would reject the virtual machine's. Home Assistant could sit behind the server's own address instead: its pages, cloud integrations, and devices added by address should mostly work, but automatic discovery wouldn't, and HomeKit, Matter, and devices that need to contact Home Assistant would be unreliable or broken. That would seem to work and then fail in confusing ways, so Roostack won't offer it.
 
-**What a backup holds up.** Home Assistant won't be stopped. Home Assistant OS has a mode for backups made from outside: when QEMU's guest agent asks for a freeze, Home Assistant holds its database writes and the system holds all disk writes. Roostack will release both as soon as QEMU has started the copy, which will finish while Home Assistant runs. An app can ask to be stopped for backups, and this mode probably respects that, so such an app could be down briefly and the hold could last longer. The test had no apps, so stage 2's prototype has to check it. Home Assistant's own backups are still useful for moving to another device, and can be used alongside.
+**What a backup holds up.** Home Assistant won't be stopped. Home Assistant OS has a mode for backups made from outside: when QEMU's guest agent asks for a freeze, Home Assistant holds its database writes and the system holds all disk writes. Roostack will release both as soon as QEMU has started the copy, which will finish while Home Assistant runs. Some apps ask to be stopped for backups, and those will be down for a few seconds (see [the prototype](#the-prototype)). Home Assistant's own backups are still useful for moving to another device, and can be used alongside.
 
 **Security.** A flaw in Home Assistant reaches the home network, as it does on any device, but not the server. Through QEMU's guest agent, Roostack can run commands as root inside Home Assistant, as it already can in every container. Because Home Assistant is on the home network directly, the lab's sign-in can't cover its address there.
 
@@ -133,12 +133,35 @@ On a throwaway Debian 13 VM (2026-12-24 to 25, QEMU 10.0, Home Assistant OS 18.4
 | Shutting down | It ignored the virtual power button. Asking through its guest agent took 12 seconds |
 | Server and virtual machine reaching each other | Blocked, then both ways with the extra device and route. Tested with network namespaces, not Home Assistant itself |
 
-**Not tested:** a real radio, Matter, or Thread; unplugging a radio and plugging it back in; Bluetooth; ARM; Wi-Fi (see "Why a cable is needed"); a 2 GB machine; backups with apps installed, or after weeks of use; Roostack's own firewall alongside it; and whether the extra device could also answer other computers looking for the server, which it mustn't (the kernel's `arp_filter` setting should prevent it).
+**Not tested in this first trial:** a real radio, Matter, or Thread; unplugging a radio and plugging it back in; Bluetooth; ARM; Wi-Fi (see "Why a cable is needed"); a 2 GB machine; backups with apps installed, or after weeks of use; Roostack's own firewall alongside it; and whether the extra device could also answer other computers looking for the server, which it mustn't (the kernel's `arp_filter` setting should prevent it).
+
+## The prototype
+
+A second trial, on 2026-12-25, for what the first left open: Home Assistant OS 18.4 in a systemd unit of its own, beside a running Roostack, on a throwaway dev VM (since destroyed). Three apps were running: MariaDB, holding Home Assistant's history; Mosquitto; and Homebox, which asks to be stopped for backups.
+
+| Question | Result |
+|---|---|
+| Does Roostack's firewall get in the way? | No. The virtual machine reached the server's ports 22, 80, and 443, which any home device can, and not Roostack's own (8480, 8443). Through its second card it reached nothing |
+| Do the extra device and route work with the real thing? | Yes, both ways. Another home device asking for the server's address got one answer, from the server's own card, with `arp_filter` on or off |
+| What does a backup hold up with apps? | Home Assistant's page answered throughout. History was held for about 4 seconds, then written. Homebox was down for about 6 seconds |
+| Does a restore bring the apps back? | Yes. All three ran, MariaDB's tables passed their check, and nothing written before the freeze was missing. It took 34 seconds with 6 GB used, and Home Assistant answered 32 seconds later |
+| How big are the backups? | 2.7 GB in restic the first time, then 5 MB a minute later. Each needed 6 GB of free space for the copy |
+| Is 2 GB enough? | For this, yes: 1.1 GB was still available with the three apps. A real home, with cameras or many devices, wasn't tried |
+| Does it get the right one of two identical sticks? | Yes, when only the chosen one's serial number is given to `roostack-vm` |
+| Is the stick back after replugging? | **Not by itself.** If nothing was using it, Home Assistant kept showing one that was gone. Handing it over again fixed it each time |
+
+**What stage 2 has to do because of this:**
+
+- **Start the copy, release the hold, and don't wait for the answer.** Home Assistant answers only once the stopped apps have started again, which took 30 seconds, and once it reported a timeout as an error though all was well. Roostack should ask the guest agent whether the disk is released instead.
+- **Watch for the stick being unplugged,** and take it back and hand it over again when it returns.
+- **Keep the machine's firmware settings** (`vars.fd`) in the backup beside its disk.
+
+**Still not tested:** a real radio, Matter, Thread, Bluetooth, ARM, a real mini PC, restarting the server, and backups after weeks of use. The sticks were simulated, so replugging a real one may behave differently.
 
 ## Stages
 
 1. **Guided set-up for your own device.** Home Assistant appears under **Add a service** with **On a device of its own** and **I already have it**. Check will send `X-Forwarded-For`, recognise Home Assistant, and show the exact address to trust. The help will say how to choose a device and turn on its backups. The website can then say what works.
-2. **The virtual machine,** on x86-64 servers with a cable: set-up, address, USB radios, nightly backups, and restore. It shouldn't ship without backups. A prototype comes first, tried on a real mini PC with a real Zigbee stick, and with apps installed during a backup.
+2. **The virtual machine,** on x86-64 servers with a cable: set-up, address, USB radios, nightly backups, and restore. It shouldn't ship without backups. The prototype on a dev VM is done (above). Before it ships, it needs trying on a real mini PC with a real Zigbee stick.
 3. **Rounding it out:** reaching services on the same server, showing Home Assistant's version and warning when a public one is out of date, moving to another server, and ARM.
 
 ## Mock-ups

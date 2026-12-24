@@ -110,8 +110,10 @@
     <a href="/help/services/home-assistant/#trust" target="_blank" rel="noopener">Settings before version 2026.8{{template "new-window"}}</a></p>
 {{else if .HomeAssistant}}<div class="notice notice-ok" role="status"><p><strong>{{.Server}} found Home Assistant, and it's accepting visitors from your lab.</strong>
   If it's asking you to confirm its new settings, do that before you continue.</p></div>
+{{else if and .Answered .WantHomeAssistant (eq .Title "Home Assistant")}}<div class="notice notice-warn" role="status"><p><strong>{{.Server}} found Home Assistant, but it's still getting ready.</strong>
+  The first time it starts, that can take 20 minutes. Once you can open it and create your account, choose <strong>Check</strong> again.</p></div>
 {{else if and .Answered .WantHomeAssistant}}<div class="notice notice-warn" role="status"><p><strong>{{.Server}} reached something, but it doesn't look like Home Assistant.</strong>
-  {{with .Title}}It answered with a page called “{{.}}”. {{end}}Check the address and port. If Home Assistant is still being installed, wait until it has finished.</p></div>
+  {{with .Title}}It answered with a page called “{{.}}”. {{end}}Check the address and port.</p></div>
 {{else if .Answered}}<div class="notice notice-ok" role="status"><p><strong>{{.Server}} reached it.</strong>
   {{with .Title}}It answered with a page called “{{.}}”.{{else}}It answered.{{end}}
   {{- if .At.HTTPS}} Roostack will connect without checking its certificate, since services at home nearly always make their own.{{end}}</p></div>
