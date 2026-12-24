@@ -49,6 +49,7 @@ choose another limit, or none, on its settings page, under
     (`/usr/lib/tmpfiles.d/roostack-zswap.conf`), so memory moved to swap
     is first kept compressed in memory.
 
+- [My server is old, or has died](old-or-dead.md): which of these pages you need
 - [Add a server](add.md)
 - [Move a service](move.md) to another server
 - [When a server is gone](gone.md): restore its services onto another server

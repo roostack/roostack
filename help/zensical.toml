@@ -41,6 +41,7 @@ nav = [
   ] },
   { "Servers" = [
     "servers/index.md",
+    "servers/old-or-dead.md",
     "servers/add.md",
     "servers/move.md",
     "servers/controller.md",

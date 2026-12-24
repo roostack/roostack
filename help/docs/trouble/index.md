@@ -1,5 +1,8 @@
 # When things go wrong
 
+If a computer has died or is about to, start with
+[My server is old, or has died](../servers/old-or-dead.md).
+
 ## Needs attention
 
 When something needs you, the home page says so under **Needs attention**,
