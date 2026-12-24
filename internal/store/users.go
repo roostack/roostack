@@ -211,11 +211,17 @@ func (s *Store) DeleteNotice(ctx context.Context, userID int64, key string) erro
 	return err
 }
 
+// SignInDevice starts the token hash of a browser remembered by the
+// sign-in page (my.<domain>), which has a cookie of its own there.
+const SignInDevice = OriginSignIn + ":"
+
 // KnownDevice records a browser someone logged in from; it reports
-// whether it was new, and whether they had any before.
+// whether it was new, and whether they had any before (the sign-in page's
+// aside, so signing in there first doesn't make this one another).
 func (s *Store) KnownDevice(ctx context.Context, userID int64, tokenHash string, now time.Time) (isNew, hadOthers bool, err error) {
 	var n int
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE user_id = ?`, userID).Scan(&n); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE user_id = ? AND token_hash NOT LIKE ?`,
+		userID, SignInDevice+"%").Scan(&n); err != nil {
 		return false, false, err
 	}
 	res, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO devices (user_id, token_hash, created_at) VALUES (?, ?, ?)`,
@@ -225,6 +231,13 @@ func (s *Store) KnownDevice(ctx context.Context, userID int64, tokenHash string,
 	}
 	added, _ := res.RowsAffected()
 	return added == 1, n > 0, nil
+}
+
+// HasDevice says whether someone has logged in from a browser before.
+func (s *Store) HasDevice(ctx context.Context, userID int64, tokenHash string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE user_id = ? AND token_hash = ?`, userID, tokenHash).Scan(&n)
+	return n > 0, err
 }
 
 // CountUsers returns the number of accounts.

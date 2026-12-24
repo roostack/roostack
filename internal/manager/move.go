@@ -1,11 +1,15 @@
 package manager
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"roostack.cloud/roostack/internal/activity"
@@ -19,19 +23,17 @@ import (
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/usererr"
+	"roostack.cloud/roostack/internal/words"
 	"roostack.cloud/roostack/units"
 )
 
 // Moving a service to another server by copying its data directly
-// (SPEC.md §10.10): copy while it runs, stop it, copy what changed, bring
+// (SPEC.md §10.10): copy while it runs, stop it, copy what differs, bring
 // its secrets, then switch where it runs. The old server's copy is kept.
 
 // dataDirs is how many data folders a service has on every server
 // (node.Local.DataDirs: its services folder and its media folder).
 const dataDirs = 2
-
-// mtimeMargin covers files changed in the same second as the first copy.
-const mtimeMargin = 2 * time.Second
 
 // MoveInfo describes a possible move, for the move page.
 type MoveInfo struct {
@@ -143,8 +145,15 @@ func (m *Manager) prepareMove(ctx context.Context, name, to, way string) (func(c
 		}
 	}
 	var target store.BackupTarget
+	var sync [2]node.DataSyncer // from's and to's
 	switch way {
 	case MoveCopy:
+		for i, id := range []string{from, to} {
+			if sync[i] = node.SyncerOf(node.Capability(m.node(id), node.Node.Mover)); sync[i] == nil {
+				return nil, usererr.New("%s has an older Roostack, which can't check that a direct copy is complete. "+
+					"Update Roostack on it first, or move %s through a backup.", m.serverName(id), p.Title)
+			}
+		}
 	case MoveBackup:
 		t, _, ok := m.BackupTargetOf(ctx, from)
 		if !ok || t.Provider == destination.Setup || m.node(from).Backups() == nil {
@@ -155,15 +164,21 @@ func (m *Manager) prepareMove(ctx context.Context, name, to, way string) (func(c
 	default:
 		return nil, usererr.New("Choose how to move it.")
 	}
+	done, err := m.begin(name, p.Title, "being moved to "+m.nameOf(to))
+	if err != nil {
+		return nil, err
+	}
 	m.forgetFailedMove(ctx, name)
+	m.forgetCutShort(ctx, name)
 	act := m.Activity.Start(activity.Move, fmt.Sprintf("Moving %s to %s", p.Title, m.nameOf(to)))
 	j := &transferJob{m: m, act: act, name: name, title: p.Title, from: from, to: to, src: src, dst: dst}
 	return func(ctx context.Context) error {
+		defer done()
 		var err error
 		if way == MoveBackup {
 			err = j.moveViaBackup(ctx, target)
 		} else {
-			err = j.moveDirectly(ctx)
+			err = j.moveDirectly(ctx, sync[0], sync[1])
 		}
 		if err != nil {
 			m.Log.Error("moving a service", "service", name, "err", err)
@@ -173,34 +188,71 @@ func (m *Manager) prepareMove(ctx context.Context, name, to, way string) (func(c
 	}, nil
 }
 
-// moveDirectly copies the service's data while it runs, stops it, copies
-// what changed since, and finishes the move.
-func (j *transferJob) moveDirectly(ctx context.Context) (err error) {
+// moveDirectly copies the service's data while it runs, stops it, brings
+// what differs since, and finishes the move (node/datasync.go).
+func (j *transferJob) moveDirectly(ctx context.Context, src, dst node.DataSyncer) (err error) {
 	defer func() { j.startAgainIfFailed(ctx, err) }()
-	first := time.Now().Add(-mtimeMargin)
 	j.act.Step("Copying %s's data to %s while it keeps running", j.title, j.m.nameOf(j.to))
 	for dir := range dataDirs {
-		if err := copyData(ctx, j.src, j.dst, j.name, dir, time.Time{}); err != nil {
-			return err
-		}
-	}
-	if err := j.stop(ctx); err != nil {
-		return err
-	}
-	j.act.Step("Copying what changed since")
-	for dir := range dataDirs {
-		if err := copyData(ctx, j.src, j.dst, j.name, dir, first); err != nil {
-			return err
-		}
-		keep, err := j.src.ListData(ctx, j.name, dir)
+		err := pipe(ctx, func(w io.Writer) error { return src.ListFiles(ctx, j.name, dir, w) },
+			func(r io.Reader) error { return dst.StartCopy(ctx, j.name, dir, r) })
 		if err != nil {
 			return err
 		}
-		if err := j.dst.PruneData(ctx, j.name, dir, keep); err != nil {
+		err = pipe(ctx, func(w io.Writer) error { return j.src.ExportData(ctx, j.name, dir, time.Time{}, w) },
+			func(r io.Reader) error { return j.dst.ImportData(ctx, j.name, dir, r, 0) })
+		if err != nil {
+			return err
+		}
+	}
+	defer j.holdMaintenance(ctx, 0)()
+	if err := j.stop(ctx); err != nil {
+		return err
+	}
+	j.act.Step("Copying what changed since, and checking that nothing is missing")
+	for dir := range dataDirs {
+		if err := j.copyDifferences(ctx, src, dst, dir); err != nil {
 			return err
 		}
 	}
 	return j.finishMove(ctx)
+}
+
+// copyDifferences makes the copy of a data folder of the stopped service
+// the same as the original, and fails if it still isn't after that.
+func (j *transferJob) copyDifferences(ctx context.Context, src, dst node.DataSyncer, dir int) error {
+	for try := 0; ; try++ {
+		var names bytes.Buffer
+		err := pipe(ctx, func(w io.Writer) error { return src.ListFiles(ctx, j.name, dir, w) },
+			func(r io.Reader) error { return dst.CompareData(ctx, j.name, dir, r, &names) })
+		if err != nil {
+			return err
+		}
+		differ := 0
+		var first []string
+		err = node.ReadNames(bytes.NewReader(names.Bytes()), func(name string) error {
+			if differ++; differ <= 3 {
+				first = append(first, strconv.Quote(strings.TrimPrefix(name, "./")))
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if differ == 0 {
+			return nil
+		}
+		if try > 0 {
+			return fmt.Errorf("%d of %s's files on %s still differ from the ones on %s after copying them again, such as %s",
+				differ, j.title, j.m.nameOf(j.to), j.m.nameOf(j.from), words.And(first))
+		}
+		j.act.Printf("%d files and folders changed", differ)
+		err = pipe(ctx, func(w io.Writer) error { return src.ExportFiles(ctx, j.name, dir, &names, w) },
+			func(r io.Reader) error { return j.dst.ImportData(ctx, j.name, dir, r, 0) })
+		if err != nil {
+			return err
+		}
+	}
 }
 
 // ownSecrets keeps only the secrets the service's generated files use. The
@@ -245,20 +297,27 @@ func (j *transferJob) finishMove(ctx context.Context) error {
 		return err
 	}
 	j.act.Step("Starting %s on %s", j.title, j.m.nameOf(j.to))
-	switched, err := j.switchTo()
+	switched, err := j.switchTo(ctx)
 	if err != nil {
 		return err
 	}
 	// It runs on the new server now; its old copy stays put.
 	if j.repo != nil {
 		j.act.Step("Loading its databases from the backup")
-		if err := j.m.waitApplied(ctx, j.m.node(j.to), switched); err != nil {
-			return err
-		}
-		if err := j.dst.LoadDumps(ctx, j.name); err != nil {
+		wait, err := j.loadDumps(ctx, switched)
+		if err != nil {
 			// Its old copy is still whole: it goes back there (SPEC.md
 			// §10.10), or is held stopped here if it can't.
 			return j.moveBack(ctx, err)
+		}
+		if !wait {
+			started := time.Now()
+			if _, err := j.m.endDumps(j.name, "Starting "+j.title+" on "+j.m.nameOf(j.to)+": its databases are loaded", false); err != nil {
+				return err
+			}
+			if err := j.m.waitApplied(ctx, j.m.node(j.to), j.name, started); err != nil {
+				return err
+			}
 		}
 	}
 	// Moved again after a move that couldn't go back: no longer held.
@@ -272,12 +331,29 @@ func (j *transferJob) finishMove(ctx context.Context) error {
 	return nil
 }
 
-// waitApplied waits until a server has applied changes made after t.
-func (m *Manager) waitApplied(ctx context.Context, n node.Node, t time.Time) error {
+// waitApplied waits until a server has applied the newest assignment it was
+// given, for a change to a service made just before, and returns what went
+// wrong for that service: another one that doesn't start there isn't its
+// failure. t is when the change was made, for a server on an older Roostack,
+// which doesn't say which assignment it applied: its last apply has to have
+// finished after t by its own clock.
+func (m *Manager) waitApplied(ctx context.Context, n node.Node, service string, t time.Time) error {
+	m.mu.Lock()
+	unsent := m.assignErr
+	m.mu.Unlock()
+	if unsent != nil {
+		return unsent // no server was given the change
+	}
+	want := n.Status().Newest
 	deadline := time.Now().Add(cmp.Or(m.waits.applyWait, applyWait))
 	for time.Now().Before(deadline) {
-		if st := n.Status(); !st.Running && st.LastRun.After(t) {
-			return st.LastErr
+		st := n.Status()
+		applied := !st.Running && st.LastRun.After(t)
+		if want > 0 && st.Applied > 0 {
+			applied = st.Applied >= want
+		}
+		if applied {
+			return st.ErrFor(service)
 		}
 		if !sleep.For(ctx, 2*time.Second) {
 			return ctx.Err()
@@ -301,12 +377,13 @@ func (j *transferJob) moveViaBackup(ctx context.Context, target store.BackupTarg
 	b := j.m.node(j.from).Backups()
 	started := time.Now()
 	j.act.Step("Backing up %s on %s (only what changed since the last backup is uploaded)", j.title, j.m.nameOf(j.from))
-	if err := b.RunNow(ctx); err != nil && !errors.Is(err, backup.ErrAlreadyQueued) {
-		return err
-	}
-	run, err := waitBackup(ctx, b, started)
+	run, err := backUpAndWait(ctx, b)
 	if err != nil {
 		return err
+	}
+	// Another service's failure doesn't matter here.
+	if !run.Covers(j.name) {
+		return fmt.Errorf("the backup didn't include all of %s: %s", j.title, run.Error)
 	}
 	if j.repo, err = j.m.adminRepo(ctx, target); err != nil {
 		return err
@@ -321,6 +398,9 @@ func (j *transferJob) moveViaBackup(ctx context.Context, target store.BackupTarg
 	}
 	j.snap = *snap
 	j.act.Printf("Backup %s", snap.Short)
+	// Not for long: what changes in the service from the backup until it
+	// stops isn't moved.
+	defer j.holdMaintenance(ctx, holdAfterBackup)()
 	if err := j.stop(ctx); err != nil {
 		return err
 	}
@@ -331,17 +411,30 @@ func (j *transferJob) moveViaBackup(ctx context.Context, target store.BackupTarg
 	return j.finishMove(ctx)
 }
 
-// waitBackup waits for a backup that started after t, and returns it.
-func waitBackup(ctx context.Context, b node.Backups, t time.Time) (*store.BackupRun, error) {
+// backUpAndWait backs a server up, or takes the backup that's running or
+// queued there already, and returns it once it has finished, whether or not
+// it worked.
+func backUpAndWait(ctx context.Context, b node.Backups) (*store.BackupRun, error) {
+	st, err := b.Status(ctx)
+	if err != nil {
+		return nil, err
+	}
+	before := st.Last
+	if err := b.RunNow(ctx); err != nil && !errors.Is(err, backup.ErrAlreadyQueued) {
+		return nil, err
+	}
+	return waitRun(ctx, b, func(last *store.BackupRun) bool { return last.NewSince(before) })
+}
+
+// waitRun waits until no backup is running or queued on a server and its
+// last one is the one wanted, and returns that.
+func waitRun(ctx context.Context, b node.Backups, wanted func(*store.BackupRun) bool) (*store.BackupRun, error) {
 	for {
 		st, err := b.Status(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if !st.Running && !st.Queued && st.Last != nil && st.Last.Finished.After(t) {
-			if !st.Last.OK {
-				return nil, fmt.Errorf("the backup didn't finish: %s", st.Last.Error)
-			}
+		if !st.Running && !st.Queued && st.Last != nil && wanted(st.Last) {
 			return st.Last, nil
 		}
 		if !sleep.For(ctx, 5*time.Second) {
@@ -375,15 +468,15 @@ func pipe(ctx context.Context, write func(io.Writer) error, read func(io.Reader)
 	return errors.Join(werr, err)
 }
 
-// copyData streams one data folder from one server to the other.
-func copyData(ctx context.Context, src, dst node.Mover, name string, dir int, since time.Time) error {
-	return pipe(ctx, func(w io.Writer) error { return src.ExportData(ctx, name, dir, since, w) },
-		func(r io.Reader) error { return dst.ImportData(ctx, name, dir, r, 0) })
-}
-
 // switchHost places the service on another server: its routes get ports
 // there, and the servers apply the change.
 func (m *Manager) switchHost(name, to string) error {
+	return m.placeOn(name, to, func(*instance.Instance) {})
+}
+
+// placeOn is switchHost, with another change to the instance made at the
+// same time. A service that stays on its server keeps its ports.
+func (m *Manager) placeOn(name, to string, change func(*instance.Instance)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	file := state.InstanceFile(m.Lab, name)
@@ -391,17 +484,23 @@ func (m *Manager) switchHost(name, to string) error {
 	if err != nil {
 		return err
 	}
+	reason := "Moving " + name + " to another server"
+	if in.HostOr(m.Lab.NodeID) == to && !in.Waiting {
+		reason = "Loading " + name + "'s databases from a backup"
+	} else {
+		// Ports are per server; the new one gives them again.
+		for route, r := range in.Routes {
+			r.Port = 0
+			in.Routes[route] = r
+		}
+	}
 	in.Host = to
 	in.Waiting = false // restored, it runs there
-	// Ports are per server; the new one gives them again.
-	for route, r := range in.Routes {
-		r.Port = 0
-		in.Routes[route] = r
-	}
+	change(in)
 	if err := in.Save(file); err != nil {
 		return err
 	}
-	m.startApplyLocked("Moving " + name + " to another server")
+	m.startApplyLocked(reason)
 	return m.assignErr
 }
 
@@ -443,7 +542,37 @@ func (m *Manager) PutBackKept(ctx context.Context, serverID, path string) error 
 	if mv == nil {
 		return ErrNotFound
 	}
-	return mv.PutBackKept(ctx, path)
+	copies, err := mv.KeptCopies(ctx)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(copies, func(c kept.Copy) bool { return slices.Contains(c.Paths, path) })
+	if i < 0 {
+		return mv.PutBackKept(ctx, path) // which says what's wrong with it
+	}
+	name := copies[i].Service
+	title := name
+	if p, _, err := m.installedService(name); err == nil {
+		title = p.Title
+	}
+	done, err := m.begin(name, title, puttingBack)
+	if err != nil {
+		return err
+	}
+	if err := mv.PutBackKept(ctx, path); err != nil {
+		done()
+		return err
+	}
+	if m.node(serverID).Restores() == nil {
+		done()
+		return nil
+	}
+	// One whose databases have to be loaded goes back in the background.
+	go func() {
+		defer done()
+		m.awaitRestore(context.Background(), serverID)
+	}()
+	return nil
 }
 
 // RemoveKept deletes a copy kept on a server, named by one of its

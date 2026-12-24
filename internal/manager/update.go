@@ -144,8 +144,12 @@ type UpdateRecord struct {
 	Error     string    `json:"error,omitempty"`
 	Automatic bool      `json:"automatic,omitempty"`
 	By        string    `json:"by,omitempty"`
-	// Backup is when the backup taken for it finished (zero: none).
+	// Backup is when the backup taken for it finished, or for one started
+	// with UpdateAnyway, the service's last good one (zero: none).
 	Backup time.Time `json:"backup,omitzero"`
+	// NotCovered: it was refused because the backup taken for it didn't
+	// include all of the service. UpdateAnyway does it all the same.
+	NotCovered bool `json:"notCovered,omitempty"`
 	// Server is where it ran: its backups are that server's.
 	Server string `json:"server,omitempty"`
 }
@@ -369,6 +373,48 @@ func updatedInstance(in *instance.Instance, old, p *pkgspec.Package) (*instance.
 	return &cp, dropped, nil
 }
 
+// revertedInstance is a service's instance for the version it had before
+// an update that didn't work: what it is now (cur), with what the update
+// itself dropped (what before has and after doesn't) and without what only
+// the newer version has. If something changed meanwhile doesn't fit p, the
+// older version's package, its settings from before are used, or the whole
+// instance from before if that doesn't fit either; lost says why.
+func revertedInstance(cur, before, after *instance.Instance, p *pkgspec.Package) (_ *instance.Instance, lost error) {
+	cp := *cur
+	cp.Version = before.Version
+	cp.StartedAnyway = cmp.Or(cur.StartedAnyway, before.StartedAnyway)
+	cp.Routes = reverted(cur.Routes, before.Routes, after.Routes, func(k string) bool { return p.Routes[k] != nil })
+	cp.Ports = reverted(cur.Ports, before.Ports, after.Ports, func(k string) bool { return p.Ports[k] != nil })
+	cp.Settings = reverted(cur.Settings, before.Settings, after.Settings, func(k string) bool { return p.Setting(k) != nil })
+	lost = cp.Validate(p)
+	if lost == nil {
+		return &cp, nil
+	}
+	cp.Settings = before.Settings
+	if cp.Validate(p) == nil {
+		return &cp, lost
+	}
+	return before, lost
+}
+
+// reverted is revertedInstance for its web addresses, ports, or settings.
+// has reports whether the older version has one of that name.
+func reverted[V any](cur, before, after map[string]V, has func(string) bool) map[string]V {
+	out := map[string]V{}
+	for k, v := range cur {
+		if _, had := before[k]; had || has(k) {
+			out[k] = v
+		}
+	}
+	for k, v := range before {
+		_, kept := after[k]
+		if _, now := cur[k]; !kept && !now {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 // LastUpdate is a service's last update (nil if none).
 func (m *Manager) LastUpdate(ctx context.Context, name string) *UpdateRecord {
 	if m.Settings == nil {
@@ -455,6 +501,23 @@ func (m *Manager) SetUpdatePolicy(ctx context.Context, name, policy string) erro
 // says the Owner accepted what a newer version of their own package asks
 // for (Update.NewRisks).
 func (m *Manager) UpdateService(ctx context.Context, name, to, by string, acceptRisks bool) error {
+	return m.updateNow(ctx, name, to, acceptRisks, updateRun{why: "Update now, by " + by, by: by, backup: true})
+}
+
+// UpdateAnyway is UpdateService without a backup, for an update that was
+// refused because the one before it didn't include all of the service
+// (UpdateRecord.NotCovered): the person has read that there may be no way
+// back, and chose it. It's for that version, this once.
+func (m *Manager) UpdateAnyway(ctx context.Context, name, to, by string, acceptRisks bool) error {
+	if rec := m.LastUpdate(ctx, name); rec == nil || !rec.NotCovered || rec.To != to {
+		return usererr.New("Choose Update now first: Roostack will try to back the service up before updating it.")
+	}
+	return m.updateNow(ctx, name, to, acceptRisks, updateRun{why: "Update anyway, without a good backup of its data, by " + by, by: by,
+		anyway: true, noBackup: by + " chose to update anyway, after the last one didn't include all of it"})
+}
+
+// updateNow checks an update someone asked for, and starts it.
+func (m *Manager) updateNow(ctx context.Context, name, to string, acceptRisks bool, r updateRun) error {
 	if err := m.paused(ctx); err != nil {
 		return err
 	}
@@ -475,18 +538,20 @@ func (m *Manager) UpdateService(ctx context.Context, name, to, by string, accept
 		m.Log.Warn("updating to a package of your own with new risks, as the Owner confirmed",
 			"service", name, "version", to, "risks", u.NewRisks)
 	}
-	return m.startUpdate(u, updateRun{why: "Update now, by " + by, by: by, backup: true})
+	return m.startUpdate(u, r)
 }
 
 // updateRun is how an update runs: why goes in its log; by is who asked
 // (empty for an automatic one); backup: its server backs up first, unless
-// backups aren't set up; noBackup, when it doesn't, says why for the log.
+// backups aren't set up; noBackup, when it doesn't, says why for the log;
+// anyway: someone chose to update without a good backup (UpdateAnyway).
 type updateRun struct {
 	why       string
 	automatic bool
 	by        string
 	backup    bool
 	noBackup  string
+	anyway    bool
 }
 
 // startUpdate queues an update, unless the service already has one.
@@ -497,13 +562,18 @@ func (m *Manager) startUpdate(u *Update, r updateRun) error {
 		m.upd.mu.Unlock()
 		return usererr.New("%s is already updating.", u.Title)
 	}
+	done, err := m.begin(u.Service, u.Title, updatingIt)
+	if err != nil {
+		m.upd.mu.Unlock()
+		return err
+	}
 	r.backup = r.backup && !u.NoBackups
 	m.upd.active[u.Service] = queuedUpdate(u, r.backup, "Waiting for another update to finish")
 	m.upd.mu.Unlock()
 	go func() {
 		m.upd.run.Lock()
 		defer m.upd.run.Unlock()
-		m.runQueued(u, r)
+		m.runQueued(u, r, done)
 	}()
 	return nil
 }
@@ -530,11 +600,12 @@ func queuedUpdate(u *Update, backup bool, waiting string) *ServiceUpdate {
 }
 
 // runQueued runs a queued update, records it, and takes it off the
-// queue. Callers hold upd.run.
-func (m *Manager) runQueued(u *Update, r updateRun) UpdateRecord {
+// queue, letting the service go (done, from begin). Callers hold upd.run.
+func (m *Manager) runQueued(u *Update, r updateRun, done func()) UpdateRecord {
 	m.progress(u.Service, func(su *ServiceUpdate) { su.Waiting = "" })
 	rec := m.runUpdate(u, r)
 	m.saveUpdate(context.Background(), u.Service, rec)
+	done() // first: once it's no longer updating, anything may begin
 	m.upd.mu.Lock()
 	delete(m.upd.active, u.Service)
 	delete(m.upd.keep, u.Service)
@@ -644,7 +715,7 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 	for _, im := range images {
 		act.Printf("%s", im)
 	}
-	id, serr := up.StartUpdate(ctx, node.UpdateRequest{Title: "Updating " + u.Title, Images: images, Backup: backup})
+	id, serr := up.StartUpdate(ctx, node.UpdateRequest{Title: "Updating " + u.Title, Service: u.Service, Images: images, Backup: backup})
 	if serr != nil {
 		err = serr
 		return rec
@@ -656,10 +727,13 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 	}()
 	st, werr := m.awaitHold(ctx, act, u, up, id)
 	if werr != nil {
-		err = werr
+		err, rec.NotCovered = werr, st.NotCovered
 		return rec
 	}
 	rec.Backup = st.Backup
+	if r.anyway {
+		rec.Backup = lastBackupOf(ctx, n, u.Service)
+	}
 	if backup && !st.Backup.IsZero() {
 		act.Printf("Backed up at %s.", st.Backup.Format(time.Kitchen))
 	} else if !backup {
@@ -691,12 +765,21 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 	m.upd.mu.Lock()
 	m.upd.keep[u.Service] = old.Instance.Version
 	m.upd.mu.Unlock()
-	if serr := m.switchVersion(old.Instance, newIn, fmt.Sprintf("Updating %s from %s to %s", u.Title, u.FromApp(), u.ToApp())); serr != nil {
+	// Worked out from the service as it is now: someone may have changed its
+	// settings during the download and the backup.
+	var before, after *instance.Instance
+	serr = m.switchVersion(old.Instance, fmt.Sprintf("Updating %s from %s to %s", u.Title, u.FromApp(), u.ToApp()),
+		func(cur *instance.Instance) (*instance.Instance, error) {
+			to, _, err := updatedInstance(cur, old.Package, p)
+			before, after = cur, to
+			return to, err
+		})
+	if serr != nil {
 		err = serr
 		return rec
 	}
 	switched := time.Now()
-	herr := m.waitApplied(ctx, n, switched.Add(-time.Second))
+	herr := m.waitApplied(ctx, n, u.Service, switched.Add(-time.Second))
 	if herr == nil {
 		// 4: check.
 		act.Step("Checking %s works", u.Title)
@@ -713,12 +796,20 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 	act.Printf("%v", herr)
 	act.Step("Going back to %s", u.FromApp())
 	rec.Result, err = UpdateRolledBack, herr
-	if serr := m.switchVersion(newIn, old.Instance, fmt.Sprintf("Updating %s to %s didn't work: going back to %s", u.Title, u.ToApp(), u.FromApp())); serr != nil {
+	serr = m.switchVersion(after, fmt.Sprintf("Updating %s to %s didn't work: going back to %s", u.Title, u.ToApp(), u.FromApp()),
+		func(cur *instance.Instance) (*instance.Instance, error) {
+			to, lost := revertedInstance(cur, before, after, old.Package)
+			if lost != nil {
+				act.Printf("What was changed during the update doesn't all fit %s (%v), so some of it is as it was before.", u.FromApp(), lost)
+			}
+			return to, nil
+		})
+	if serr != nil {
 		rec.Result, err = UpdateFailed, fmt.Errorf("%w; going back failed too: %v", herr, serr)
 		return rec
 	}
 	back := time.Now()
-	if aerr := m.waitApplied(ctx, n, back.Add(-time.Second)); aerr != nil {
+	if aerr := m.waitApplied(ctx, n, u.Service, back.Add(-time.Second)); aerr != nil {
 		rec.Result, err = UpdateFailed, fmt.Errorf("%w; going back failed too: %v", herr, aerr)
 		return rec
 	}
@@ -732,6 +823,20 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 	}
 	act.Printf("%s is running %s again.", u.Title, u.FromApp())
 	return rec
+}
+
+// lastBackupOf is when a server last finished a backup with all of a
+// service in it (zero: never, or it can't be told).
+func lastBackupOf(ctx context.Context, n node.Node, service string) time.Time {
+	if n.Backups() == nil {
+		return time.Time{}
+	}
+	st, err := n.Backups().Status(ctx)
+	if err != nil {
+		return time.Time{}
+	}
+	b, _ := st.LastOf(service)
+	return b.Finished
 }
 
 // updateImages are the images a new version runs, from its generated
@@ -802,18 +907,27 @@ func (m *Manager) awaitHold(ctx context.Context, act *activity.Log, u *Update, u
 	}
 }
 
-// switchVersion saves a service's instance as to (it must still be from)
-// and applies.
-func (m *Manager) switchVersion(from, to *instance.Instance, reason string) error {
+// switchVersion changes a service's version and applies. change makes the
+// new instance from the one saved now, which must still be from's version
+// on from's server, and leaves the one it's given as it is.
+func (m *Manager) switchVersion(from *instance.Instance, reason string, change func(cur *instance.Instance) (*instance.Instance, error)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	path := state.InstanceFile(m.Lab, to.ID())
+	path := state.InstanceFile(m.Lab, from.ID())
 	cur, err := instance.Load(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("%s was removed meanwhile", from.ID())
+	case err != nil:
+		return err
+	case cur.Version != from.Version:
+		return fmt.Errorf("%s changed to %s meanwhile", from.ID(), cur.Version)
+	case cur.HostOr(m.Lab.NodeID) != from.HostOr(m.Lab.NodeID):
+		return fmt.Errorf("%s moved to %s meanwhile", from.ID(), m.nameOf(cur.HostOr(m.Lab.NodeID)))
+	}
+	to, err := change(cur)
 	if err != nil {
 		return err
-	}
-	if cur.Version != from.Version {
-		return fmt.Errorf("%s changed to %s meanwhile", to.ID(), cur.Version)
 	}
 	if err := to.Save(path); err != nil {
 		return err
@@ -881,10 +995,10 @@ var nightlyWait = 12 * time.Hour
 
 // AutoUpdate runs the night's automatic updates (SPEC.md §3.2: backup,
 // then automatic service updates): for each server, once its nightly
-// backup, started after since, has finished well, each service whose
+// backup, started after since, has finished, each service in it whose
 // policy takes its update, and each someone chose for tonight on the
-// Updates page. A server whose backup failed updates nothing, and those
-// chosen for tonight wait for the next night, as they all do while a
+// Updates page. A service whose own backup failed isn't updated, and one
+// chosen for tonight waits for the next night, as they all do while a
 // replacement holds the lab's changes.
 func (m *Manager) AutoUpdate(ctx context.Context, since time.Time) {
 	if m.Replacing(ctx) {
@@ -915,25 +1029,42 @@ func (m *Manager) AutoUpdate(ctx context.Context, since time.Time) {
 			}
 			wctx, cancel := context.WithTimeout(ctx, nightlyWait)
 			defer cancel()
-			if _, err := waitBackup(wctx, n.Backups(), since); err != nil {
+			run, err := waitRun(wctx, n.Backups(), func(last *store.BackupRun) bool { return last.Finished.After(since) })
+			if err != nil {
 				m.Log.Warn("automatic updates skipped: no nightly backup", "server", m.nameOf(host), "err", err)
 				return
 			}
 			slices.SortFunc(us, func(a, b *Update) int { return strings.Compare(a.Service, b.Service) })
 			for _, u := range us {
+				i := slices.IndexFunc(services, func(s state.Service) bool { return s.Name() == u.Service })
+				if !run.Covers(u.Service) && m.hasData(services[i]) {
+					m.Log.Warn("automatic update skipped: the nightly backup didn't include the service", "service", u.Service,
+						"server", m.nameOf(host), "err", run.Error)
+					continue
+				}
 				r := updateRun{why: fmt.Sprintf("its update policy (%s) takes this %s update after the nightly backup", u.Policy, u.Kind), automatic: true}
 				if t, ok := tonight[u.Service]; ok && t.To == u.To {
 					r = updateRun{why: t.By + " chose it on the Updates page to update tonight, after the nightly backup", by: t.By,
 						noBackup: "it runs straight after the nightly backup"}
-					m.takeTonight(ctx, u.Service, u.To)
 				}
+				// One that something else is being done to waits for the
+				// next night, still chosen for it if it was.
 				if err := m.startUpdate(u, r); err != nil {
 					m.Log.Info("automatic update not started", "service", u.Service, "err", err)
+				} else {
+					m.takeTonight(ctx, u.Service, u.To)
 				}
 			}
 		})
 	}
 	wg.Wait()
+}
+
+// hasData reports whether a service has anything to back up (a cache
+// doesn't, so no backup lists it); true if that can't be told.
+func (m *Manager) hasData(s state.Service) bool {
+	out, err := generate.Service(m.Lab, s.Package, s.Instance)
+	return err != nil || len(out.Backup.Include) > 0
 }
 
 // UpdateStopped updates, straight away, each service Roostack stopped

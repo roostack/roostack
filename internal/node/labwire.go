@@ -76,6 +76,8 @@ func (s *Server) labRoutes(handle handleFunc) {
 		w := WireStatus{Running: st.Running, LastRun: st.LastRun, Finished: st.Finished, Doing: st.Doing, Waiting: st.Waiting, Version: s.Version(),
 			Backups: n.Backups() != nil, Restores: n.Restores() != nil, Updates: n.Updates() != nil,
 			Settings: n.Settings() != nil, Imports: n.Imports() != nil, Kept: n.Mover() != nil}
+		_, w.Syncs = n.Mover().(DataSyncer)
+		_, w.Parks = n.Mover().(Parker)
 		if p := n.Processor(); p != nil {
 			w.Arch = p.Arch()
 		}
@@ -84,6 +86,10 @@ func (s *Server) labRoutes(handle handleFunc) {
 		}
 		if st.LastErr != nil {
 			w.LastErr = st.LastErr.Error()
+		}
+		w.ServiceErrs, w.Applied = st.ServiceErrs, st.Applied
+		if st.ServerErr != nil {
+			w.ServerErr = st.ServerErr.Error()
 		}
 		if l := n.Linked(); l != nil {
 			w.Addrs, w.Links = l.LinkStatus(r.Context())

@@ -1,6 +1,6 @@
 # Passkeys (mock-up, 2026-11-19)
 
-For [docs/PASSKEYS-PLAN.md](../../PASSKEYS-PLAN.md), so the maintainer can approve the pages before they're built.
+For [docs/archive/PASSKEYS-PLAN.md](../../archive/PASSKEYS-PLAN.md), so the maintainer can approve the pages before they're built.
 
 **Open them** through a web server at the repo root, so the real CSS loads:
 

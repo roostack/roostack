@@ -186,7 +186,7 @@ func (m *Manager) switchImport(ctx context.Context, act *activity.Log, service, 
 				err = fmt.Errorf("%w; going back failed too: %v", err, serr)
 				return
 			}
-			m.waitApplied(context.WithoutCancel(ctx), m.node(host), time.Now().Add(-time.Second))
+			m.waitApplied(context.WithoutCancel(ctx), m.node(host), service, time.Now().Add(-time.Second))
 		}
 		if !before.AwaitingData {
 			m.runSwitchStep(context.WithoutCancel(ctx), x, service, node.SwitchStart)
@@ -213,7 +213,7 @@ func (m *Manager) switchImport(ctx context.Context, act *activity.Log, service, 
 		if err := m.saveInstance(after, "Bringing data into "+title); err != nil {
 			return err
 		}
-		if err := m.waitApplied(ctx, m.node(host), time.Now().Add(-time.Second)); err != nil {
+		if err := m.waitApplied(ctx, m.node(host), service, time.Now().Add(-time.Second)); err != nil {
 			return err
 		}
 	} else if _, err := step(node.SwitchStart, "Starting %s", title); err != nil {

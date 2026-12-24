@@ -41,8 +41,9 @@
       </fieldset>
       <fieldset>
         <legend>What devices may reach</legend>
-        <label class="check"><input type="checkbox" class="switch" role="switch" name="home" value="yes"{{if .VPN.HomeNetwork}} checked{{end}}>
-          <span>The home network<small>A device set to reach it will also reach the home's other devices, such as a NAS or a printer.</small></span></label>
+        {{if $.Internet}}<p class="hint">Devices can't reach your home network through this VPN while the lab runs on the internet.</p>
+        {{else}}<label class="check"><input type="checkbox" class="switch" role="switch" name="home" value="yes"{{if .VPN.HomeNetwork}} checked{{end}}>
+          <span>The home network<small>A device set to reach it will also reach the home's other devices, such as a NAS or a printer.</small></span></label>{{end}}
         <label class="check"><input type="checkbox" class="switch" role="switch" name="internet" value="yes"{{if .VPN.Internet}} checked{{end}}>
           <span>The internet<small>A device set to send all its internet traffic through the lab will use this server's internet connection, and what it does online will appear to come from its address.</small></span></label>
       </fieldset>

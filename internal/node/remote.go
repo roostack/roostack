@@ -48,10 +48,14 @@ type Remote struct {
 	// secrets are dropped once delivered.
 	latest    *WireAssignment
 	delivered int64
-	pushing   bool
-	status    WireStatus
-	statusErr error
-	statusAt  time.Time
+	// newest is the version of the assignment it was given last: latest's,
+	// or one that couldn't be encoded, which it will never apply. seen is
+	// the highest version the server said it has.
+	newest, seen int64
+	pushing      bool
+	status       WireStatus
+	statusErr    error
+	statusAt     time.Time
 	// downAt is when a call last failed to get through (zero while it
 	// answers); probing: a background check is asking it.
 	downAt  time.Time
@@ -98,8 +102,16 @@ func (r *Remote) Address() string { return r.Addr.String() }
 // Apply sends the server its assignment in the background, retrying
 // until it has it. A server also fetches it when it starts (Pending).
 func (r *Remote) Apply(a Assignment) {
-	w, err := Encode(r.Lab, a, time.Now().UnixNano())
+	// Later than any before it, even if this server's clock went back: the
+	// server ignores an older one.
+	r.mu.Lock()
+	version := max(time.Now().UnixNano(), r.newest+1, r.seen+1)
+	r.mu.Unlock()
+	w, err := Encode(r.Lab, a, version)
 	if err != nil {
+		r.mu.Lock()
+		r.newest = version
+		r.mu.Unlock()
 		r.Log.Error("encoding assignment", "server", r.ID.Name, "err", err)
 		return
 	}
@@ -109,11 +121,15 @@ func (r *Remote) Apply(a Assignment) {
 	// again: that's its retry.
 	if r.unchanged(w) {
 		if st, err := r.wireStatus(); err == nil && st.apply().LastErr == nil {
+			r.mu.Lock()
+			r.newest = r.latest.Version
+			r.mu.Unlock()
 			return
 		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.newest = version
 	if r.closed {
 		return
 	}
@@ -146,11 +162,11 @@ func (r *Remote) Close() {
 
 // unchanged reports whether w is what the server already has: the
 // latest assignment, delivered, with nothing new to hand over (secrets,
-// set-ups).
+// set-ups). A server that says it has a newer one ignored it.
 func (r *Remote) unchanged(w WireAssignment) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.latest == nil || r.latest.Version != r.delivered || len(w.Secrets) > 0 || len(w.SetUp) > 0 {
+	if r.latest == nil || r.latest.Version != r.delivered || r.latest.Version < r.seen || len(w.Secrets) > 0 || len(w.SetUp) > 0 {
 		return false
 	}
 	old, next := *r.latest, w
@@ -211,12 +227,17 @@ func (r *Remote) Pending() (WireAssignment, bool) {
 // why as its last error.
 func (r *Remote) Status() ApplyStatus {
 	st, err := r.wireStatus()
+	r.mu.Lock()
+	newest := r.newest
+	r.mu.Unlock()
 	if err != nil {
 		// ErrUnreachable whatever the cause, so it's told apart from a change
 		// that failed (the cause is in the log).
-		return ApplyStatus{Finished: true, LastErr: fmt.Errorf("Roostack can't reach %s: %w", r.ID.Name, ErrUnreachable)}
+		return ApplyStatus{Finished: true, Newest: newest, LastErr: fmt.Errorf("Roostack can't reach %s: %w", r.ID.Name, ErrUnreachable)}
 	}
-	return st.apply()
+	out := st.apply()
+	out.Newest = newest
+	return out
 }
 
 // Reachable reports whether the server answered recently.
@@ -259,6 +280,7 @@ func (r *Remote) fetchStatus() (WireStatus, error) {
 	err := r.call(ctx, http.MethodGet, statusPath, nil, &st)
 	r.mu.Lock()
 	r.status, r.statusErr, r.statusAt = st, err, time.Now()
+	r.seen = max(r.seen, st.Version)
 	r.mu.Unlock()
 	return st, err
 }

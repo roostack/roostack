@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/internal/attention"
 	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/backup"
@@ -51,7 +50,7 @@ func TestNotifyProblems(t *testing.T) {
 		t.Fatalf("too new to email: %+v", fm.sent)
 	}
 	h.notify(ctx, t0.Add(11*time.Minute))
-	if len(fm.sent) != 1 || !strings.HasPrefix(fm.sent[0].Subject, "[") || !strings.Contains(fm.sent[0].Subject, "Needs attention: The last backup didn't finish") ||
+	if len(fm.sent) != 1 || !strings.HasPrefix(fm.sent[0].Subject, "[") || !strings.Contains(fm.sent[0].Subject, "Needs attention: The last backup had a problem") ||
 		!strings.Contains(fm.sent[0].Body, "https://roost.lab.example.com/backups") || fm.sent[0].To[0] != "sam@example.com" {
 		t.Fatalf("first email: %+v", fm.sent)
 	}
@@ -200,7 +199,7 @@ func TestNotifySecurity(t *testing.T) {
 func TestNewDeviceLogin(t *testing.T) {
 	h := newHarness(t, "")
 	ctx := context.Background()
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	h.store.CreateUser(ctx, store.User{Username: "sam", PasswordHash: hash, Role: auth.RoleAdmin})
 	login := func(c *http.Client) {
 		req, _ := http.NewRequest(http.MethodPost, h.srv.URL+"/login", strings.NewReader(url.Values{"username": {"sam"}, "password": {"a long password"}}.Encode()))

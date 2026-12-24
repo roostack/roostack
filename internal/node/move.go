@@ -19,6 +19,7 @@ import (
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/kept"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/state"
 )
 
@@ -32,8 +33,11 @@ import (
 type Mover interface {
 	// DataDirs are where a service keeps data on this server.
 	DataDirs(service string) []string
-	// ExportData writes dir (an index into DataDirs) as a tar stream: all
-	// of it, or only files changed since a time.
+	// ExportData writes dir (an index into DataDirs) as a tar stream, while
+	// the service may be running. A controller from before 2026-12-24 then
+	// asks for only the files changed since a time, which misses some, and
+	// brings the copy up to date with ListData and PruneData; now DataSyncer
+	// does that.
 	ExportData(ctx context.Context, service string, dir int, since time.Time, w io.Writer) error
 	// ListData lists dir's files and folders (relative paths).
 	ListData(ctx context.Context, service string, dir int) ([]string, error)
@@ -133,18 +137,10 @@ func (n *Local) ExportData(ctx context.Context, service string, dir int, since t
 	if _, err := os.Stat(d); errors.Is(err, os.ErrNotExist) {
 		return writeEmptyTar(w)
 	}
-	args := []string{"tar", "-C", d, "-cf", "-", "--numeric-owner"}
-	if !since.IsZero() {
-		args = append(args, "--newer-mtime=@"+strconv.FormatInt(since.Unix(), 10))
+	if since.IsZero() {
+		return n.tar(ctx, d, w, nil, true, ".")
 	}
-	cmd := n.unshare(ctx, append(args, ".")...)
-	cmd.Stdout = w
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("reading %s: %w: %s", d, err, strings.TrimSpace(stderr.String()))
-	}
-	return nil
+	return n.tar(ctx, d, w, nil, false, "--newer=@"+strconv.FormatInt(since.Unix(), 10), ".")
 }
 
 // writeEmptyTar writes a tar stream with nothing in it (a service with no
@@ -166,7 +162,7 @@ func (n *Local) list(ctx context.Context, d string) ([]string, error) {
 	if _, err := os.Stat(d); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	out, err := n.unshare(ctx, "find", d, "-mindepth", "1", "-printf", "%P\\0").Output()
+	out, err := n.unshare(ctx, "find", "-H", d, "-mindepth", "1", "-printf", "%P\\0").Output()
 	if err != nil {
 		return nil, fmt.Errorf("listing %s: %w", d, err)
 	}
@@ -378,21 +374,11 @@ func (n *Local) PruneData(ctx context.Context, service string, dir int, keep []s
 	if err != nil {
 		return err
 	}
-	var extra []string
-	for _, p := range have {
-		if !slices.Contains(keep, p) && !strings.Contains(p, "..") {
-			extra = append(extra, p)
-		}
+	kept := make(map[string]bool, len(keep))
+	for _, p := range keep {
+		kept[p] = true
 	}
-	if len(extra) == 0 {
-		return nil
-	}
-	cmd := n.unshare(ctx, "sh", "-c", `cd "$1" && xargs -0 rm -rf --`, "sh", in)
-	cmd.Stdin = strings.NewReader(strings.Join(extra, "\x00"))
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("removing deleted files: %w: %s", err, out)
-	}
-	return nil
+	return n.removeStaged(ctx, in, slices.DeleteFunc(have, func(p string) bool { return kept[p] }))
 }
 
 func (n *Local) CommitData(ctx context.Context, service string, why kept.Why) ([]string, error) {
@@ -403,9 +389,17 @@ func (n *Local) CommitData(ctx context.Context, service string, why kept.Why) ([
 		why = kept.BeforeMove
 	}
 	var aside []string
+	// Where the data went is also kept with why the service is stopped, for
+	// a controller that restarts before it hears.
+	defer func() {
+		if err := n.parkedStore().Update(service, func(p *parked.Service) { p.Kept = aside }); err != nil {
+			n.Log.Warn("recording where data went", "service", service, "err", err)
+		}
+	}()
 	suffix := kept.Suffix(why, "", time.Now())
 	for _, d := range n.DataDirs(service) {
 		in := d + staging
+		os.Remove(d + listFile) // of a direct move's (datasync.go), if any
 		if _, err := os.Stat(in); err != nil {
 			continue
 		}

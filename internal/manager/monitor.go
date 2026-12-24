@@ -106,8 +106,8 @@ func (m *Manager) monitorPaused(ctx context.Context, name string, st ServiceStat
 		return "its server isn't answering"
 	case m.Updating(name) != nil:
 		return "it's being updated"
-	case m.Restoring(name):
-		return "it's being restored"
+	case m.Busy(name) != "":
+		return "it's " + m.Busy(name)
 	}
 	if n := m.NodeFor(name); n != nil {
 		if hs := n.InstallStatus(ctx, name); hs.Running || hs.Pending {

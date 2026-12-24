@@ -16,21 +16,24 @@ import (
 
 const watchUsage = `Usage:
   roostack registry watch [-repo dir] [-summary file] [-since 720h]
-  roostack registry watch -digest file [-repo dir]
+  roostack registry watch -digest file [-repo dir] [-decided time]
 
-Run hourly by the registry's CI (docs/RED-BUTTON-PLAN.md §10.1): reads
+Run every 6 hours by the registry's CI (docs/RED-BUTTON-PLAN.md §10.1): reads
 GitHub's advisories for each package's source and Roostack's own parts,
 CISA's list of exploited vulnerabilities, CrowdSec's virtual-patch rules,
 EPSS, and OSV for the library versions in the images' bills of materials
 (boms/), and the release notes of packages whose source is on Codeberg
-(Forgejo's). Each strong match (an exact registry version, critical or being
-used in attacks) is drafted into advisories/ for a pull request; the
-summary (JSON) says what the CI should open, and which are urgent. Weaker
-matches wait in watch/state.json for the weekly digest, which -digest
-writes as markdown (nothing when there are none) and clears: it lists
-what needs a decision, and collapses what the registry's newest versions
-have fixed since and what's in images' base systems. It never
-publishes anything. GITHUB_TOKEN, if set, is sent to GitHub's API.
+(Forgejo's). A problem in a version the registry has is drafted into
+advisories/ for a pull request, one for each problem, when it's critical in
+the app's own advisory, it's being used in attacks, or attacks are likely
+very soon (docs/REGISTRY-WATCH.md says how that's told). The summary (JSON)
+says what the CI should open, which are urgent, and what the digest should
+tell people before Monday. What only a person can judge waits in
+watch/state.json for the digest, which -digest writes as markdown (nothing
+when there's nothing to decide). -decided is when the digest a
+maintainer has since closed was written: what was found by then counts as
+decided. It never publishes
+anything. GITHUB_TOKEN, if set, is sent to GitHub's API.
 `
 
 // registryWatch runs the registry's watcher, or writes its digest.
@@ -40,7 +43,8 @@ func registryWatch(args []string) error {
 	repo := fs.String("repo", ".", "the registry repository's checkout")
 	summary := fs.String("summary", "", "file for the run's summary (JSON; default: standard output)")
 	since := fs.Duration("since", 30*24*time.Hour, "how far back the first run looks")
-	digest := fs.String("digest", "", "write the weekly digest to this file and clear it, instead of running")
+	digest := fs.String("digest", "", "write the digest to this file, instead of running")
+	decided := fs.String("decided", "", "when the digest a maintainer has closed was written, as 2026-12-24T09:00:00Z (default: it's open)")
 	fs.Parse(args)
 	statePath := filepath.Join(*repo, watch.StateFile)
 	st, err := watch.LoadState(statePath)
@@ -54,17 +58,23 @@ func registryWatch(args []string) error {
 		if err != nil {
 			return err
 		}
-		md := watch.Digest(st.Pending, r, time.Now())
+		var closed time.Time
+		if *decided != "" {
+			if closed, err = time.Parse(time.RFC3339, *decided); err != nil {
+				return fmt.Errorf("-decided: %w", err)
+			}
+		}
+		md, keep := watch.Digest(st.Pending, r, time.Now(), closed)
+		st.Pending = keep
+		if err := st.Save(statePath); err != nil {
+			return err
+		}
 		if md == "" {
 			fmt.Println("Nothing for the digest.")
 			return nil
 		}
-		if err := os.WriteFile(*digest, []byte(md), 0o644); err != nil {
-			return err
-		}
-		fmt.Printf("Wrote %d weaker matches to %s.\n", len(st.Pending), *digest)
-		st.Pending = nil
-		return st.Save(statePath)
+		fmt.Printf("Matches in the digest: %d, in %s\n", len(keep), *digest)
+		return os.WriteFile(*digest, []byte(md), 0o644)
 	}
 	r, err := watch.ReadRepo(*repo)
 	if err != nil {
@@ -89,7 +99,7 @@ func registryWatch(args []string) error {
 		_, err = os.Stdout.Write(append(out, '\n'))
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "%d drafted, %d for the digest, %d notes: %s\n", len(res.Drafts), len(res.Weak), len(res.Notes), *summary)
+	fmt.Fprintf(os.Stderr, "%d drafted, %d for the digest (%d to tell now), %d notes: %s\n", len(res.Drafts), len(res.Weak), len(res.Tell), len(res.Notes), *summary)
 	return os.WriteFile(*summary, append(out, '\n'), 0o644)
 }
 

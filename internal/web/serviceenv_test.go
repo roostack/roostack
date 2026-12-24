@@ -53,7 +53,7 @@ func TestServiceEnv(t *testing.T) {
 		t.Error("the rows")
 	}
 	_, body = post("/env/show", url.Values{"container": {"app"}, "var": {"FORGEJO__mailer__PASSWD"}})
-	if !strings.Contains(body, "<code>app-pass-7Kq2</code>") || !strings.Contains(body, "noted in the audit log") {
+	if !strings.Contains(body, "<code>app-pass-7Kq2</code>") || !strings.Contains(body, "recorded in History") {
 		t.Error("shown")
 	}
 	if !h.audited(t, "secret shown", "forgejo FORGEJO__mailer__PASSWD") {

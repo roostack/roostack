@@ -26,7 +26,7 @@ func TestReplica(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := old.st.CreateSessionRemember(ctx, "a session", u, time.Now().Add(time.Hour), false); err != nil {
+	if err := old.st.CreateSessionAt(ctx, "", "a session", u, time.Now().Add(time.Hour), false); err != nil {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(old.paths.StateDir, "labca", "ca.key"), "the CA's key")

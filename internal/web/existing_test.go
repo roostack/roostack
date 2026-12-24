@@ -13,6 +13,8 @@ import (
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/node"
+	"roostack.cloud/roostack/internal/setup"
+	"roostack.cloud/roostack/internal/sso"
 	"roostack.cloud/roostack/internal/usererr"
 )
 
@@ -183,7 +185,7 @@ func TestExistingPage(t *testing.T) {
 		t.Errorf("restoring: %d", code)
 	}
 	_, body = h.get("/services/existing-nas/remove")
-	wantAll(t, "removing", body, "The existing service itself won't be changed:")
+	wantAll(t, "removing", body, "<strong>The service itself won't be changed</strong>")
 	wantNone(t, "removing", body, "Its data")
 
 	// Changing it.
@@ -200,17 +202,58 @@ func TestExistingPage(t *testing.T) {
 	}
 }
 
-// Public access warns that Roostack can't update it, and suggests the
-// lab's sign-in only while it's off.
+// Public access warns that Roostack can't update it and, while the lab's
+// sign-in isn't in front of it, that it takes every visitor for a device
+// at home. So do adding it as public, and turning that sign-in off while
+// it's public.
 func TestExistingPublic(t *testing.T) {
-	const suggestion = "Asking for the lab's sign-in first"
-	h, _ := existingHarness(t, nil)
+	const suggestion, seen = "Asking for the lab's sign-in first", "look like a device on your home network"
+	const tick = `name="accept_seen_as_home" required`
+	h, fm := existingHarness(t, nil)
 	_, body := h.get("/services/existing-nas/public/web")
-	wantAll(t, "the public page", body, "Roostack can't update NAS", suggestion)
+	wantAll(t, "the public page", body, "Roostack can't update NAS", suggestion, seen, tick, "I've checked what NAS lets people do without a password")
+	h.post("/services/existing-nas/public/web", url.Values{"public": {"on"}, "share": {"no"}, "accept_seen_as_home": {"on"}}, h.srv.URL)
+	if len(fm.publicReqs) != 1 || !fm.publicReqs[0].AcceptSeenAsHome {
+		t.Errorf("ticked: %+v", fm.publicReqs)
+	}
 	h.server.SSO = &fakeSSO{on: map[string]bool{"existing-nas": true}}
 	_, body = h.get("/services/existing-nas/public/web")
 	wantAll(t, "behind the sign-in", body, "Roostack can't update NAS")
-	wantNone(t, "behind the sign-in", body, suggestion)
+	wantNone(t, "behind the sign-in", body, suggestion, seen, tick)
+	_, body = h.get("/services/vaultwarden/public/web")
+	wantNone(t, "a service Roostack runs", body, tick)
+
+	_, body = h.get("/catalog/existing")
+	wantNone(t, "adding it at home, where it starts private", body, "home devices in without a password")
+	h.setSetup(&fakeSetup{p: setup.Progress{TimezoneDone: true, SSHDone: true, DomainDone: true, BackupDone: true, RecoverySaved: true}, network: config.NetworkInternet})
+	_, body = h.get("/catalog/existing")
+	wantAll(t, "adding it on the internet", body, "home devices in without a password", "I've checked what it lets people do without a password")
+	h.post("/catalog/existing", url.Values{"title": {"NAS"}, "address": {"http://192.168.1.20"}, "subdomain": {"nas"}, "public": {"on"},
+		"share": {"no"}, "accept_seen_as_home": {"on"}}, h.srv.URL)
+	if len(fm.existingAdded) != 1 || !fm.existingAdded[0].AcceptSeenAsHome {
+		t.Errorf("added ticked: %+v", fm.existingAdded)
+	}
+
+	h.server.SignIn = &sso.Provider{}
+	for _, public := range []bool{false, true} {
+		on := map[string]bool{"existing-nas": true}
+		h.server.SSO = &fakeSSO{on: on, public: public}
+		fm.existing.Public = public
+		_, body = h.get("/services/existing-nas")
+		wantAll(t, "its page", body, "Stop using the lab's sign-in page…")
+		if public {
+			wantAll(t, "turning the sign-in off", body, "they'll "+seen, tick)
+			if code, _ := h.post("/services/existing-nas/sso", url.Values{"sso": {"off"}}, h.srv.URL); code != http.StatusBadRequest || !on["existing-nas"] {
+				t.Errorf("turned off without the tick: %d", code)
+			}
+		} else {
+			wantNone(t, "turning the sign-in off while it's private", body, seen, tick)
+		}
+		h.post("/services/existing-nas/sso", url.Values{"sso": {"off"}, "accept_seen_as_home": {"on"}}, h.srv.URL)
+		if on["existing-nas"] {
+			t.Error("not turned off with the tick")
+		}
+	}
 }
 
 func TestExistingPageStates(t *testing.T) {

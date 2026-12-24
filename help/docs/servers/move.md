@@ -25,8 +25,15 @@ retiring.
 
 4. Choose **Move**.
 
-The page will show each step. The service will be unavailable only while
-it's stopped for the last part. Its **web address will stay the same**.
+The page will show each step. Until it's done, the service can't be
+updated, restored, or removed, and if a server is backing up or updating
+itself, Roostack will wait for that before it stops the service. The service
+will be unavailable only while it's stopped for the last part. Its **web address will stay the same**.
+
+If one of the servers restarts, or loses power, before everything has
+been copied, the service will start again where it was, and **Needs
+attention** on the home page will say that the move was interrupted. If you
+still want it, move it again.
 
 ## The old copy
 
@@ -37,9 +44,13 @@ copies**, with its size. **Delete** it once you're sure you don't.
 ??? note "For technical users"
 
     **Copy directly** streams the service's folders from the old server to
-    the new one over the lab's network while it runs, then stops it, copies
-    what changed (including deletions) and its Podman secrets, and switches
-    the instance's `host`. **Through a backup** runs a fresh backup, then the
+    the new one over the lab's network while it runs, then stops it and
+    compares the files on both servers (kind, owner, permissions, size, and
+    time to the second, whatever their dates say). It copies what differs,
+    deletes what's gone from the old server, and compares again before
+    continuing. Then it copies the service's Podman secrets and switches the
+    instance's `host`. Both servers need Roostack from 24 December 2026 or
+    later. **Through a backup** runs a fresh backup, then the
     controller streams the service's folders out of it (`restic dump`, with
     the recovery key) to the new server, which loads the database dumps.
 

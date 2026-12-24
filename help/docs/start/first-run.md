@@ -16,7 +16,7 @@ You'll need:
 - An **authenticator app** on your phone, such as Google Authenticator,
   Microsoft Authenticator, or the one in your password manager.
 - Nothing, for a free roost.ac address. To use **your own domain**
-  instead: the domain and a login for the company that runs its DNS.
+  instead: the domain and an account with the company that runs its DNS.
   [Your lab's address](../settings/domain.md) explains both.
 - If you want to set up backups now: a **USB drive**, a second disk, or an
   online storage account.
@@ -28,13 +28,15 @@ Open the address the installer showed, such as
 **same network** as the server. Your browser will warn that the connection
 isn't private: compare the certificate's fingerprint with the installer's
 first, as [Check the setup page's certificate](install.md#check-the-setup-pages-certificate)
-explains, then go on to the page.
+explains, then continue to the page.
 
-Setup will stay on this page until it's finished, all seven steps. Then the
+You'll do all of setup on this page. Then the
 page will close for good and tell you where Roostack is from then on: at
-your lab's address if you gave it one (step 5), otherwise through SSH.
+your lab's address if you [gave it one](#5-your-labs-address), otherwise
+through SSH. If your lab is linked to Roostack Cloud, the last page will also
+offer to send your lab's email [through it](../settings/email.md#through-roostack-cloud).
 
-Once your account exists, the page will ask you to log in if you come back
+Once your account exists, the page will ask you to sign in if you come back
 to it later, and it will close **24 hours** after your account was made,
 finished or not, to keep your server safe. If that happens, continue
 through SSH ([Not on the same network?](install.md#not-on-the-same-network)):
@@ -43,7 +45,7 @@ setup will continue where you left it.
 On a cloud server, or if the page doesn't open, use SSH instead:
 [Not on the same network?](install.md#not-on-the-same-network)
 
-## 1. Create your account
+## Create your account { #1-create-your-account }
 
 Enter the setup code and choose **Continue**. Roostack will then ask
 **What's this server for?**:
@@ -66,14 +68,13 @@ Restore a lab from its backups
 
 Nothing is chosen for you, since each is hard to undo.
 
-## 2. Turn on two-factor authentication
+## Turn on two-factor authentication { #2-turn-on-two-factor-authentication }
 
-From here until setup is finished, the page will show only setup: where you
-are (Step 1 of 5 is this one), the help, and **Log out** at the top.
-The rest of Roostack will appear once you're done.
+Until setup is finished, the page will show only the setup steps, the help,
+and **Sign out**.
 
 The Owner can change everything, so Roostack asks for a second proof that
-it's you each time you log in: a six-digit code from your phone.
+it's you each time you sign in: a six-digit code from your phone.
 
 1. Open your authenticator app and add a new account.
 2. Scan the square code on the screen, or type the key shown under it.
@@ -82,7 +83,7 @@ it's you each time you log in: a six-digit code from your phone.
 Keep your phone safe. If you lose it, see
 [Locked out](../trouble/locked-out.md).
 
-## 3. Where is this server?
+## Where is this server? { #3-where-is-this-server }
 
 Choose the server's time zone. Roostack uses it for everything it shows and
 schedules, such as the nightly backup at 2 am. If your device is in a
@@ -95,21 +96,21 @@ internet, services start public and Roostack's own pages are at
 `roost.<your domain>`; [Where your lab is](../settings/domain.md#where-your-lab-is)
 explains the difference.
 
-## 4. Who can log in to this server?
+## Who can log in to this server? { #4-who-can-log-in-to-this-server }
 
 This is about **SSH**, a way for someone to log in to the server from
 another computer to fix things Roostack can't. Roostack's firewall blocks
 everything else apart from your services' web addresses.
 
 Only from my home network *(recommended at home)*
-:   From computers at home, or over a VPN. Not from your lab's other
-    servers, apart from the one that runs the lab, so you can go on from it
-    to a cloud server whose SSH is set to this too.
+:   From computers at home, or over a VPN. Your lab's other servers can't
+    connect, apart from the one that runs the lab, so you can log in to that
+    one and then on to a cloud server with this setting.
 
 From anywhere *(recommended on a cloud server)*
-:   At home, only reachable from the internet if your router sends port 22
-    to this server. Anyone can then try to log in, so use SSH keys, not
-    passwords. On a cloud server, this is how you log in.
+:   On a cloud server, this is how you log in. At home, it matters only if
+    your router forwards port 22 to this server. Anyone who can reach it can
+    try to log in, so use SSH keys, not passwords.
 
 Nobody
 :   If something goes wrong that Roostack can't fix, you'll need a keyboard
@@ -142,9 +143,16 @@ already off. Change any of this later in **Settings → Remote access**
 
     Keys only is one file, `/etc/ssh/sshd_config.d/10-roostack.conf`
     (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`,
-    `PermitRootLogin no`), checked with `sshd -t` before SSH reloads. What
+    `PermitRootLogin no`), checked with `sshd -t` before SSH reloads (the old file is put back
+    if sshd refuses it, and logged-in sessions stay connected). What
     Roostack reports is what sshd really does (`sshd -T`), so a file of
-    your own that turns passwords back on shows up too. A `Match` block
+    your own that turns passwords back on shows up too. Debian's
+    `sshd_config` reads that folder first and sshd keeps the first value it
+    reads, so Roostack's file wins over later ones such as cloud images'
+    `50-cloud-init.conf`. A key login counts only if sshd's own `Accepted
+    publickey` line says so (`_UID=0`,
+    `_EXE=/usr/lib/openssh/sshd-session`), for an account that still exists,
+    isn't `root`, and is in the `sudo` group. A `Match` block
     overrides that file for the connections it matches, so Roostack also
     asks `sshd -T -C` about connections from your home network, your other
     servers, and the internet, and from the addresses and users your
@@ -212,24 +220,24 @@ keys only.
     quotes in a root shell. Roostack sees the login in sshd's own log
     (`journalctl _UID=0 _EXE=/usr/lib/openssh/sshd-session`).
 
-## 5. Your lab's address
+## Your lab's address { #5-your-labs-address }
 
 Your services each get their own web address, with a secure (HTTPS)
 certificate. Choose one of:
 
 - **A free roost.ac address**: type a name, such as `smiths`, and choose
-  **Continue to Roostack Cloud**. Sign up or log in there and confirm; it
+  **Continue to Roostack Cloud**. Sign up or sign in there and confirm; it
   will bring you back, and setup will continue by itself. Services are at
   `photos.smiths.roost.ac`.
 - **Your own domain**, such as `smith.family`: Roostack needs to prove to
-  the certificate company that the domain is yours, so it will ask for a
-  login to your DNS provider and check it works before saving it.
+  the certificate company that the domain is yours, so it will ask for an
+  API token or key for your DNS provider and check that it works before saving it.
 
 Choose **Set this up later** to skip this for now. Your services will still
 run, but they can't be reached on the web until your lab has an address.
 See [Your lab's address](../settings/domain.md).
 
-## 6. Your backup plan
+## Your backup plan { #6-your-backup-plan }
 
 Choose where your backups go: a USB drive, a second disk, online storage,
 or a friend's Roostack. Roostack will list the drives it can see, best
@@ -237,7 +245,7 @@ first. [Your backup plan](../backups/index.md) explains the choices.
 
 Choose **Set up backups later** to skip this for now.
 
-## 7. Save your recovery key
+## Save your recovery key { #7-save-your-recovery-key }
 
 If you set up backups, Roostack will show your **recovery key**. It's the
 only way to open your backups if this server is lost. Write it down or save
@@ -251,28 +259,8 @@ seconds, and then the page will open the home page by itself, ready for [your fi
 
 ??? note "For technical users"
 
-    **Opening the UI the first time.** The UI listens on `127.0.0.1:8480`
-    on the server only. During first-run setup, Roostack also serves the
-    setup pages, and only those, on port 8443 over HTTPS to the home
-    network (private addresses, opened in the firewall for them only), with
-    a self-signed certificate (`/var/lib/roostack/setup-tls.crt`). The
-    browser must use the server's address, not a name: a name gets
-    *421 Misdirected Request*, which stops other sites reaching the page
-    through a name pointed at your server (DNS rebinding). Once the Owner
-    exists, everything there needs the Owner signed in there; a session
-    from there doesn't work on Roostack's other pages, nor the other way
-    round. When setup is finished, or 24 hours after the Owner was made,
-    the listener will stop (when setup is finished, a few seconds later so
-    that the page saying so loads in full; reloading it after that won't
-    work), the firewall will close the port, the certificate will be deleted,
-    and everything signed in there will be signed out. Until the lab has an
-    address, the UI will then be reached with an SSH tunnel from your
-    computer, then
-    <http://127.0.0.1:8480>, which works during setup too:
-
-    ```bash
-    ssh -L 8480:127.0.0.1:8480 you@your-server
-    ```
+    The setup page, and opening Roostack through SSH, are described in
+    [Install Roostack](install.md#not-on-the-same-network).
 
     **The setup code** is shown when the package finishes installing (run
     `sudo /usr/share/roostack/installed-message` to see it again, with the
@@ -291,20 +279,5 @@ seconds, and then the page will open the home page by itself, ready for [your fi
     | Domain | `/var/lib/roostack/lab.yaml`; the DNS credentials as Podman secrets |
     | Backups | The recovery key in `/var/lib/roostack/backup-key`; where backups go in `/var/lib/roostack/lab.yaml` (`backup:`; each server has its own) |
 
-    Settings from steps 3 to 6 will take effect together at the restart at
-    the end so that you don't watch Roostack restart after every step.
-
-    **Keys only** is one file, `/etc/ssh/sshd_config.d/10-roostack.conf`,
-    with `PasswordAuthentication no`, `KbdInteractiveAuthentication no`,
-    and `PermitRootLogin no`. Debian's `sshd_config` reads that folder
-    first and sshd keeps the first value it reads, so it wins over later
-    files such as cloud images' `50-cloud-init.conf`. `roostack-agent`
-    checks each change with `sshd -t` (putting the old file back if sshd
-    refuses it) and then reloads SSH; logged-in sessions stay connected.
-    What Roostack shows and warns about is what sshd really does, from
-    `sshd -T`, so another file turning passwords back on is caught too
-    (a `Match` block isn't). The key check reads sshd's `Accepted
-    publickey` lines from the journal, only those journald says came from
-    root running sshd (`_UID=0`, `_EXE=/usr/lib/openssh/sshd-session`),
-    which nobody else can fake; the account must still exist, not be
-    root, and be in the `sudo` group.
+    The settings you choose, from the time zone to your backups, will take
+    effect together at the restart at the end so that you don't watch Roostack restart after every step.

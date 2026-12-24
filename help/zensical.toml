@@ -21,6 +21,7 @@ nav = [
   { "Services" = [
     "services/index.md",
     "services/add.md",
+    "services/phone.md",
     "services/existing.md",
     "services/settings.md",
     "services/public.md",
@@ -36,9 +37,11 @@ nav = [
     "backups/index.md",
     "backups/places.md",
     "backups/restore.md",
+    "backups/taken-over.md",
   ] },
   { "Servers" = [
     "servers/index.md",
+    "servers/old-or-dead.md",
     "servers/add.md",
     "servers/move.md",
     "servers/controller.md",
@@ -71,6 +74,7 @@ nav = [
     "trouble/backup-junk.md",
   ] },
   { "Your data and your keys" = "your-data.md" },
+  { "Stop using Roostack" = "stop-using.md" },
   { "Technical reference" = [
     "reference/index.md",
     "reference/files.md",

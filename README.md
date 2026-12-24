@@ -4,7 +4,7 @@
 
 Roostack lets you self-host useful services (photos, passwords, git, media, and more) on your own hardware, with one-click installs, automatic HTTPS, backups, and updates, managed from a simple web interface.
 
-> **Status: early access (0.1).** Roostack works, but expect rough edges; back up anything you can't lose elsewhere too. See [TASKS.md](TASKS.md) for progress and [SPEC.md](SPEC.md) for the design decisions and why they were made.
+> **Roostack is in early development.** It works, but expect rough edges, and keep another copy of anything you can't lose. See [TASKS.md](TASKS.md) for what's next and [SPEC.md](SPEC.md) for how each part works and why.
 
 ## How it works
 
@@ -52,7 +52,7 @@ Roostack runs containers through the `roostack` user's own systemd manager (root
 ## Requirements
 
 - A dedicated machine running **Debian 13**, on x86_64 or ARM64 (ARM mini PCs and cloud servers that run Debian's own images). Raspberry Pi and Ubuntu 26.04 support are planned.
-- A domain you own, with a DNS provider Roostack supports, for HTTPS certificates: Cloudflare, Amazon Route 53, Porkbun, Gandi, GoDaddy, Namecheap, or Spaceship.
+- For web addresses with HTTPS, either a domain you own, with a DNS provider Roostack supports (Cloudflare, Amazon Route 53, Porkbun, Gandi, GoDaddy, Namecheap, or Spaceship), or a free roost.ac name through Roostack Cloud.
 
 ## Installing
 
@@ -123,8 +123,8 @@ The release workflow then calls [.github/workflows/apt-publish.yml](.github/work
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): how we treat each other
 - [PLAN.md](PLAN.md): the project brief
 - [CLAUDE.md](CLAUDE.md): how AI agents work on the project
-- [SPEC.md](SPEC.md): decisions, with rationale
-- [TASKS.md](TASKS.md): what's next ([TASKS-DONE.md](TASKS-DONE.md): what's done)
+- [SPEC.md](SPEC.md): how each part works now, and why
+- [TASKS.md](TASKS.md): what's next
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the code fits together
 - [help/](help/): the help site, for people running Roostack
 - [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md): things the code assumes that haven't been verified on a real host yet

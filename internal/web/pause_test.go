@@ -13,6 +13,7 @@ import (
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/registry"
+	"roostack.cloud/roostack/internal/setup"
 )
 
 // Pausing public access (SPEC.md §6.16): Home offers it while anything is
@@ -53,6 +54,21 @@ func TestPausePublic(t *testing.T) {
 	if _, body := h.get("/settings/public"); !strings.Contains(body, "Paused now") || !strings.Contains(body, "Everything public") {
 		t.Errorf("Settings → Public access doesn't list it")
 	}
+	// Only a lab at home says it still works there.
+	was := h.server.Setup
+	for _, internet := range []bool{false, true} {
+		if internet {
+			h.setSetup(&fakeSetup{p: setup.Progress{TimezoneDone: true, SSHDone: true, DomainDone: true, BackupDone: true, RecoverySaved: true}, network: config.NetworkInternet})
+		}
+		for _, page := range []string{"/services/vaultwarden", "/settings/public", "/pause"} {
+			_, body := h.get(page)
+			atHome := strings.Contains(body, "still works at home.") || strings.Contains(body, "At home and on your lab's VPN")
+			if atHome == internet || strings.Contains(body, "closed for a while") {
+				t.Errorf("%s with the lab on the internet %v:\n%s", page, internet, body)
+			}
+		}
+	}
+	h.setSetup(was)
 	h.post("/pause/lift", url.Values{"all": {"yes"}, "next": {"/settings/public#paused"}}, h.srv.URL)
 	if fm.all != nil || len(fm.lifted) != 1 {
 		t.Errorf("not lifted: %+v", fm.lifted)

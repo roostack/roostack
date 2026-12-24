@@ -74,13 +74,30 @@ func CVEsIn(text string) []string {
 // integrity high).
 type CVSS struct {
 	Network, NoPrivileges, NoUserAction, High bool
-	Score                                     float64
+	// Data and Change say which of the two is high (confidentiality,
+	// integrity), Easy that nothing about the target or its set-up has to
+	// be right first (attack complexity low, no attack requirements), and
+	// Exploit that the vector itself says an exploit exists (CVSS 4's
+	// exploit maturity: proof of concept or attacked).
+	Data, Change, Easy, Exploit bool
+	Score                       float64
 }
+
+// Anyone says whether anyone on the network can use it, without an
+// account or anyone's help, to reach data or the system.
+func (c CVSS) Anyone() bool { return c.Network && c.NoPrivileges && c.NoUserAction && c.High }
+
+// Serious says whether anyone can use it to run code or take the app
+// over (data and change both), or to read data with nothing else needed
+// (as Heartbleed did). It's narrower than Anyone, which a request that
+// slips past a proxy also meets.
+func (c CVSS) Serious() bool { return c.Anyone() && (c.Data && c.Change || c.Data && c.Easy) }
 
 // ParseCVSS reads a vector ("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H")
 // and its score, if there's one.
 func ParseCVSS(vector string, score float64) CVSS {
 	c := CVSS{Score: score}
+	low, needs := false, false
 	for _, part := range strings.Split(vector, "/") {
 		k, v, _ := strings.Cut(part, ":")
 		switch k {
@@ -90,10 +107,19 @@ func ParseCVSS(vector string, score float64) CVSS {
 			c.NoPrivileges = v == "N"
 		case "UI":
 			c.NoUserAction = v == "N"
-		case "C", "I", "VC", "VI":
-			c.High = c.High || v == "H"
+		case "C", "VC":
+			c.Data = c.Data || v == "H"
+		case "I", "VI":
+			c.Change = c.Change || v == "H"
+		case "AC":
+			low = v == "L"
+		case "AT":
+			needs = v == "P"
+		case "E":
+			c.Exploit = v == "P" || v == "A"
 		}
 	}
+	c.High, c.Easy = c.Data || c.Change, low && !needs
 	return c
 }
 
@@ -106,6 +132,8 @@ type Signals struct {
 	// Exploited: on CISA's list of exploited vulnerabilities, or
 	// CrowdSec has a virtual-patch rule for it (a public exploit).
 	Exploited bool
+	// PublicExploit: its record links to a ready-made exploit.
+	PublicExploit bool `json:",omitempty"`
 	// EPSS is the chance it's exploited in the next 30 days (0 to 1).
 	EPSS float64
 }
@@ -118,7 +146,7 @@ type Signals struct {
 func SuggestedSeverity(s Signals) (string, string) {
 	c := s.CVSS
 	switch {
-	case c.Network && c.NoPrivileges && c.NoUserAction && c.High:
+	case c.Anyone():
 		return registry.SeverityCritical, "its CVSS vector says anyone on the network can use it, without an account or anyone's help, " +
 			"to reach data or the system" + score(c.Score)
 	case s.Severity == "critical" || s.Severity == "high" || s.Exploited:

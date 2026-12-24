@@ -59,7 +59,7 @@ func checkShare(s Share) error {
 			return refuse("%q isn't a share's name: just its name, e.g. media", printable(s.Path))
 		}
 		if s.Username != "" && !shareUser.MatchString(s.Username) {
-			return refuse("that username has characters a login can't")
+			return refuse("that username has characters a share's username can't")
 		}
 		if strings.ContainsAny(s.Password, "\r\n\x00") {
 			return refuse("that password has a line break in it")
@@ -74,7 +74,7 @@ func checkShare(s Share) error {
 			return refuse("%q isn't an NFS export: its path, e.g. /volume1/media", printable(s.Path))
 		}
 		if s.Username != "" || s.Password != "" {
-			return refuse("an NFS share has no login: it trusts the server's address")
+			return refuse("an NFS share takes no username or password: it trusts the server's address")
 		}
 		if _, err := os.Stat("/usr/sbin/mount.nfs"); err != nil {
 			if _, err := os.Stat("/sbin/mount.nfs"); err != nil {
@@ -186,7 +186,7 @@ func (h LinuxHost) mountShare(l Library, spot mountSpot) error {
 	if s.Type == "smb" && s.Username != "" {
 		login = spot.login
 		if _, err := os.Stat(login); err != nil {
-			return refuse("the share's login isn't on this server: add the library again")
+			return refuse("the share's username and password aren't on this server: add the library again")
 		}
 	}
 	target := spot.target
@@ -241,7 +241,7 @@ func shareEntries(tab string) []libraryEntry {
 func shareFailure(out string) string {
 	switch {
 	case strings.Contains(out, "Permission denied") || strings.Contains(out, "error(13)"):
-		return "the NAS refused the login (check the username and password, and that the account may open this share)"
+		return "the NAS refused the username and password (check them, and that the account may open this share)"
 	case strings.Contains(out, "No such file or directory") || strings.Contains(out, "error(2)"):
 		return "the NAS has no share by that name"
 	case strings.Contains(out, "Host is down") || strings.Contains(out, "error(112)") || strings.Contains(out, "No route to host") ||

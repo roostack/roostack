@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -13,7 +14,9 @@ import (
 
 	"roostack.cloud/roostack/cloudapi"
 	"roostack.cloud/roostack/internal/auth"
+	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/config"
+	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/testwait"
 )
 
@@ -175,6 +178,39 @@ func TestEmailViaCloud(t *testing.T) {
 	if _, body := h.get("/settings/email"); strings.Contains(body, `value="cloud" x-model="via" disabled`) {
 		t.Error("linked, it can be chosen")
 	}
+
+	// The wizard's last page offers it while email isn't set up, as a link
+	// that chooses it here without saving it.
+	const offer = `/settings/email?via=cloud">Email me through Roostack Cloud`
+	last := func() string {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = "192.168.1.20:8443"
+		h.server.setupFinished(w, r)
+		return w.Body.String()
+	}
+	if strings.Contains(last(), offer) {
+		t.Error("offered with a mail server set up")
+	}
+	smtp := fm.m
+	fm.m = config.Mail{}
+	if body := last(); !strings.Contains(body, offer) || !strings.Contains(body, "will tell Cloud everyone&#39;s address") && !strings.Contains(body, "will tell Cloud everyone's address") {
+		t.Errorf("not offered: %s", body)
+	}
+	if _, body := h.get("/settings/email"); !strings.Contains(body, `data-via="own"`) {
+		t.Error("chosen without being asked for")
+	}
+	if _, body := h.get("/settings/email?via=cloud"); !strings.Contains(body, `data-via="cloud"`) || fm.m.Via != "" {
+		t.Errorf("following the link: saved %+v", fm.m)
+	}
+	h.server.Cloud = nil
+	if strings.Contains(last(), offer) {
+		t.Error("offered while not linked")
+	}
+	if _, body := h.get("/settings/email?via=cloud"); !strings.Contains(body, `data-via="own"`) {
+		t.Error("the link chose it while not linked")
+	}
+	h.server.Cloud, fm.m = link, smtp
 	h.post("/settings/email", url.Values{"via": {"cloud"}}, h.srv.URL)
 	if fm.m.Via != config.MailViaCloud || fm.m.Host != "smtp.example.com" {
 		t.Errorf("saved %+v", fm.m)
@@ -275,5 +311,36 @@ func TestCloudMailSwitch(t *testing.T) {
 		unanswered(cloudapi.RecipientStatus{State: cloudapi.RecipientWaiting, Asked: time.Now().Add(-time.Hour)}) ||
 		unanswered(cloudapi.RecipientStatus{State: cloudapi.RecipientWaiting}) {
 		t.Error("unanswered")
+	}
+}
+
+// Home asks Owners to set email up once a backup has finished, and
+// Settings warns, until it's set up or an Owner chooses to go without.
+func TestEmailUnused(t *testing.T) {
+	h, _ := loggedIn(t, auth.RoleOwner)
+	fm := &fakeMail{}
+	h.server.Mail = fm
+	h.setSetup(&fakeSetup{p: allDone})
+	ok := &store.BackupRun{OK: true, Finished: time.Now()}
+	h.node().backups = &fakeBackups{status: backup.Status{Configured: true, Last: ok, LastOK: ok, Progress: -1}}
+	const asks, choice = "Email isn't set up, so you'll only hear about a failed backup", `action="/settings/email/unused"`
+	_, home := h.get("/partials/home")
+	wantAll(t, "Home", home, asks)
+	_, page := h.get("/settings/email")
+	wantAll(t, "the Email page", page, choice)
+
+	h.post("/settings/email/unused", nil, h.srv.URL)
+	_, home = h.get("/partials/home")
+	wantNone(t, "Home, once chosen", home, asks)
+	_, page = h.get("/settings/email")
+	wantNone(t, "the Email page, once chosen", page, choice)
+	wantAll(t, "the Email page, once chosen", page, "This lab doesn't use email")
+	_, overview := h.get("/settings")
+	wantAll(t, "Settings", overview, "Not used, as an Owner chose")
+
+	// Setting it up ends the choice, so losing the settings asks again.
+	h.post("/settings/email", url.Values{"host": {"smtp.example.com"}, "port": {"587"}, "security": {"starttls"}, "from": {"roostack@lab.example.com"}}, h.srv.URL)
+	if h.server.emailUnused(context.Background()) || h.server.emailMissing(context.Background()) {
+		t.Error("the choice outlived setting email up")
 	}
 }

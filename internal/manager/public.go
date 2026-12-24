@@ -73,6 +73,10 @@ type PublicRequest struct {
 	// AcceptUnsafe confirms the Owner read why the package says the
 	// address isn't safe to make public.
 	AcceptUnsafe bool
+	// AcceptSeenAsHome confirms the Owner checked what an existing service
+	// lets devices at home do, since it takes every visitor for one
+	// (seenAsHome).
+	AcceptSeenAsHome bool
 	// OpenPaths are private paths to make public too (each after its
 	// warning); the rest stay home-only.
 	OpenPaths []string
@@ -102,6 +106,9 @@ func (m *Manager) SetPublic(ctx context.Context, name string, req PublicRequest)
 	}
 	if req.Public && r.Public.Unsafe != "" && !req.AcceptUnsafe {
 		return usererr.New("Tick the box to confirm you understand why this address isn't safe to make public.")
+	}
+	if req.Public && in.Existing != nil && !generate.SSOOn(m.Lab, p, in) && !req.AcceptSeenAsHome {
+		return seenAsHome(in.Title)
 	}
 	if in.Routes == nil {
 		in.Routes = map[string]instance.RouteOverride{}

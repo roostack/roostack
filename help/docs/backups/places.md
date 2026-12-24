@@ -6,7 +6,7 @@ should go. There are five kinds of place.
 ## A drive
 
 A **USB drive**, a **second disk** inside the server, or a **network share**
-(such as a folder on a NAS). Roostack lists the drives it can see, best
+(such as a folder on a NAS) that's already connected to the server. Roostack lists the drives it can see, best
 first, and the list updates by itself: plug a drive in and it will appear
 within a few seconds.
 
@@ -29,8 +29,8 @@ within a few seconds.
   delete something by mistake, but not if the disk fails, so it's never
   enough on its own.
 
-Once chosen, the drive is Roostack's backup drive for good: it will be used
-again after a restart, and if you unplug it and plug it back in. If it's
+Once you've chosen a drive, Roostack will remember it and use it again
+after a restart or after you unplug it and plug it back in. If it's
 not connected when a backup is due, the backup will fail with a message
 saying so, rather than filling up the server's own disk.
 

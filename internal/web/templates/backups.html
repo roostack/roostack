@@ -35,8 +35,8 @@
       {{with .RestoreGroups}}
       {{/* Which server each is on, when there's more than one place. */}}
       {{$on := gt (len .) 1}}{{range .}}{{if or .Server .Waiting}}{{$on = true}}{{end}}{{end}}
-      <p class="hint">Put a service's data back to how it was in a backup, from any of your lab's backups, onto any server.
-        Its current data will be kept aside first, and nothing will be deleted.</p>
+      <p class="hint">Put a service's data back to how it was in a backup, on any server. Its current data will be kept too,
+        in case you change your mind.</p>
       <div class="table-wrap"><table class="list">
         <thead><tr><th>Service</th>{{if $on}}<th>On</th>{{end}}<th class="hide-phone">Its server's last backup</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>
@@ -50,7 +50,7 @@
       </table></div>
       {{else}}<p class="hint">No services installed.</p>{{end}}
     {{else if .IsOwner}}
-      <p class="hint">Restoring needs backups: once a server's backup 1 is set up, its services can be restored from here.</p>
+      <p class="hint">Once a server has a main backup, you can restore its services from here.</p>
     {{else}}
       <p class="hint">Only the Owner can restore services.</p>
     {{end}}
@@ -72,7 +72,7 @@
     {{if .RecoveryKey}}
     <section class="card" id="recovery-key">
       <div class="card-head"><h2>Recovery key</h2></div>
-      <p>Your backups are encrypted with your recovery key. One key opens every backup in your lab. If your servers are lost, you'll need it to get your data back.
+      <p>One key opens every backup in your lab. If your servers are lost, you'll need it to get your data back.
         Lost your copy? Roostack can show it again after checking it's you.</p>
       <p><a href="/backups/recovery-key">Show recovery key…</a> · <a href="/backups/recovery-key/change">Change recovery key…</a></p>
       {{with .KeyChange}}

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/internal/activity"
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/auth"
@@ -413,7 +412,7 @@ func TestServiceScheduledTasks(t *testing.T) {
 
 func TestTemporaryPasswordMustBeChanged(t *testing.T) {
 	h := newHarness(t, "")
-	hash, _ := authkit.HashPassword("temporary password")
+	hash := testHash("temporary password")
 	h.store.CreateUser(context.Background(), store.User{Username: "dad", PasswordHash: hash, Role: auth.RoleMember,
 		MustChangePassword: true})
 	h.post("/login", url.Values{"username": {"dad"}, "password": {"temporary password"}}, h.srv.URL)
@@ -654,7 +653,7 @@ func TestServers(t *testing.T) {
 	fm.backups = &fakeBackups{status: backup.Status{Configured: true, Progress: -1,
 		Last: &store.BackupRun{OK: false, Error: "repository locked"}}}
 	fm.settings = &fakeSetup{ssh: "lan"}
-	if _, body := h.get("/partials/home"); !strings.Contains(body, "The last backup on vps didn&#39;t finish: repository locked") ||
+	if _, body := h.get("/partials/home"); !strings.Contains(body, "The last backup on vps had a problem: repository locked") ||
 		!strings.Contains(body, `href="/settings/servers/n-9876543210/backups"`) {
 		t.Errorf("home should flag vps's backups:\n%s", body)
 	}
@@ -1229,7 +1228,7 @@ func TestBackupOnTheSameDiskWarns(t *testing.T) {
 		t.Error("online storage isn't on the same disk")
 	}
 	fm.destination = "drive:system"
-	if _, body := h.get("/backups"); !strings.Contains(body, "if the disk fails or ransomware gets onto the server") {
+	if _, body := h.get("/backups"); !strings.Contains(body, "If the disk fails or ransomware gets onto the server") {
 		t.Error("a backup on this server's disk should warn")
 	}
 }
@@ -1280,7 +1279,7 @@ func TestServerDiskSpace(t *testing.T) {
 	}
 	// 55 GB still to come of 55 GB free reaches into the 10 GB kept free.
 	fm.guests[0].Quota = 60 * units.GB
-	if _, body := h.get("/partials/home"); !strings.Contains(body, "Space promised to other labs now takes some of what&#39;s kept free on this server&#39;s disk") {
+	if _, body := h.get("/partials/home"); !strings.Contains(body, "Space promised to other labs is cutting into what&#39;s kept free on this server&#39;s disk") {
 		t.Error("promised space reaching into the headroom")
 	}
 	fm.guests[0].Quota = 45 * units.GB
@@ -1583,7 +1582,7 @@ func TestInstallSummary(t *testing.T) {
 	fm.serverMemory = manager.ServerMemory{Name: "pi", Servers: 2, Total: 4_000_000_000, Available: 1_900_000_000}
 	_, body = h.get("/install/immich")
 	if !strings.Contains(body, "pi has 4.0 GB, and 1.9 GB is free right now.") ||
-		!strings.Contains(body, "Immich needs about 2.8 GB, but only 1.9 GB is free on pi right now, so it may be slow or stop working. Run it on another server or free some memory first.") ||
+		!strings.Contains(body, "Immich needs about 2.8 GB of memory, but only 1.9 GB is free on pi, so it may be slow or stop working. Run it on another server or free some memory first.") ||
 		!strings.Contains(body, `<button type="submit">Install</button>`) {
 		t.Error("install page: the warning when it won't fit is missing")
 	}
@@ -1591,12 +1590,12 @@ func TestInstallSummary(t *testing.T) {
 	// against what they may use together: a warning of its own, even with
 	// enough free right now, and both together.
 	fm.serverMemory = manager.ServerMemory{Name: "pi", Servers: 2, Total: 4_000_000_000, Available: 3_500_000_000, Expected: 1_000_000_000}
-	if _, body = h.get("/install/immich"); !strings.Contains(body, "With Immich, the services on pi would together need about 3.8 GB, more than the 3.4 GB it can give them. There&#39;s enough free right now, but they&#39;ll be slow when several are busy at once.") ||
+	if _, body = h.get("/install/immich"); !strings.Contains(body, "With Immich, the services on pi would together need about 3.8 GB of memory, more than the 3.4 GB it can give them. There&#39;s enough free right now, but they&#39;ll be slow when several are busy at once.") ||
 		strings.Contains(body, "needs about") {
 		t.Error("install page: the warning when the services together would need too much is missing")
 	}
 	fm.serverMemory.Available = 1_900_000_000
-	if _, body = h.get("/install/immich"); !strings.Contains(body, "Immich needs about 2.8 GB, but only 1.9 GB is free on pi right now, and with it the services there would together need about 3.8 GB, more than the 3.4 GB it can give them.") {
+	if _, body = h.get("/install/immich"); !strings.Contains(body, "Immich needs about 2.8 GB of memory, but only 1.9 GB is free on pi. The services there would then need about 3.8 GB together, more than the 3.4 GB it can give them, so they may be slow or stop working.") {
 		t.Error("install page: both warnings together are missing")
 	}
 	fm.serverMemory = manager.ServerMemory{Name: "pi", Servers: 2}
@@ -1753,7 +1752,7 @@ func TestRemovedServicesData(t *testing.T) {
 	}
 	_, body := h.get("/services?removed=1")
 	for _, want := range []string{"Passwords<small>vaultwarden 1.34.0</small>", "2 November 2026, by sam", "2.4 GB", "<code>seafile</code>",
-		"Removed before Roostack kept a record", "Counting…", `href="/install/vaultwarden?host=n-0123456789&amp;name=vaultwarden-2&amp;title=Passwords"`,
+		"Roostack has no record of what this was", "Counting…", `href="/install/vaultwarden?host=n-0123456789&amp;name=vaultwarden-2&amp;title=Passwords"`,
 		`data-dialog="delete-n-0123456789-seafile"`, `action="/services/removed/n-0123456789/seafile/delete"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the removed view lacks %q", want)
@@ -1799,6 +1798,41 @@ func TestRemovedServicesData(t *testing.T) {
 	}
 	if !fm.wasDeleted("vaultwarden") {
 		t.Error("its data wasn't deleted after removing it")
+	}
+}
+
+// Who can sign in to a service is kept when it's removed, as its data is,
+// and forgotten with its data, unless a service of that name is installed
+// or another server still has data of one (SPEC.md §5.2).
+func TestRemovedServiceAccess(t *testing.T) {
+	h, fm := loggedIn(t, auth.RoleOwner)
+	h.confirmed(t)
+	ctx := context.Background()
+	chosen := func(name string) bool {
+		a, err := h.store.ServiceAccess(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.Chosen
+	}
+	for _, name := range []string{"vaultwarden", "mealie", "forgejo"} {
+		h.store.SetServiceAccess(ctx, name, store.Access{Chosen: true})
+		fm.left = append(fm.left, node.LeftService{Name: name})
+	}
+	h.post("/services/vaultwarden/remove", url.Values{}, h.srv.URL)
+	if !chosen("vaultwarden") {
+		t.Error("removing a service with its data kept forgot who can sign in")
+	}
+	h.store.RecordRemoved(ctx, store.RemovedService{Server: "n-aaaaaaaaaa", Name: "forgejo", Package: "forgejo", At: time.Now()})
+	for name, want := range map[string]bool{
+		"vaultwarden": true, // still listed as installed
+		"forgejo":     true, // its data is on another server too
+		"mealie":      false,
+	} {
+		h.post("/services/removed/n-0123456789/"+name+"/delete", url.Values{"sure": {"on"}}, h.srv.URL)
+		if !fm.wasDeleted(name) || chosen(name) != want {
+			t.Errorf("%s: deleted %v, still chosen %v, want %v", name, fm.wasDeleted(name), chosen(name), want)
+		}
 	}
 }
 
@@ -1885,11 +1919,22 @@ func TestTurnServiceOff(t *testing.T) {
 func TestHomeFrameFirst(t *testing.T) {
 	h, _ := loggedIn(t, auth.RoleOwner)
 	_, body := h.get("/")
-	if !strings.Contains(body, `hx-trigger="load, every 10s`) || !strings.Contains(body, "Checking on your services and servers") ||
+	if !strings.Contains(body, `hx-trigger="load, every 10s`) || !strings.Contains(body, "Checking your services and servers") ||
 		strings.Contains(body, "Everything&#39;s working") {
 		t.Errorf("frame:\n%s", body)
 	}
-	if _, live := h.get("/partials/home"); !strings.Contains(live, `<h2>Services</h2>`) || strings.Contains(live, "Checking on your services") {
+	if _, live := h.get("/partials/home"); !strings.Contains(live, `<h2>Services</h2>`) || strings.Contains(live, "Checking your services") {
 		t.Error("the live part isn't the whole of it")
+	}
+}
+
+// Removing a service that's being moved says so on the page.
+func TestRemoveWhileBusy(t *testing.T) {
+	h, fm := loggedIn(t, auth.RoleOwner)
+	h.confirmed(t) // asked again, and right (confirmIt)
+	fm.removeErr = usererr.New("Vaultwarden is being moved to nuc, so try again once that's done.")
+	code, body := h.post("/services/vaultwarden/remove", url.Values{"confirm": {"on"}}, h.srv.URL)
+	if code != http.StatusConflict || !strings.Contains(body, "Vaultwarden is being moved to nuc, so try again once that&#39;s done.") {
+		t.Errorf("%d:\n%s", code, body)
 	}
 }

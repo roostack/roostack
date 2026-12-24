@@ -36,7 +36,7 @@ var bundledCredits = []Credit{
 	{Name: "go-smtp", By: "The Go Authors, Gleez Technologies and emersion", URL: "https://github.com/emersion/go-smtp", License: "MIT",
 		Module: "github.com/emersion/go-smtp", Note: "The lab's own mail server for its services"},
 	{Name: "go-sasl", By: "emersion", URL: "https://github.com/emersion/go-sasl", License: "MIT",
-		Module: "github.com/emersion/go-sasl", Note: "Used by go-smtp for services' logins"},
+		Module: "github.com/emersion/go-sasl", Note: "Used by go-smtp to check services' usernames and passwords"},
 	{Name: "qr", By: "The Go Authors (Russ Cox)", URL: "https://pkg.go.dev/rsc.io/qr", License: "BSD-3-Clause",
 		Module: "rsc.io/qr", Note: "QR codes for two-factor setup"},
 	{Name: "go-webauthn", By: "The go-webauthn Authors", URL: "https://github.com/go-webauthn/webauthn", License: "BSD-3-Clause",

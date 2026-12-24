@@ -132,6 +132,23 @@ func navTab(page string) string {
 	return ""
 }
 
+// shownTier is a package's tier as the service registry's index has it now
+// (SPEC.md §8.3.4), or "" when it doesn't list the package.
+func (s *Server) shownTier(pkg string) string {
+	if s.Registry == nil {
+		return ""
+	}
+	listing, err := s.Registry.Listing()
+	if err != nil {
+		s.Log.Warn("reading the service registry's index", "err", err)
+		return ""
+	}
+	if l, ok := listing[pkg]; ok && l.Package != nil {
+		return l.ShownTier()
+	}
+	return ""
+}
+
 // withTiers sets each service's Tier from the service registry's index
 // (SPEC.md §8.3.4): the registry's say now, so a package that becomes
 // Official shows as Official. The Owner's own packages have none.
@@ -146,7 +163,7 @@ func (s *Server) withTiers(services []ServiceView) {
 	}
 	for i := range services {
 		if l, ok := listing[services[i].Package]; ok && !services[i].Local && l.Package != nil {
-			services[i].Tier = l.Tier
+			services[i].Tier = l.ShownTier()
 		}
 	}
 }
@@ -605,7 +622,7 @@ func (f *homeFigures) addDisks(servers []*serverDisks) {
 
 // homeFigures are Home's figures strip: how many services run, how many
 // servers answer, and the oldest of the servers' last backups (so "last
-// backup" is true of every server).
+// backup" is true of every server that has one).
 type homeFigures struct {
 	Services, Running, Busy, Problems int
 	// Off counts services someone turned off.
@@ -615,8 +632,9 @@ type homeFigures struct {
 	// disk running low.
 	Servers, Online, ServerIssues int
 	LastBackup                    time.Time
-	// NotBackedUp counts servers with no backup yet.
-	NotBackedUp int
+	// NotBackedUp counts servers with no backup yet; BackupUnknown, those
+	// that can't be reached to ask.
+	NotBackedUp, BackupUnknown int
 	// Disks, DiskTotal and DiskUsed are every server's disks together;
 	// DiskWarning says the first one running low.
 	Disks               int
@@ -668,6 +686,8 @@ func homeFiguresOf(services []ServiceView, servers []serverView) homeFigures {
 			f.ServerIssues++
 		}
 		switch {
+		case !v.Reachable:
+			f.BackupUnknown++
 		case v.LastBackup.IsZero():
 			f.NotBackedUp++
 		case f.LastBackup.IsZero() || v.LastBackup.Before(f.LastBackup):

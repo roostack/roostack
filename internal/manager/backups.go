@@ -16,6 +16,7 @@ import (
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/b2"
 	"roostack.cloud/roostack/internal/backup"
+	"roostack.cloud/roostack/internal/cloud"
 	"roostack.cloud/roostack/internal/cloudkeys"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/destination"
@@ -95,6 +96,9 @@ func (m *Manager) cloudChoice(ctx context.Context) (BackupChoice, string) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	u, err := m.CloudBackup.StorageUsage(ctx)
+	if errors.Is(err, cloud.ErrNotLinked) {
+		return BackupChoice{}, CloudOffUnlinked
+	}
 	if err != nil {
 		return BackupChoice{}, CloudOffUnreachable
 	}
@@ -797,7 +801,15 @@ func (m *Manager) pruneJob(only map[string]bool, try int) maintenance.Job {
 				} else if n > 1 {
 					act.Printf("Cleared %d old locks left by backups that didn't finish", n)
 				}
-				err = repo.Forget(ctx, backup.DefaultRetention)
+				f, err := m.forgetOld(ctx, repo, t)
+				if f.Removed > 0 || err == nil {
+					act.Printf("%s", backup.RemovedText(f.Removed))
+				}
+				if n := len(f.Wrong); n > 0 {
+					act.Printf("%s, so old backups like %s are being kept until the Owner has looked (under Needs attention)",
+						words.Plural(n, "1 backup has a date that doesn't make sense", fmt.Sprintf("%d backups have dates that don't make sense", n)),
+						words.Plural(n, "it", "them"))
+				}
 				switch {
 				case errors.Is(err, backup.ErrLocked) && try < pruneTries && m.Submit != nil:
 					act.Printf("Busy (a backup is running there): Roostack will try again in %s", retry)

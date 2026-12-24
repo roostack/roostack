@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -153,6 +154,45 @@ func (m *movingServer) PruneData(_ context.Context, _ string, dir int, keep []st
 		}
 	}
 	return nil
+}
+
+// Its lists are JSON too, and what differs is what has other data.
+func (m *movingServer) ListFiles(_ context.Context, _ string, dir int, w io.Writer) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return json.NewEncoder(w).Encode(m.data[dir])
+}
+func (m *movingServer) StartCopy(ctx context.Context, name string, dir int, list io.Reader) error {
+	io.Copy(io.Discard, list)
+	return m.PruneData(ctx, name, dir, nil)
+}
+func (m *movingServer) CompareData(ctx context.Context, name string, dir int, list io.Reader, names io.Writer) error {
+	var want map[string]file
+	if err := json.NewDecoder(list).Decode(&want); err != nil {
+		return err
+	}
+	io.Copy(io.Discard, list)
+	m.PruneData(ctx, name, dir, slices.Collect(maps.Keys(want)))
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for p, f := range want {
+		if have, ok := m.staged[dir][p]; !ok || have.Data != f.Data {
+			io.WriteString(names, "./"+p+"\x00")
+		}
+	}
+	_, err := io.WriteString(names, "\x00")
+	return err
+}
+func (m *movingServer) ExportFiles(_ context.Context, _ string, dir int, names io.Reader, w io.Writer) error {
+	out := map[string]file{}
+	m.mu.Lock()
+	err := node.ReadNames(names, func(p string) error {
+		p = strings.TrimPrefix(p, "./")
+		out[p] = m.data[dir][p]
+		return nil
+	})
+	m.mu.Unlock()
+	return errors.Join(err, json.NewEncoder(w).Encode(out))
 }
 func (m *movingServer) CommitData(_ context.Context, _ string, why kept.Why) ([]string, error) {
 	if err := m.did("commit"); err != nil {
@@ -306,6 +346,7 @@ func TestMoveCopiesChangesAndDeletions(t *testing.T) {
 
 func TestMoveFailureRestartsService(t *testing.T) {
 	m, a, b := setUpMove(t)
+	m.Settings = storetest.Open(t)
 	b.failOn = "commit"
 	if err := m.MoveService(context.Background(), "forgejo", "n-0000000003", MoveCopy); err != nil {
 		t.Fatal(err)
@@ -319,6 +360,9 @@ func TestMoveFailureRestartsService(t *testing.T) {
 	if in, _ := instance.Load(state.InstanceFile(m.Lab, "forgejo")); in.Host != "n-0000000002" {
 		t.Errorf("host changed to %q after a failed move", in.Host)
 	}
+	if f, ok := m.FailedMoves(context.Background())["forgejo"]; !ok || f.ToName != "vps" || f.FromName != "home" {
+		t.Errorf("failed moves %+v", m.FailedMoves(context.Background()))
+	}
 }
 
 // realBackups backs up a folder with real restic when asked.
@@ -327,6 +371,9 @@ type realBackups struct {
 	dir  string
 	mu   sync.Mutex
 	last *store.BackupRun
+	// services, if set, makes its runs fail for some service, listing
+	// these as backed up.
+	services []string
 }
 
 func (b *realBackups) RunNow(context.Context) error {
@@ -338,6 +385,9 @@ func (b *realBackups) RunNow(context.Context) error {
 	b.last = &store.BackupRun{Started: started, Finished: time.Now(), OK: err == nil}
 	if err == nil {
 		b.last.SnapshotID = sum.SnapshotID
+	}
+	if b.services != nil {
+		b.last.OK, b.last.Services, b.last.Error = false, b.services, "one of them failed"
 	}
 	return err
 }
@@ -406,6 +456,33 @@ func TestMoveThroughBackup(t *testing.T) {
 	}
 	if !slices.Contains(b.log, "load dumps") || !slices.Contains(a.log, "stop") {
 		t.Errorf("home did %v, vps %v", a.log, b.log)
+	}
+}
+
+// A move through a backup needs the backup to have worked for the service
+// that's moving, not for the others.
+func TestMoveThroughBackupThatFailedForOne(t *testing.T) {
+	t.Parallel()
+	m, a, _ := setUpBackupMove(t)
+	ctx := context.Background()
+	backups := a.backups.(*realBackups)
+	// A snapshot of it was made, with files missing.
+	backups.services = []string{"immich"}
+	if err := m.MoveService(ctx, "forgejo", "n-0000000003", MoveBackup); err != nil {
+		t.Fatal(err)
+	}
+	if l := waitMove(t, m); !strings.Contains(l.Err, "the backup didn't include all of Forgejo: one of them failed") {
+		t.Fatalf("its own failed: %q\n%s", l.Err, strings.Join(l.Lines, "\n"))
+	}
+	if slices.Contains(a.log, "stop") {
+		t.Error("it was stopped though nothing could be moved")
+	}
+	backups.services = []string{"forgejo"}
+	if err := m.MoveService(ctx, "forgejo", "n-0000000003", MoveBackup); err != nil {
+		t.Fatal(err)
+	}
+	if l := waitMove(t, m); l.Err != "" {
+		t.Fatalf("another's failed: %s\n%s", l.Err, strings.Join(l.Lines, "\n"))
 	}
 }
 

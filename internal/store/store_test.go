@@ -2,13 +2,17 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"roostack.cloud/roostack/internal/usererr"
 )
 
 func open(t *testing.T) *Store {
@@ -19,6 +23,71 @@ func open(t *testing.T) *Store {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s
+}
+
+// databaseAt makes a database at path with these statements and version.
+func databaseAt(t *testing.T, path string, statements []string, version int) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := (&Store{db: db}).step(statements, version); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// databaseVersion reads the version of the database at path.
+func databaseVersion(t *testing.T, path string) (version int) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	return version
+}
+
+// TestOpenAtSchemaVersion: a database at the schema's own version keeps its
+// data, and gets the migrations since.
+func TestOpenAtSchemaVersion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	databaseAt(t, path, append(slices.Clone(schema),
+		`INSERT INTO settings (key, value) VALUES ('lab.id', 'lab-0123456789')`), schemaVersion)
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, err := s.LabID(context.Background()); err != nil || id != "lab-0123456789" {
+		t.Errorf("lab ID after opening: %q %v", id, err)
+	}
+	if _, err := s.RemovedServices(context.Background()); err != nil { // the first migration's table
+		t.Errorf("after the migrations: %v", err)
+	}
+	s.Close()
+	if v := databaseVersion(t, path); v != schemaVersion+len(migrations) {
+		t.Errorf("version after opening: %d", v)
+	}
+}
+
+// TestOpenRefusesOlderDatabase: a database from before the schema's version
+// is from a development version and needs a fresh install. It's left as it
+// was.
+func TestOpenRefusesOlderDatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "older.db")
+	databaseAt(t, path, nil, 30)
+	_, err := Open(path)
+	var fe *usererr.Error
+	if !errors.As(err, &fe) || !strings.Contains(fe.Msg, "fresh install") || !strings.Contains(fe.Msg, "version 30") {
+		t.Fatalf("opening a database at version 30: %v", err)
+	}
+	if v := databaseVersion(t, path); v != 30 {
+		t.Errorf("the refused database's version: %d", v)
+	}
 }
 
 func TestUsersAndSessions(t *testing.T) {
@@ -38,16 +107,16 @@ func TestUsersAndSessions(t *testing.T) {
 		t.Fatalf("lookup: %+v %v", u, err)
 	}
 
-	if err := s.CreateSessionRemember(ctx, "tok", u.ID, time.Now().Add(time.Hour), false); err != nil {
+	if err := s.CreateSessionAt(ctx, "", "tok", u.ID, time.Now().Add(time.Hour), false); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, _, err := s.SessionInfo(ctx, "tok"); err != nil || got.ID != u.ID {
+	if got, _, _, err := s.SessionInfoAt(ctx, "", "tok"); err != nil || got.ID != u.ID {
 		t.Errorf("session user: %+v %v", got, err)
 	}
-	if err := s.CreateSessionRemember(ctx, "old", u.ID, time.Now().Add(-time.Minute), false); err != nil {
+	if err := s.CreateSessionAt(ctx, "", "old", u.ID, time.Now().Add(-time.Minute), false); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := s.SessionInfo(ctx, "old"); !errors.Is(err, ErrNotFound) {
+	if _, _, _, err := s.SessionInfoAt(ctx, "", "old"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("expired session should not be valid, got %v", err)
 	}
 
@@ -56,7 +125,7 @@ func TestUsersAndSessions(t *testing.T) {
 	if err := s.CreateSessionAt(ctx, OriginSetup, "setup-tok", u.ID, time.Now().Add(time.Hour), false); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := s.SessionInfo(ctx, "setup-tok"); !errors.Is(err, ErrNotFound) {
+	if _, _, _, err := s.SessionInfoAt(ctx, "", "setup-tok"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the setup pages' session on Roostack's own pages: %v", err)
 	}
 	if _, _, _, err := s.SessionInfoAt(ctx, OriginSetup, "tok"); !errors.Is(err, ErrNotFound) {
@@ -71,7 +140,7 @@ func TestUsersAndSessions(t *testing.T) {
 	if _, _, _, err := s.SessionInfoAt(ctx, OriginSetup, "setup-tok"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the setup pages' session after they closed: %v", err)
 	}
-	if _, _, _, err := s.SessionInfo(ctx, "tok"); err != nil {
+	if _, _, _, err := s.SessionInfoAt(ctx, "", "tok"); err != nil {
 		t.Errorf("Roostack's own session after the setup pages closed: %v", err)
 	}
 	if at, ok, err := s.FirstUserCreated(ctx); err != nil || !ok || time.Since(at) > time.Minute {
@@ -85,7 +154,7 @@ func TestUsersAndSessions(t *testing.T) {
 	if u, _ := s.UserByUsername(ctx, "tyris"); !u.MustChangePassword {
 		t.Error("a temporary password must be changed at the next login")
 	}
-	if _, _, _, err := s.SessionInfo(ctx, "tok"); !errors.Is(err, ErrNotFound) {
+	if _, _, _, err := s.SessionInfoAt(ctx, "", "tok"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("sessions should be cleared after a password reset, got %v", err)
 	}
 	if err := s.SetPassword(ctx, "nobody", "x", false); !errors.Is(err, ErrNotFound) {
@@ -372,14 +441,14 @@ func TestUserManagement(t *testing.T) {
 
 	// Resetting 2FA turns it off and logs the user out.
 	s.SetTOTP(ctx, mum, "SECRET", 5)
-	s.CreateSessionRemember(ctx, "mum-session", mum, time.Now().Add(time.Hour), false)
+	s.CreateSessionAt(ctx, "", "mum-session", mum, time.Now().Add(time.Hour), false)
 	if _, err := s.ResetTOTP(ctx, mum); err != nil {
 		t.Fatal(err)
 	}
 	if u, _ := s.UserByID(ctx, mum); u.TOTPSecret != "" || u.TOTPLastStep != 0 {
 		t.Errorf("2FA not reset: %+v", u)
 	}
-	if _, _, _, err := s.SessionInfo(ctx, "mum-session"); !errors.Is(err, ErrNotFound) {
+	if _, _, _, err := s.SessionInfoAt(ctx, "", "mum-session"); !errors.Is(err, ErrNotFound) {
 		t.Error("sessions should end when 2FA is reset")
 	}
 
@@ -414,7 +483,7 @@ func TestJoinCodes(t *testing.T) {
 	// entry stays as it was, and the code is kept for a server that's new.
 	s.AddJoinCode(ctx, JoinCode{TokenHash: "h3", Addr: "100.96.0.4", PublicKey: "k3", Expires: now.Add(time.Hour)})
 	if _, err := s.Join(ctx, "h3", Server{ID: "n-0000000002", Name: "someone else", PublicKey: "theirs"}, now); !errors.Is(err, ErrServerInLab) ||
-		err.Error() != "vps (n-0000000002) is already in the lab with this server's ID. Remove vps on Settings → Servers, then join again with this code." {
+		err.Error() != "vps (n-0000000002) is already in the lab with this server's ID. Remove vps on the Servers page, then join again with this code." {
 		t.Errorf("joining as a server that's in the lab: %v", err)
 	}
 	if all, _ := s.Servers(ctx); len(all) != 1 || all[0].Name != "vps" || all[0].PublicKey != "own" || all[0].Addr != "100.96.0.2" {
@@ -501,12 +570,12 @@ func TestDeleteIdleSessions(t *testing.T) {
 	ctx := context.Background()
 	id, _ := s.CreateUser(ctx, User{Username: "sam", PasswordHash: "x", Role: "admin"})
 	later := time.Now().Add(time.Hour)
-	s.CreateSessionRemember(ctx, "idle", id, later, false)
-	s.CreateSessionRemember(ctx, "kept", id, later, true)
-	s.CreateSessionRemember(ctx, "recent", id, later, false)
+	s.CreateSessionAt(ctx, "", "idle", id, later, false)
+	s.CreateSessionAt(ctx, "", "kept", id, later, true)
+	s.CreateSessionAt(ctx, "", "recent", id, later, false)
 	s.TouchSession(ctx, "idle", time.Now().Add(-2*time.Hour))
 	s.TouchSession(ctx, "kept", time.Now().Add(-2*time.Hour))
-	alive := func(h string) bool { _, _, _, err := s.SessionInfo(ctx, h); return err == nil }
+	alive := func(h string) bool { _, _, _, err := s.SessionInfoAt(ctx, "", h); return err == nil }
 
 	s.DeleteExpiredSessions(ctx, 0)
 	if !alive("idle") {

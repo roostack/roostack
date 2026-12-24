@@ -48,8 +48,8 @@ type NotifyGroup struct {
 // NotifyGroups are the groups, in the order the account page lists them.
 var NotifyGroups = []NotifyGroup{
 	{GroupProblems, "Problems", "Backups failing, a disk running low, a service or server that stopped working, or updates that failed. Roostack will email you once a problem has lasted a few minutes, then once a day while it lasts, and again when it's fixed.", auth.ManageServices},
-	{GroupWaiting, "Waiting for you", "Something Roostack can't finish without you, such as a restart to finish installing updates, once it has waited a day.", auth.ManageServices},
-	{GroupSecurity, "Security for the lab", "A new Owner or Admin, someone's password or two-factor reset, a server joining the lab, or another lab starting to store backups here.", auth.ManageHost},
+	{GroupWaiting, "Waiting for you", "Something that has needed you for a day, such as a restart to finish updates.", auth.ManageServices},
+	{GroupSecurity, "Security for the lab", "A new Owner or Admin, someone's password or two-factor reset, a server joining the lab or taking it over, or another lab starting to store backups here.", auth.ManageHost},
 	{GroupWeekly, "Weekly summary", "On Monday mornings: backups, disk space, attacks blocked on your public addresses, and anything still needing attention.", auth.ManageServices},
 }
 
@@ -117,6 +117,10 @@ const (
 	// authenticator app (Your account, SPEC.md §5.3).
 	AuditTwoFactorChanged = "2fa changed"
 	AuditServerJoined     = "server joined"
+	// AuditTookOver: a server took the lab over from its controller, which
+	// was gone ("pi from nuc"), on its own page or, with the recovery key
+	// alone, on its command line (SPEC.md §10.1).
+	AuditTookOver = "lab taken over"
 	// AuditVPNDeviceAdded: someone added a device to the lab's VPN (SPEC.md
 	// §10.11), with its name and what it reaches in the detail; changed
 	// and removed devices are only logged.
@@ -187,6 +191,48 @@ type Notifier struct {
 	Mail Mailer
 	// Lab is the lab as it is at each run.
 	Lab func() *Lab
+
+	// unsent are the lines of each person's emails that couldn't be sent,
+	// by user ID, for their next one. Nothing else has them: the audit log
+	// is read once for everybody, and a fixed problem's notice is deleted.
+	// Problems aren't here, since they stay due until they've been sent. A
+	// restart loses them.
+	unsent map[int64][]unsentLine
+}
+
+// unsentLine is a security event or a fixed problem from an email that
+// couldn't be sent.
+type unsentLine struct {
+	text  string
+	fixed bool
+	since time.Time
+}
+
+// unsentFor is how long a line waits for an email that can be sent: older
+// than that, it's no longer news.
+const unsentFor = 24 * time.Hour
+
+// withUnsent puts what's still waiting for a person before what's new in
+// m, and returns every line to keep if this email can't be sent either.
+func (n *Notifier) withUnsent(userID int64, now time.Time, m *notifyMail) []unsentLine {
+	keep := slices.DeleteFunc(n.unsent[userID], func(l unsentLine) bool { return now.Sub(l.since) >= unsentFor })
+	var security, fixed []string
+	for _, l := range keep {
+		if l.fixed {
+			fixed = append(fixed, l.text)
+		} else {
+			security = append(security, l.text)
+		}
+	}
+	for _, s := range m.security {
+		keep = append(keep, unsentLine{text: s, since: now})
+	}
+	for _, s := range m.fixed {
+		keep = append(keep, unsentLine{text: s, fixed: true, since: now})
+	}
+	m.security, m.fixed = append(security, m.security...), append(fixed, m.fixed...)
+	delete(n.unsent, userID)
+	return keep
 }
 
 // Store is what the notifier reads and keeps (store.Store): the people,
@@ -268,7 +314,7 @@ func (n *Notifier) Notify(ctx context.Context, now time.Time) error {
 		}
 		for _, e := range entries {
 			last = e.ID
-			own, labWide, subject := securityEvent(e)
+			own, labWide, subject := securityEvent(e, lab.onInternet())
 			if own != "" {
 				if u := byName[strings.ToLower(subject)]; u != nil {
 					mailFor(u).security = append(mailFor(u).security, own)
@@ -304,6 +350,7 @@ func (n *Notifier) Notify(ctx context.Context, now time.Time) error {
 		if groups[GroupWeekly] {
 			m.weekly = n.weeklySummary(ctx, lab, u, now)
 		}
+		unsent := n.withUnsent(u.ID, now, m)
 		if m.empty() {
 			continue
 		}
@@ -314,6 +361,12 @@ func (n *Notifier) Notify(ctx context.Context, now time.Time) error {
 			n.Log.Info("notifications: not sent, as they haven't confirmed Roostack Cloud's email", "user", u.Username)
 		} else if err != nil {
 			n.Log.Error("notifications: sending", "user", u.Username, "err", err)
+			if len(unsent) > 0 {
+				if n.unsent == nil {
+					n.unsent = map[int64][]unsentLine{}
+				}
+				n.unsent[u.ID] = unsent
+			}
 			continue
 		}
 		n.markSent(ctx, u, now, m)
@@ -323,7 +376,8 @@ func (n *Notifier) Notify(ctx context.Context, now time.Time) error {
 
 // securityEvent turns an audit row into what to tell the person it's
 // about (own) and the lab's Owners (labWide), and whose account it is.
-func securityEvent(e store.AuditEntry) (own, labWide, subject string) {
+// internet says the lab is on the internet.
+func securityEvent(e store.AuditEntry, internet bool) (own, labWide, subject string) {
 	when := e.At.Local().Format("2 January at 15:04")
 	by := "by " + e.Username
 	if e.Username == "system" || strings.HasSuffix(e.Detail, "via command line") {
@@ -349,7 +403,7 @@ func securityEvent(e store.AuditEntry) (own, labWide, subject string) {
 	case AuditTwoFactorChanged:
 		return "Two-factor authentication for your account was moved to a new authenticator app (" + when + "). If it wasn't you, tell your lab's Owner.", "", e.Username
 	case AuditNewDevice:
-		return "Someone logged in to your account from a new browser or device (" + when + ", " + e.Detail + "). If it wasn't you, change your password.", "", e.Username
+		return "Someone signed in to your account from a new browser or device (" + when + ", " + e.Detail + "). If it wasn't you, change your password.", "", e.Username
 	case AuditPasswordGuesses:
 		return "Someone has entered a wrong password for your account " + e.Detail + " (the last on " + when +
 				"). Roostack is slowing their tries down and won't lock you out, but make sure your password is long and used nowhere else, " +
@@ -365,7 +419,7 @@ func securityEvent(e store.AuditEntry) (own, labWide, subject string) {
 			n + "'s password was reset " + by + " (" + when + ").", n
 	case "2FA reset":
 		n := first()
-		return "Two-factor authentication was reset for your account " + by + " (" + when + "). Set it up again when you next log in.",
+		return "Two-factor authentication was reset for your account " + by + " (" + when + "). Set it up again when you next sign in.",
 			"Two-factor authentication was reset for " + n + " " + by + " (" + when + ").", n
 	case "user add":
 		if strings.Contains(e.Detail, "(owner)") || strings.Contains(e.Detail, "(admin)") {
@@ -377,6 +431,9 @@ func securityEvent(e store.AuditEntry) (own, labWide, subject string) {
 		}
 	case AuditServerJoined:
 		return "", "A server joined the lab: " + e.Detail + " (" + when + ").", ""
+	case AuditTookOver:
+		to, from, _ := strings.Cut(strings.TrimSuffix(e.Detail, " via command line"), " from ")
+		return "", to + " took over running the lab from " + from + ". This was done " + by + " (" + when + ").", ""
 	case AuditVPNDeviceAdded:
 		return "A device was added to your account on the lab's VPN: " + e.Detail + " (" + when + "). If it wasn't you, remove it on " +
 				"Your account and change your password.",
@@ -392,20 +449,20 @@ func securityEvent(e store.AuditEntry) (own, labWide, subject string) {
 		return "", "Another lab started storing its backups here: " + e.Detail + " (" + when + ").", ""
 	case AuditPublicPaused:
 		if paused == manager.ClosedWhat {
-			return "", "Public access was closed completely " + by + " (" + when + "). Visitors from the internet can't connect at all, " +
-				"and everything is still working at home.", ""
+			return "", "Public access was closed completely " + by + " (" + when + "). Visitors from the internet can't connect at all." +
+				stillAtHome("Everything", internet), ""
 		}
 		if paused == RelayPauseWhat {
-			return "", "Public access to " + paused + " was paused " + by + " (" + when + "). Visitors from the internet are getting a connection " +
-				"error, and everything is still working at home.", ""
+			return "", "Public access to " + paused + " was paused " + by + " (" + when + "). Visitors from the internet are getting a connection error." +
+				stillAtHome("Everything", internet), ""
 		}
 		return "", "Public access to " + paused + " was paused " + by + " (" + when + "). Visitors from the internet are seeing a page " +
-			"saying it's closed for a while, and it's still working at home.", ""
+			"saying it's closed." + stillAtHome("It", internet), ""
 	case manager.AuditAdvisoryPaused:
 		svc, what, _ := strings.Cut(e.Detail, ": ")
 		return "", "Roostack paused public access to " + svc + " (" + when + ") because the service registry published a security problem in it: " +
-			what + ". Visitors from the internet are seeing a page saying it's closed for a while, and it's still working at home. " +
-			"Updating it will fix it.", ""
+			what + ". Visitors from the internet are seeing a page saying it's closed." + stillAtHome("It", internet) +
+			" Updating it will fix it.", ""
 	case manager.AuditAdvisoryOpened:
 		svc, why, _ := strings.Cut(e.Detail, ": ")
 		if svc == manager.ClosedWhat {

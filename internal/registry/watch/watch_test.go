@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -64,7 +65,15 @@ type fakeFeeds struct {
 	vulns      map[string]string
 	// forge is what the Forgejo host answers, by path.
 	forge map[string]string
+	epss  string // every CVE's score; "0.25" when empty
 	asked []string
+}
+
+func (f *fakeFeeds) score() string {
+	if f.epss == "" {
+		return "0.25"
+	}
+	return f.epss
 }
 
 func (f *fakeFeeds) serve(t *testing.T) Feeds {
@@ -90,7 +99,7 @@ func (f *fakeFeeds) serve(t *testing.T) Feeds {
 		case r.URL.Path == "/epss":
 			var data []map[string]string
 			for _, c := range strings.Split(r.URL.Query().Get("cve"), ",") {
-				data = append(data, map[string]string{"cve": c, "epss": "0.25"})
+				data = append(data, map[string]string{"cve": c, "epss": f.score()})
 			}
 			json.NewEncoder(w).Encode(map[string]any{"data": data})
 		case r.URL.Path == "/hub":
@@ -106,16 +115,24 @@ func (f *fakeFeeds) serve(t *testing.T) Feeds {
 					Package struct {
 						Purl string `json:"purl"`
 					} `json:"package"`
+					PageToken string `json:"page_token"`
 				} `json:"queries"`
 			}
 			json.NewDecoder(r.Body).Decode(&req)
 			var results []map[string]any
 			for _, q := range req.Queries {
+				// Two at a time, the token being where to go on from.
+				ids := f.osv[q.Package.Purl]
+				from, _ := strconv.Atoi(q.PageToken)
+				res := map[string]any{}
 				var vulns []map[string]string
-				for _, id := range f.osv[q.Package.Purl] {
+				for _, id := range ids[from:min(from+2, len(ids))] {
 					vulns = append(vulns, map[string]string{"id": id})
 				}
-				results = append(results, map[string]any{"vulns": vulns})
+				if res["vulns"] = vulns; from+2 < len(ids) {
+					res["next_page_token"] = strconv.Itoa(from + 2)
+				}
+				results = append(results, res)
 			}
 			json.NewEncoder(w).Encode(map[string]any{"results": results})
 		case strings.HasPrefix(r.URL.Path, "/v1/vulns/"):
@@ -171,7 +188,8 @@ func TestWatch(t *testing.T) {
 	critical := "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
 	advs, _ := json.Marshal([]map[string]any{
 		ghsa("GHSA-aaaa-bbbb-cccc", "CVE-2026-11111", "critical", critical, "< 1.34.4", "1.34.4", now.Add(-time.Hour)),
-		ghsa("GHSA-dddd-eeee-ffff", "", "medium", "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:U/C:L/I:N/A:N", "< 1.34.4", "1.34.4", now.Add(-time.Hour)),
+		ghsa("GHSA-dddd-eeee-ffff", "", "high", "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N", "<= 1.34.4", "", now.Add(-time.Hour)),
+		ghsa("GHSA-llll-oooo-wwww", "", "medium", "CVSS:3.1/AV:N/AC:L/PR:L/UI:R/S:U/C:L/I:N/A:N", "<= 1.34.4", "", now.Add(-time.Hour)),
 		ghsa("GHSA-gggg-hhhh-jjjj", "", "critical", critical, "< 1.0.0", "1.0.0", now.Add(-time.Hour)),
 		ghsa("GHSA-mmmm-pppp-qqqq", "", "critical", critical, "< 1.34.4", "1.34.4", now.Add(-90*24*time.Hour)),
 	})
@@ -195,10 +213,10 @@ func TestWatch(t *testing.T) {
 	d := res.Drafts[0]
 	if d.Advisory != "2026-0001" || d.Package != "vaultwarden" || strings.Join(d.Affected, " ") != "1.34.3-roostack.1" ||
 		d.Fixed != "1.34.4-roostack.1" || d.Severity != registry.SeverityCritical || !d.Exploited || !d.Urgent || d.EPSS != 0.25 ||
-		d.Title != "Vaultwarden: lets anyone read every vault" || d.Branch != "watch/2026-0001" {
+		d.Title != "Vaultwarden: lets anyone read every vault" || d.Branch != "watch/CVE-2026-11111" || d.Rule != RuleExploited {
 		t.Errorf("draft: %+v", d)
 	}
-	for _, want := range []string{"**Urgent: critical, and being used in attacks.**", "`1.34.3-roostack.1`", "Fixed in:** `1.34.4-roostack.1`",
+	for _, want := range []string{"**Urgent: critical, and being used in attacks.**", "**Why now:** it's being used in attacks.", "`vaultwarden`: `1.34.3-roostack.1`. Fixed in `1.34.4-roostack.1`",
 		"CVE-2026-11111 is on CISA's list", "25.0% chance", "Before merging, check"} {
 		if !strings.Contains(d.PRBody, want) {
 			t.Errorf("the pull request lacks %q:\n%s", want, d.PRBody)
@@ -229,6 +247,9 @@ func TestWatch(t *testing.T) {
 			t.Errorf("notes lack %q:\n%s", want, notes)
 		}
 	}
+	if st.Seen["GHSA-llll-oooo-wwww"] != "low" {
+		t.Errorf("a low one should be nobody's work: %v", st.Seen)
+	}
 	if len(st.KEV) != 1 || len(st.VPatches) != 1 || !st.LastRun.Equal(now) {
 		t.Errorf("state: %+v", st)
 	}
@@ -251,13 +272,19 @@ func TestWatch(t *testing.T) {
 			t.Errorf("by name: %+v", f)
 		}
 	}
-	md := Digest(st.Pending, repo, now)
-	for _, want := range []string{"[GHSA-dddd-eeee-ffff]", "[CVE-2026-22222]", "[crowdsecurity/vpatch-CVE-2026-33333]", "being used in attacks", "Only in the digest because"} {
+	if len(res.Tell) != 2 {
+		t.Errorf("being used in attacks can't wait for Monday: %+v", res.Tell)
+	}
+	md, keep := Digest(st.Pending, repo, now, time.Time{})
+	if len(keep) != 3 {
+		t.Errorf("kept: %+v", keep)
+	}
+	for _, want := range []string{"[GHSA-dddd-eeee-ffff]", "[CVE-2026-22222]", "[crowdsecurity/vpatch-CVE-2026-33333]", "being used in attacks", "Not drafted because"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("the digest lacks %q:\n%s", want, md)
 		}
 	}
-	if Digest(nil, repo, now) != "" {
+	if md, _ := Digest(nil, repo, now, time.Time{}); md != "" {
 		t.Error("an empty digest")
 	}
 }
@@ -317,9 +344,9 @@ func TestWatchBOMsPerPackage(t *testing.T) {
 		os.MkdirAll(filepath.Dir(path), 0o755)
 		os.WriteFile(path, []byte(`{"image":"`+b.image+`","artifacts":[{"purl":"`+b.purl+`"}]}`), 0o644)
 	}
-	vuln, _ := json.Marshal(map[string]any{"id": "GHSA-rhr8-3pm8-cq29", "summary": "ASN.1 resource exhaustion", "published": now.Add(-time.Hour),
+	vuln, _ := json.Marshal(map[string]any{"id": "GHSA-rhr8-3pm8-cq29", "summary": "ASN.1 resource exhaustion", "aliases": []string{"CVE-2026-44444"}, "published": now.Add(-time.Hour),
 		"affected": []map[string]any{{"ranges": []map[string]any{{"events": []map[string]string{{"introduced": "0"}, {"fixed": "1.4.1"}}}}}}})
-	ff := &fakeFeeds{advisories: map[string]string{"dani-garcia/vaultwarden": "[]"},
+	ff := &fakeFeeds{advisories: map[string]string{"dani-garcia/vaultwarden": "[]"}, kev: []string{"CVE-2026-44444"},
 		osv: map[string][]string{vw: {"GHSA-rhr8-3pm8-cq29"}, fj: {"GHSA-rhr8-3pm8-cq29"}}, vulns: map[string]string{"GHSA-rhr8-3pm8-cq29": string(vuln)}}
 	repo, err := ReadRepo(dir)
 	if err != nil {
@@ -331,7 +358,10 @@ func TestWatchBOMsPerPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := map[string]Finding{}
-	for _, f := range res.Weak {
+	if len(res.Drafts) != 1 {
+		t.Fatalf("one problem in two packages is one draft: %+v", res.Drafts)
+	}
+	for _, f := range res.Drafts[0].Matches {
 		got[f.Package] = f
 	}
 	for pkg, purl := range map[string]string{"vaultwarden": vw, "forgejo": fj} {

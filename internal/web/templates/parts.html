@@ -68,7 +68,7 @@
           <label>Username <input name="share_user" value="{{.ShareUser}}" autocomplete="off" autocapitalize="off" spellcheck="false">
             <small>Empty for a share anyone on your network can open.</small></label>
           <label>Password <input name="share_password" type="password" autocomplete="new-password">
-            <small>It will be kept on {{.ServerName}}, readable only by its system{{.Kept}}</small></label>
+            <small>Kept on {{.ServerName}}, readable only by its system{{.Kept}}</small></label>
         </div></div>{{end}}
 
 {{/* address-waiting: a service that can't be reached yet, because the lab
@@ -146,18 +146,18 @@
     {{if .Running}}{{notice "info" (printf "%s… %s" (or .Step "Backing up") (percent .Progress))}}
     {{else if .Queued}}{{notice "info" "A backup is waiting to start."}}{{end}}
     {{with .Last}}{{if not .OK}}
-      {{notice "error" (printf "The last backup (%s) didn't finish: %s%s" (when .Finished) (firstLine .Error) (retryText $.Backup.Retry))}}
+      {{notice "error" (printf "The last backup (%s) had a problem: %s%s" (when .Finished) (firstLine .Error) (retryText $.Backup.Retry))}}
       {{with otherLines .Error}}<details class="plan-error"><summary>Details</summary><pre class="output">{{.}}</pre></details>{{end}}
     {{end}}{{end}}
     {{with .LastOK}}{{$w := whenParts .Finished}}
       <p class="backup-last"><span class="sr-only">Last backup: </span><span class="big-figure">{{index $w 1}}<small>{{index $w 0}}{{if stale .Finished}} <span class="error">(over 2 days ago)</span>{{end}}</small></span>
-        <span class="hint">The last backup: {{.FilesNew}} new or changed files, {{bytes .DataAdded}} added.</span></p>
+        <span class="hint">{{.FilesNew}} new or changed files, {{bytes .DataAdded}} added.</span></p>
     {{else}}
       <p class="error">No backup has finished yet.</p>
     {{end}}
     <p class="hint">Next backup: {{when .Next}}</p>
     {{if .LocalOnly}}
-      {{notice "warn" "Backups are only stored on this server. Add an off-site copy to protect against theft, fire, or a failed disk."}}
+      {{notice "warn" "Backups are only stored on this server. Add one somewhere else to protect against theft, fire, or a failed disk."}}
     {{end}}
   {{end}}
 </section>
@@ -199,7 +199,6 @@
   {{else if .Managing}}
   <p class="hint">Roostack is managing DNS records at {{.Provider}}: {{.Record}} → {{.IP}}.</p>
   {{confirm "/dns/manage" (printf "Stop managing DNS records at %s? The records will stay as they are, but Roostack will stop updating them: if this server's address changes, %s won't find your services until you change %s at %s yourself." .Provider (or (and .Internet "visitors") "devices at home") .Record .Provider) "Stop managing DNS records" "secondary" "manage=off"}}
-  <p class="hint">Records will stay in place, and Roostack will just stop creating and updating them.</p>
   {{end}}
 </section>
 {{end}}
@@ -211,6 +210,12 @@
 {{define "public-ui"}}{{if .PublicUI}}Roostack's own pages are public too, at <code>{{.UIHost}}</code>, behind your password and a code from your authenticator app.
 {{- else}}Roostack's own pages stay private.{{end}}{{end}}
 
+{{/* email-via-cloud: what sending through Roostack Cloud means (SPEC.md
+     §6.13), on Settings → Email and the wizard's last page. */}}
+{{define "email-via-cloud"}}Nothing to set up. Roostack Cloud will send the lab's email only to its people, each once
+  they've confirmed from a link Cloud emails them, so Roostack will tell Cloud everyone's address. That includes services'
+  email: one a service sends to anyone else won't be sent.{{end}}
+
 {{/* sharing-question: asked the first time anything goes public (SPEC.md
      §6.11): here, or when installing on a lab on the internet. */}}
 {{define "sharing-question"}}
@@ -221,9 +226,9 @@
   <legend>Share attack reports with CrowdSec's community?</legend>
   <label class="check"><input type="radio" name="share" value="yes" checked>
     <span>Share them (recommended)<small>Only attackers' addresses and what they tried, never anything about you or your people.
-      In return, addresses others have seen attacking will be blocked before they try.</small></span></label>
+      In return, addresses that attacked other people will be blocked here too.</small></span></label>
   <label class="check"><input type="radio" name="share" value="no">
-    <span>Don't share<small>Blocking attacks will still work, but you won't get the community's list of attackers.</small></span></label>
+    <span>Don't share<small>Attacks will still be blocked, but without the community's list of attackers.</small></span></label>
 </fieldset>
 <p class="hint">You can change this later in Settings → Public access.</p>
 {{end}}
@@ -326,10 +331,10 @@
     <legend>Roostack's own pages</legend>
     <label class="check"><input type="radio" name="ui" value="public" {{if not .UITunnelOnly}}checked{{end}}>
       <span>At {{with .UIHost}}<code>{{.}}</code>{{else}}<code>roost.&lt;your domain&gt;</code>{{end}} (recommended)
-        <small>Anyone can reach the login page. Your password and a code from your authenticator app will protect it,
+        <small>Anyone can reach Roostack's sign-in page. Your password and a code from your authenticator app will protect it,
           CrowdSec will block attackers, and password tries will be limited.</small></span></label>
     <label class="check"><input type="radio" name="ui" value="tunnel" {{if .UITunnelOnly}}checked{{end}}>
-      <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the login page.</small></span></label>
+      <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the sign-in page.</small></span></label>
   </fieldset>
 </div>
 {{end}}
@@ -436,7 +441,7 @@
         makes) can only be added to from here, so they protect against this, as do backups in online storage that keeps old versions with a
         key that can't erase them.</li>
     </ul>
-    <p>Roostack backs up every night to each backup below. Backups are encrypted and readable with your recovery key.
+    <p>Each backup below is updated every night and encrypted with your recovery key.
       Restores use the <strong>main backup</strong> first{{if not .Internet}}: it's best at home, where restoring is quickest{{end}}. Extra backups past
       the three are optional.</p>
   </details>
@@ -449,7 +454,7 @@
       <span class="plan-num">1</span>
       <div class="plan-body">
         <p class="plan-title">Your data on {{if .Server.This}}this server{{else}}{{.Server.Name}}{{end}}</p>
-        <p class="hint">This server's disk · at home · the copy you use every day, and what the backups copy</p>
+        <p class="hint">The copy you use every day</p>
       </div>
     </li>
     {{range $e := .Entries}}
@@ -468,19 +473,19 @@
         {{else}}
         {{notice "warn" (printf "These backups are going through %s, which uses its connection twice: Roostack doesn't know where this server can reach %s directly. If both are on the same home network, set them both to At home; otherwise enter %s's address for direct links (host:port)." .Via .HostName .HostName) (printf "link=/servers#server-%s" .Host) "linkText=Set it on Servers"}}
         {{end}}{{end}}
-        {{if eq .Kind "system"}}{{notice "warn" "This backup is on the same disk as your data. It helps if something is deleted or changed by mistake, but if the disk fails or ransomware gets onto the server, your data and this backup will be lost together. Keep your other backups on a separate drive or away from home."}}
+        {{if eq .Kind "system"}}{{notice "warn" "This backup is on the same disk as your data, so it only helps if something is deleted or changed by mistake. If the disk fails or ransomware gets onto the server, you'll lose both. Keep your other backups on a separate drive or away from home."}}
         {{- else if and .Access.CanDelete .Access.B2}}
-        {{- $warn := "If this server were taken over, its backups here could be deleted too: it uses the account's key because the key Roostack was given can't make a key for each server. Give Roostack one that can, and every server backing up here will get a key of its own that can add backups but not delete them."}}
+        {{- $warn := "If someone took over this server, they could delete its backups here. Give Roostack a Backblaze key that can make keys, and each server will get its own, which can add backups but not delete them."}}
         {{- if .KeyAction}}{{notice "warn" $warn (printf "link=%s?key=%s#plan-key-%d" $.Plan.Back .Ref .Number) "linkText=Change the key"}}{{else}}{{notice "warn" $warn}}{{end}}
         <details class="plan-more">
           <summary>Tell me more</summary>
           {{template "b2-key-help" "change"}}
         </details>
         {{- else if and .Access.CanDelete .Access.Versioned (eq .Kind "online")}}{{notice "warn" "If this server were taken over, its backups here could be deleted too: the bucket keeps old versions, but the account's key, which every server here has, can erase them. Give Roostack a key that can't delete old versions (in AWS's terms, without s3:DeleteObjectVersion)."}}
-        {{- else if and .Access.CanDelete (eq .Kind "online")}}{{notice "warn" "If this server were taken over, its backups here could be deleted too: it has the account's key. To protect them, turn on versioning for the bucket with a rule that keeps old versions for 30 days, and give Roostack a key that can't delete old versions. Or use Backblaze B2, where Roostack will give each server a key that can't delete."}}
-        {{- else if .Access.CanDelete}}{{notice "warn" "If this server were taken over, its backups here could be deleted too. Keep another backup it can't delete: on another server, at a friend's lab, Roostack Cloud, or Backblaze B2."}}{{end}}
+        {{- else if and .Access.CanDelete (eq .Kind "online")}}{{notice "warn" "If someone took over this server, they could delete its backups here. Turn on versioning for the bucket, keep old versions for 30 days, and give Roostack a key that can't delete them. Or use Backblaze B2, where Roostack will give each server a key that can't delete."}}
+        {{- else if .Access.CanDelete}}{{notice "warn" "If someone took over this server, they could delete its backups here. Keep another backup they can't delete: on another server, at a friend's lab, in Roostack Cloud, or on Backblaze B2."}}{{end}}
         {{with .KeyChange}}{{activity .}}{{end}}
-        {{with .Access}}{{if .HidesOnly}}<p class="hint">{{if .B2}}This server's key here can add backups but not erase them{{else}}The bucket keeps old versions, and the account's key can't erase them{{end}}; anything this server deletes is only hidden.</p>
+        {{with .Access}}{{if .HidesOnly}}<p class="hint">{{if .B2}}This server's key here can add backups but not erase them{{else}}The bucket keeps old versions, and the account's key can't erase them{{end}}; anything this server deletes is only hidden. {{help "backups/taken-over" "Bringing back what was hidden"}}</p>
         {{if lt .KeepsHidden 0}}<p class="hint">Roostack couldn't check how long this bucket keeps hidden files.</p>
         {{- else if and (gt .KeepsHidden 0) (lt .KeepsHidden 30)}}{{$after := printf "after %d days" .KeepsHidden}}{{if eq .KeepsHidden 1}}{{$after = "after a day"}}{{end}}
         {{- notice "warn" (printf "This bucket deletes hidden files %s, so a server that's taken over could still destroy these backups. %s, keep old versions for at least 30 days." $after (or (and .B2 "In Backblaze's settings") "In the bucket's lifecycle rules"))}}{{end}}
@@ -497,7 +502,7 @@
         {{end}}
         {{with .Last}}{{if .OK}}<p class="plan-ok"><span class="dot dot-{{if stale .Finished}}warn{{else}}ok{{end}}" aria-hidden="true"></span>Backed up {{when .Finished}}
           <span class="hint">· {{.FilesNew}} new or changed files, {{bytes .DataAdded}} added</span></p>
-        {{- else}}<p class="error"><span class="dot dot-problem" aria-hidden="true"></span>The last backup here ({{when .Finished}}) didn't finish: {{firstLine .Error}}{{retryText $e.Retry}}</p>
+        {{- else}}<p class="error"><span class="dot dot-problem" aria-hidden="true"></span>The last backup here ({{when .Finished}}) had a problem: {{firstLine .Error}}{{retryText $e.Retry}}</p>
           {{- with otherLines .Error}}<details class="plan-error"><summary>Details</summary><pre class="output">{{.}}</pre></details>{{end}}{{end}}
         {{- else}}<p class="hint">Not backed up here yet: the first backup will run {{if $.Plan.Next.IsZero}}tonight{{else}}{{when $.Plan.Next}}{{end}}.</p>{{end}}
         {{if or .Stored (ge .Free 0) .Lab .Cloud}}<p class="hint plan-space">
@@ -508,11 +513,10 @@
             {{- if .Shared}}{{if $e.Stored}}your{{else}}Your{{end}} account&#39;s labs use {{size .Used}} of the {{size .Quota}} in your plan ({{.Percent}}%), this lab {{size .Lab}}
             {{- else}}{{if $e.Stored}}your{{else}}Your{{end}} lab uses {{size .Used}} of the {{size .Quota}} in your plan ({{.Percent}}%){{end}}</span>{{end}}</p>{{end}}
         {{if not $.Plan.Wizard}}
-        <details class="plan-manage" id="plan-manage-{{.Number}}"{{if or .KeyOpen .RollbackOpen}} open{{end}}>
+        <details class="plan-manage" id="plan-manage-{{.Number}}"{{if .KeyOpen}} open{{end}}>
           <summary>Manage</summary>
           <p class="hint">Where it is: <code>{{shownRepo .Repository}}</code></p>
           {{if .KeyAction}}{{template "plan-key" .}}{{end}}
-          {{if .RollbackAction}}{{template "plan-rollback" .}}{{end}}
           {{if .Main}}<p><a href="{{$.Plan.Back}}?replace=1#plan">Change where the main backup goes…</a>
             <span class="hint">A new backup will start there, and the backups here will stay.</span></p>
           {{else}}
@@ -581,39 +585,6 @@
       <span class="hint" x-show="busy" x-cloak><span class="spinner" aria-hidden="true"></span> Checking the key…</span>
     </div>
   </form>
-</details>
-{{end}}
-
-{{/* plan-rollback: putting a backup at online storage that keeps old
-     versions back as it was at a time (planEntry), under the backup's
-     Manage: check what changes, then confirm (SPEC.md §10.10). */}}
-{{define "plan-rollback"}}
-<details class="plan-key" id="plan-rollback-{{.Number}}"{{if .RollbackOpen}} open{{end}}>
-  <summary>Bring back what was hidden or changed…</summary>
-  <p class="hint">If this server was taken over, it may have hidden or overwritten its backups here. {{.Title}} keeps old versions, so
-    Roostack can put every file in this backup back as it was at a time you choose. Nothing will be erased: anything added since will be
-    hidden, and you can undo it by going back to a time just before. Remove a server that was taken over from the lab first, so it
-    can't change anything again.</p>
-  <form method="post" action="{{.RollbackAction}}" x-data="{ busy: false }" x-on:submit="busy = true">
-    <input type="hidden" name="destination" value="{{.Ref}}">
-    <input type="hidden" name="step" value="check">
-    {{/* A date and a time, not one datetime-local: Chrome's is too wide for a phone here. */}}
-    <fieldset class="plan-when">
-      <legend>Go back to</legend>
-      <input type="date" name="before_date" value="{{slice .RollbackBefore 0 10}}" aria-label="Date" required>
-      <input type="time" name="before_time" value="{{slice .RollbackBefore 11}}" aria-label="Time" required>
-    </fieldset>
-    <div class="plan-actions">
-      <button type="submit" class="secondary" x-bind:disabled="busy">Check what changes</button>
-      <span class="hint">Checking won't change anything.</span>
-    </div>
-  </form>
-  {{with .RollbackLog}}{{activity .}}{{end}}
-  {{with .RollbackPlan}}<div>{{noticeList "info" (printf "Going back to %s:" (.Before.Local.Format "2 January 15:04")) .Summary}}</div>{{if not .Empty}}
-  <div class="plan-actions">
-    {{confirm $.RollbackAction (printf "Go back to %s in these backups? %s Nothing will be erased, and you can undo it." (.Before.Local.Format "2 January 15:04") .SummaryText) "Go back to this time" "" (printf "destination=%s" $.Ref) (printf "before=%s" $.RollbackBefore) "step=run"}}
-  </div>
-  {{end}}{{end}}
 </details>
 {{end}}
 
@@ -749,7 +720,7 @@
 {{- if .Waiting}}{{with .Waiting}}
 <div class="cloud-waiting">
   <p class="cloud-waiting-title with-icon">{{icon "clock"}}Waiting for you in Roostack Cloud</p>
-  <p>Roostack Cloud is waiting for you to log in or sign up there, check it shows this code, and confirm. This page will continue by itself once you confirm.</p>
+  <p>Roostack Cloud is waiting for you to sign in or sign up there, check it shows this code, and confirm. This page will continue by itself once you confirm.</p>
   <p class="cloud-code"><span class="link-code">{{.Code}}</span>
     <small class="hint">{{with .Name}}For <strong>{{.}}.{{$.Suffix}}</strong> · {{end}}the code will expire {{when .Expires}}</small></p>
   {{with .Error}}<p class="hint">Roostack couldn't ask Roostack Cloud just now ({{.}}), so it will keep trying.</p>{{end}}
@@ -814,7 +785,7 @@
 {{with .StartError}}<p class="error" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/settings/cloud/link">
   <button type="submit">Link to Roostack Cloud</button>
-  <small>You'll sign up or log in there (a free account), confirm this lab, and come straight back here. No password will be typed here, and nothing secret will be copied by hand.</small>
+  <small>You'll sign up or sign in there (a free account), confirm this lab, and come straight back here.</small>
 </form>
 {{template "cloud-requests" .}}
 {{- else}}
@@ -979,7 +950,7 @@
 <section class="card cta" aria-label="Migrating photos">
   <span class="cta-icon">{{icon "import"}}</span>
   <div class="cta-text"><h2>Moving from Google Photos or iCloud?</h2>
-    <p>Migrate your photos and videos into {{.Title}}, with their dates, places, and albums. Roostack will walk you through it.</p></div>
+    <p>Migrate your photos and videos into {{.Title}}, with their dates, places, and albums.</p></div>
   <div class="cta-actions"><a class="button" href="/services/{{.Name}}/photos">Migrate photos…</a>
     <form method="post" action="/services/{{.Name}}/photos/hide"><button type="submit" class="quiet">Hide</button></form></div>
 </section>
@@ -1016,10 +987,10 @@
         <hr class="form-rule">
         <h2 class="form-section">Where they can migrate photos from</h2>
         <label class="check"><input type="checkbox" class="switch" role="switch" name="drives"{{if not .Settings.NoDrives}} checked{{end}}><span>USB drives they plug into the server<small>Never your backups' drive, the system disk, or a drive with a media library.</small></span></label>
-        <label class="check"><input type="checkbox" class="switch" role="switch" name="shares"{{if .Settings.MemberShares}} checked{{end}}><span>Network shares, with their own login<small>Only on a NAS your lab already uses for a media library or a location. Roostack will connect to the share as this server, so a NAS that trusts this server will let them read what it shares with it.</small></span></label>
+        <label class="check"><input type="checkbox" class="switch" role="switch" name="shares"{{if .Settings.MemberShares}} checked{{end}}><span>Network shares, with their own username and password<small>Only on a NAS your lab already uses for a media library or a location. Roostack will connect to the share as this server, so a NAS that trusts this server will let them read what it shares with it.</small></span></label>
         <hr class="form-rule">
         <h2 class="form-section">Additional locations</h2>
-        <p class="hint">Folders you set up for people to migrate from: on a drive, on the server, or on a share with your login. Everyone who can migrate photos will see what's in them, so a folder per person will keep them apart.</p>
+        <p class="hint">Folders you set up for people to migrate from: on a drive, on the server, or on a share with your username and password. Everyone who can migrate photos will see what's in them, so a folder per person will keep them apart.</p>
         {{if .Locations}}<div class="locations">{{range .Locations}}
           <div class="folder-choice location">{{if .ShareType}}{{icon "network"}}{{else if .Drive}}{{icon "disk"}}{{else}}{{icon "folder"}}{{end}}
             <span class="path"><strong>{{.Title}}</strong><small>{{libraryWhereText .}}</small></span>
@@ -1101,10 +1072,10 @@
       Roostack Cloud's relay, if it uses either, will be turned off{{end}}. Private ones will only be reachable through an SSH tunnel or
       the lab's VPN.</p>
     <label class="check"><input type="radio" name="ui" value="public" {{if ne .Answers.UI "tunnel"}}checked{{end}}>
-      <span>Public, at the lab's address (recommended)<small>Anyone can reach the login page. Your password and a code from your
+      <span>Public, at the lab's address (recommended)<small>Anyone can reach Roostack's sign-in page. Your password and a code from your
         authenticator app will protect it, CrowdSec will block attackers, and password tries will be limited.</small></span></label>
     <label class="check"><input type="radio" name="ui" value="tunnel" {{if eq .Answers.UI "tunnel"}}checked{{end}}>
-      <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the login page.</small></span></label>
+      <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the sign-in page.</small></span></label>
   </section>
   {{else}}
   {{if .Public}}
@@ -1202,7 +1173,8 @@
   </details>
   {{if .Required}}<p class="hint">{{.Title}} has no sign-in of its own, so single sign-on stays on.</p>
   {{else}}<div class="sso-off">
-    {{if .OwnSignIn}}{{confirm (printf "/services/%s/sso" .Name) (printf "Take %s out from behind the lab's sign-in page? %s" .Title (offText .)) "Stop using the lab's sign-in page…" "quiet danger" "sso=off"}}
+    {{if .SeenAsHome}}{{confirm (printf "/services/%s/sso" .Name) (printf "Take %s out from behind the lab's sign-in page? %s" .Title (offText .)) "Stop using the lab's sign-in page…" "quiet danger" "sso=off" (printf "tick:accept_seen_as_home=%s" (seenAsHomeTick .Title))}}
+    {{else if .OwnSignIn}}{{confirm (printf "/services/%s/sso" .Name) (printf "Take %s out from behind the lab's sign-in page? %s" .Title (offText .)) "Stop using the lab's sign-in page…" "quiet danger" "sso=off"}}
     {{else}}{{confirm (printf "/services/%s/sso" .Name) (printf "Turn off single sign-on for %s? %s" .Title (offText .)) "Turn off single sign-on…" "quiet danger" "sso=off"}}{{end}}
   </div>{{end}}
   {{else}}

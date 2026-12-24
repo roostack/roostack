@@ -315,6 +315,26 @@ func (s *Server) passkeyOffered(r *http.Request, u *store.User) bool {
 // code or password.
 func hasPasskeyAnswer(r *http.Request) bool { return r.FormValue(passkeyField) != "" }
 
+// confirmOwn checks it's u, signed in, before adding a way in to their
+// account or the lab: one of their passkeys, or their password (the form's
+// "current"). It returns "" once it is, or what to tell them and the status.
+func (s *Server) confirmOwn(w http.ResponseWriter, r *http.Request, u *store.User) (status int, msg string) {
+	if hasPasskeyAnswer(r) {
+		if s.checkPasskeyOf(w, r, u, ceremonyConfirm) {
+			return 0, ""
+		}
+		time.Sleep(s.failedLoginDelay)
+		return http.StatusBadRequest, "The passkey didn't work, or you cancelled it. Try again, or use your password."
+	}
+	switch pw, _ := s.checkPassword(u, r.FormValue("current")); pw {
+	case passwordBusy:
+		return http.StatusServiceUnavailable, busyMessage
+	case passwordWrong:
+		return http.StatusBadRequest, "Your password is wrong."
+	}
+	return 0, ""
+}
+
 // passkeyUsed records a passkey's use: its counter and when. A counter
 // that went backwards means a copy of the passkey may be in use, so it's
 // refused and audited.
@@ -344,8 +364,8 @@ func (s *Server) passkeyUsed(r *http.Request, pu *passkeyUser, cred *webauthn.Cr
 // passkeyRefused logs a passkey that didn't work, and audits it without
 // naming an account unless the person was already known.
 func (s *Server) passkeyRefused(r *http.Request, u *store.User, err error) {
-	s.Log.Warn("passkey refused", "remote", r.RemoteAddr, "err", err)
-	s.Store.Audit(r.Context(), u, "failed passkey", "from "+r.RemoteAddr)
+	s.Log.Warn("passkey refused", "remote", visitorAddr(r), "err", err)
+	s.Store.Audit(r.Context(), u, "failed passkey", "from "+visitorAddr(r))
 }
 
 // passkeyConfirmed reports whether a confirmed it's them in the last few
@@ -382,13 +402,16 @@ func (s *Server) passkeyAddConfirm(w http.ResponseWriter, r *http.Request, a *ac
 	u := a.User
 	if hasPasskeyAnswer(r) {
 		if !s.checkPasskeyOf(w, r, u, ceremonyConfirm) {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			s.renderPasskeyAdd(w, r, a, http.StatusUnauthorized, "The passkey didn't work, or you cancelled it. Try again, or use your password.")
 			return
 		}
 	} else {
-		if ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("current")); err != nil || !ok {
-			time.Sleep(failedLoginDelay)
+		switch pw, _ := s.checkPassword(u, r.FormValue("current")); pw {
+		case passwordBusy:
+			s.renderPasskeyAdd(w, r, a, http.StatusServiceUnavailable, busyMessage)
+			return
+		case passwordWrong:
 			s.renderPasskeyAdd(w, r, a, http.StatusUnauthorized, "Your password is wrong.")
 			return
 		}
@@ -399,7 +422,7 @@ func (s *Server) passkeyAddConfirm(w http.ResponseWriter, r *http.Request, a *ac
 				return
 			}
 			if res != codeOK {
-				time.Sleep(failedLoginDelay)
+				time.Sleep(s.failedLoginDelay)
 				s.renderPasskeyAdd(w, r, a, http.StatusUnauthorized, codeMessage(res, until))
 				return
 			}

@@ -24,10 +24,10 @@ memory when it next uses it, so a server with a lot in swap can be slow
 at first, after a quiet spell, and fast after. When programs hold more
 than the server has, the home page says so in a warning, and the Servers
 page shows the part in swap as a striped stretch of each server's memory
-bar. More memory, or fewer services on that server, is the cure.
+bar. To fix it, add memory or move some services to another server.
 
 Roostack keeps a share of each server's memory for itself and the
-system, so its pages, the sign-in page, and the web addresses stay quick
+system so that its pages, the sign-in page, and the web addresses stay quick
 whatever the services do: the services together may use all of the
 server's memory but 400 MB. Past that, the server slows them down rather
 than stopping them. When the services on a server would together need
@@ -49,6 +49,7 @@ choose another limit, or none, on its settings page, under
     (`/usr/lib/tmpfiles.d/roostack-zswap.conf`), so memory moved to swap
     is first kept compressed in memory.
 
+- [My server is old, or has died](old-or-dead.md): which of these pages you need
 - [Add a server](add.md)
 - [Move a service](move.md) to another server
 - [When a server is gone](gone.md): restore its services onto another server
@@ -113,8 +114,8 @@ the others.
 
     Serving directly, the server runs Roostack's Caddy (`roostack-caddy`)
     and CrowdSec for its own names alone. Its public names get Let's
-    Encrypt certificates from the HTTP or TLS challenge, so it holds no DNS
-    login. Each private name served at home gets its own site, with a DNS
+    Encrypt certificates from the HTTP or TLS challenge, so it holds no
+    API key for your DNS. Each private name served at home gets its own site, with a DNS
     challenge through Caddy's `acmedns` module, pointed at the server's own
     Roostack on `127.0.0.1:8483`: that passes the update to the server that
     runs the lab over the lab API (`/v1/challenge`), which sets

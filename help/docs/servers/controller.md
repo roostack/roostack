@@ -40,7 +40,7 @@ settings, people, and records: each service keeps running where it is.
    it.
 5. It says what will stay on the old server: the lab's DNS server and the
    lab's VPN, which your router and devices know by its address. You can
-   move them later in **Settings → Home network** and **Settings → VPN**.
+   move them later in **Settings → Where it is and DNS** and **Settings → VPN**.
    Devices that send only the old server's address through the VPN won't
    reach the lab's services afterwards: it says how many, and their people
    will need to give them new settings in **Your account → VPN devices**.

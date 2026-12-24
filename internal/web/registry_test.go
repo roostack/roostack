@@ -32,7 +32,7 @@ func TestCatalogRegistry(t *testing.T) {
 	}
 
 	reg.status.Date = time.Now().Add(-20 * 24 * time.Hour)
-	if _, body := h.get("/catalog"); !strings.Contains(body, "doesn&#39;t know of fixes or withdrawn versions") ||
+	if _, body := h.get("/catalog"); !strings.Contains(body, "it may be missing fixes and warnings") ||
 		!strings.Contains(body, `href="/install/immich">Install`) {
 		t.Error("an old list should be offered with a warning")
 	}
@@ -60,7 +60,8 @@ func TestCatalogListing(t *testing.T) {
 	h, _ := loggedIn(t, auth.RoleAdmin)
 	reg := &fakeRegistry{on: true, status: fresh(), listing: map[string]registry.Listed{
 		"immich":      {Package: &registry.Package{Title: "Immich", Tier: registry.TierOfficial}, Icon: true},
-		"vaultwarden": {Package: &registry.Package{Title: "Vaultwarden", Tier: registry.TierCommunity}},
+		"vaultwarden": {Package: &registry.Package{Title: "Vaultwarden", Tier: registry.TierCommunity, Maintainers: []string{"someone"}}},
+		"kan":         {Package: &registry.Package{Title: "Kan", Tier: registry.TierCommunity, Maintainers: []string{"roostack"}}, NeedsRoostack: "0.9"},
 		"paperless": {Package: &registry.Package{Title: "Paperless-ngx", Description: "Files your paper.", Tier: registry.TierOfficial,
 			Categories: []string{"documents"}}, NeedsRoostack: "0.9"},
 		"jellyfin": {Package: &registry.Package{Title: "Jellyfin", Tier: registry.TierOfficial}}, // withdrawn, say
@@ -69,13 +70,15 @@ func TestCatalogListing(t *testing.T) {
 
 	_, body := h.get("/catalog")
 	immich, paperless, vault := strings.Index(body, "<h2>Immich"), strings.Index(body, "<h2>Paperless-ngx"), strings.Index(body, "<h2>Vaultwarden")
-	if immich < 0 || paperless < immich || vault < paperless {
-		t.Errorf("not listed by title: %d %d %d", immich, paperless, vault)
+	kan := strings.Index(body, "<h2>Kan")
+	if immich < 0 || paperless < immich || kan < paperless || vault < kan {
+		t.Errorf("not listed Official first, then by title: %d %d %d %d", immich, paperless, kan, vault)
 	}
 	for _, want := range []string{
 		`<span class="logo-tile"><img src="/install/immich/icon.png"`,          // its logo
 		`data-categories="photos"`, "Photos and videos", "Documents and notes", // filters, and each one's
 		`<span class="badge">Official</span>`, `<span class="badge badge-warn">Community</span>`,
+		`<h2>Kan</h2><span class="badge badge-warn">Less tested</span>`,
 		`<span class="badge badge-ok">Installed</span>`,
 		"Needs a newer Roostack: 0.9 or newer.", "Files your paper.",
 	} {
@@ -199,7 +202,7 @@ func TestCatalogWaitingForRegistry(t *testing.T) {
 	reg := &fakeRegistry{on: true, status: registry.Status{Fetching: true}}
 	h.server.Registry = reg
 	_, body := h.get("/catalog")
-	if !strings.Contains(body, "This page will show them as soon as it has them") || !strings.Contains(body, `hx-get="/catalog/ready"`) {
+	if !strings.Contains(body, "It will appear here once Roostack has it") || !strings.Contains(body, `hx-get="/catalog/ready"`) {
 		t.Errorf("fetching:\n%s", body)
 	}
 	resp, err := h.client.Get(h.srv.URL + "/catalog/ready")
@@ -217,5 +220,26 @@ func TestCatalogWaitingForRegistry(t *testing.T) {
 	reg.status = registry.Status{NoRootKey: true, Error: "this build of Roostack has no registry root key", Checked: time.Now()}
 	if _, body = h.get("/catalog"); !strings.Contains(body, "can&#39;t check the service registry&#39;s signatures") {
 		t.Errorf("no root key:\n%s", body)
+	}
+}
+
+// A package the Roostack project maintains but doesn't try in full for each
+// release says so before it's installed; an Official one and someone else's
+// don't (SPEC.md §8.3.4).
+func TestInstallLessTested(t *testing.T) {
+	h, _ := loggedIn(t, auth.RoleAdmin)
+	for _, c := range []struct {
+		tier, maintainer string
+		want             bool
+	}{
+		{registry.TierCommunity, "roostack", true},
+		{registry.TierOfficial, "roostack", false},
+		{registry.TierCommunity, "someone", false},
+	} {
+		h.server.Registry = &fakeRegistry{on: true, status: fresh(), listing: map[string]registry.Listed{
+			"immich": {Package: &registry.Package{Title: "Immich", Tier: c.tier, Maintainers: []string{c.maintainer}}}}}
+		if _, body := h.get("/install/immich"); strings.Contains(body, "<b>Less tested:</b>") != c.want {
+			t.Errorf("%s, maintained by %s: says it's less tested: %v", c.tier, c.maintainer, !c.want)
+		}
 	}
 }

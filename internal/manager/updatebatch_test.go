@@ -99,8 +99,19 @@ func TestUpdateServices(t *testing.T) {
 	if err := m.UpdateTonight(ctx, choice, "bob"); err != nil {
 		t.Fatal(err)
 	}
-	since := time.Now()
+	// While something else is being done to it, it isn't updated, and is
+	// still chosen.
+	done, err := m.begin("vaultwarden", "Vaultwarden", "being moved to nuc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := time.Now().Add(-time.Second)
 	backups.Submit()
+	m.AutoUpdate(ctx, since)
+	if len(m.UpdatesTonight(ctx)) != 1 || version("vaultwarden") != "1.34.4-roostack.1" {
+		t.Error("updated, or forgotten, while it's being moved")
+	}
+	done()
 	m.AutoUpdate(ctx, since)
 	waitUpdated(t, m, "vaultwarden")
 	if rec := m.LastUpdate(ctx, "vaultwarden"); version("vaultwarden") != "1.34.5-roostack.1" || rec.By != "bob" || rec.Automatic || backups.runs != 2 {

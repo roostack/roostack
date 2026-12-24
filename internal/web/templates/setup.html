@@ -30,7 +30,7 @@
     <form method="post" action="/setup" x-data="{ pw: '', confirm: '' }" x-show="choice === 'new'"{{if ne .Choice "new"}} x-cloak{{end}}>
       <label>Name your lab <small>(optional)</small>
         <input name="lab_name" value="{{.LabName}}" maxlength="60" placeholder="The Smiths' lab">
-        <small>It will be shown at the top of every page and to other labs you share backup storage with. You can change it later.</small>
+        <small>Shown at the top of every page and to other labs you share backup storage with. You can change it later.</small>
       </label>
       <div class="field-row">
         <label>Username
@@ -60,7 +60,7 @@
       <label>Join code
         <textarea name="code" class="code-input" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" required
           placeholder="roostack-join-…">{{.Code}}</textarea>
-        <small>On your lab, go to <strong>Settings → Servers → Add a server</strong>, choose the address this server reaches it at,
+        <small>On your lab, go to <strong>Servers → Add a server</strong>, choose the address this server reaches it at,
           and make a join code. It works once, for an hour.</small>
       </label>
       <label>Name for this server

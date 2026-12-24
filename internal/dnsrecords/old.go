@@ -115,7 +115,7 @@ func (m *Manager) oldLogin(ctx context.Context, old config.OldAddress, p *dns.Pr
 	for _, f := range dns.CredentialFields(old.DNS) {
 		v, err := m.Secrets.Read(ctx, dns.OldSecretName(f))
 		if err != nil {
-			return nil, "", fmt.Errorf("Roostack couldn't read %s's DNS login: %w", old.Domain, err)
+			return nil, "", fmt.Errorf("Roostack couldn't read the access details for %s's DNS: %w", old.Domain, err)
 		}
 		values[f] = string(v)
 	}
@@ -223,7 +223,7 @@ func (m *Manager) syncOld(ctx context.Context, lab config.Lab, st Status) *OldRe
 // updated or deleted, and logs it.
 func (m *Manager) oldProblem(old config.OldAddress, p *dns.Provider, what string, err error) string {
 	m.Log.Warn("DNS records under the lab's old address", "address", old.Domain, "action", what, "err", err)
-	return fmt.Sprintf("Roostack couldn't %s its records under %s with that address's login at %s: %v",
+	return fmt.Sprintf("Roostack couldn't %s its records under %s with that address's access details at %s: %v",
 		what, old.Domain, p.Title, err)
 }
 

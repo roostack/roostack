@@ -50,7 +50,8 @@ Devices each person can add
 
 The home network
 :   Whether a device may also reach your home's other devices, such as a
-    NAS or a printer. Off by default.
+    NAS or a printer. Off by default. It isn't offered while your lab runs
+    on the internet, since it has no home network to reach.
 
 The internet
 :   Whether a device may send all its internet traffic through the lab,
@@ -75,7 +76,8 @@ On **Your account → VPN devices**, choose **Add a device…**, then:
    way.
 3. Owners and Admins can also tick **Roostack's pages**, and Owners
    **SSH to the lab's servers**, for that device only.
-4. Enter your two-factor code if you have two-factor turned on.
+4. If you have two-factor turned on, use your passkey or enter your
+   two-factor code. With only a passkey, your password works too.
 
 Roostack will show the device's settings once, as a QR code and a file:
 

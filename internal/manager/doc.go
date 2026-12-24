@@ -46,8 +46,9 @@
 //   - destination.go, s3check.go, accountkey.go: what a destination's
 //     credentials can do, a bucket's versioning and erase protection, and
 //     a new key for an online storage account;
-//   - rollback.go: rolling a server's versioned bucket back;
 //   - quarantine.go: junk found in backup repositories;
+//   - backupdates.go: checking that backups' dates make sense before old
+//     ones are removed;
 //   - keychange.go: KeyChanges, changing the recovery key;
 //   - cloudreport.go: which servers back up to Roostack Cloud;
 //   - remotestorage.go: this lab's storage at other labs, as a backup
@@ -63,6 +64,9 @@
 //   - lost.go: a lost server, and restoring its services elsewhere;
 //   - hold.go: a service held stopped after a restore or move whose
 //     databases didn't load (SPEC.md §6.9);
+//   - busy.go: one piece of work on a service at a time, and the
+//     servers' maintenance waiting for it (SPEC.md §3.2);
+//   - stopped.go: putting right what a restart cut short (SPEC.md §6.9);
 //   - replace.go, replacepause.go: replacing a server with another, what
 //     its plan depends on, taking its backups over, and the lab's changes
 //     held meanwhile (SPEC.md §10.1, step 5).

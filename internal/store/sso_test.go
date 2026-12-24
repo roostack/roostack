@@ -132,7 +132,7 @@ func TestSSOTokens(t *testing.T) {
 	if _, err := s.SignInSession(ctx, "old"); err != nil {
 		t.Errorf("sign-in after the idle limit: %v", err)
 	}
-	if _, _, _, err := s.SessionInfo(ctx, "ui"); !errors.Is(err, ErrNotFound) {
+	if _, _, _, err := s.SessionInfoAt(ctx, "", "ui"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Roostack's own idle session: %v", err)
 	}
 }

@@ -13,10 +13,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -94,7 +96,8 @@ type Summary struct {
 	// Stored is the space the whole repository takes, after the backup
 	// (0 if unknown).
 	Stored uint64
-	// Services are the services a run backed up (a run's total only).
+	// Services are the services a run backed up in full (a run's total
+	// only).
 	Services []string
 }
 
@@ -380,7 +383,9 @@ type BackupOptions struct {
 }
 
 // Backup takes a snapshot. Cancelling ctx stops it cleanly; running it
-// again continues without re-uploading data already stored.
+// again continues without re-uploading data already stored. If some files
+// couldn't be read, it returns the snapshot's summary with an
+// UnreadableError.
 func (r *Repo) Backup(ctx context.Context, o BackupOptions) (*Summary, error) {
 	if len(o.Paths) == 0 {
 		return nil, errors.New("backup: no paths")
@@ -403,7 +408,7 @@ func (r *Repo) Backup(ctx context.Context, o BackupOptions) (*Summary, error) {
 
 	for try := 0; ; try++ {
 		summary, until, err := r.backupOnce(ctx, args, o.OnProgress)
-		if err != nil && try == 0 && ctx.Err() == nil && keysRanOut(until, time.Now()) {
+		if err != nil && summary == nil && try == 0 && ctx.Err() == nil && keysRanOut(until, time.Now()) {
 			// A long upload outlasted its keys: what's uploaded is kept
 			// (restic saves its index as it goes), so carry on now.
 			if o.OnNewKeys != nil {
@@ -432,6 +437,10 @@ func (r *Repo) backupOnce(ctx context.Context, args []string, onProgress func(Pr
 	if err := r.wrap("backup", err, stderr.String()); err != nil {
 		if ctx.Err() != nil {
 			return nil, until, ctx.Err()
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 3 && summary != nil {
+			return summary, until, &UnreadableError{Files: unreadableFiles(stderr.String())}
 		}
 		return nil, until, err
 	}
@@ -513,20 +522,126 @@ func (r *Repo) Snapshots(ctx context.Context, tags ...string) ([]Snapshot, error
 	return snaps, nil
 }
 
-// Forget applies the retention policy and removes unreferenced data. Each
-// service's snapshots and the server's own are kept by the policy on their
-// own (grouped by tags), so a service that's no longer backed up (its
-// server lost, waiting to be restored) keeps its last backups rather than
-// losing them to other services' newer ones (SPEC.md §10.10). Not by
-// host too: a server that replaced another carries on in its repository,
-// and the old server's backups of a service age out as the new one's
-// come, rather than staying for good in a group of their own.
-func (r *Repo) Forget(ctx context.Context, keep Retention) error {
-	_, err := r.run(ctx, "forget", "--prune", "--group-by", "tags",
+// Forget applies the retention policy, then removes the data nothing uses
+// any more. It returns how many snapshots it removed.
+//
+// The policy is applied to the server's own snapshots and to each
+// service's separately, chosen by their TagServer or ServiceTag, so a
+// service that's no longer backed up (removed, or its server lost and
+// waiting to be restored) keeps its last backups rather than losing them
+// to other services' newer ones (SPEC.md §10.10). Never by all of a
+// snapshot's tags: RunTag differs in every run, so each would be alone in
+// its group and kept. Not by host either: a server that replaced another
+// carries on in its repository, and the old server's backups of a service
+// age out as the new one's come, rather than staying for good in a group
+// of their own. Any other snapshot (a fence's mark, or one someone made
+// with restic themselves) is left alone.
+//
+// A group that fails doesn't stop the others; its error is returned with
+// theirs.
+func (r *Repo) Forget(ctx context.Context, keep Retention) (int, error) {
+	f, err := r.ForgetChecked(ctx, keep, nil)
+	return f.Removed, err
+}
+
+// Forgotten is what ForgetChecked did.
+type Forgotten struct {
+	Removed int
+	// Kept are the snapshots with right dates that are there now, and
+	// Wrong those with wrong ones, which are there too.
+	Kept, Wrong []Snapshot
+}
+
+// ForgetChecked is Forget, leaving a group alone if wrong (unless nil)
+// says the date of any snapshot in it is wrong: the policy goes by dates,
+// so one wrong date can cost a right one its place.
+func (r *Repo) ForgetChecked(ctx context.Context, keep Retention, wrong func(Snapshot) bool) (f Forgotten, err error) {
+	snaps, err := r.Snapshots(ctx, TagRoostack)
+	if err != nil {
+		return f, err
+	}
+	groups := map[string]string{} // the group's tag: what it's of
+	for _, s := range snaps {
+		if name := s.Service(); name != "" {
+			groups[ServiceTag(name)] = name
+		} else if hasTag(s, TagServer) {
+			groups[TagServer] = "the server itself"
+		}
+	}
+	var errs []error
+	for _, tag := range slices.Sorted(maps.Keys(groups)) {
+		err := r.forgetGroup(ctx, tag, keep, wrong, &f)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("removing old backups of %s: %w", groups[tag], err))
+		}
+		if ctx.Err() != nil || errors.Is(err, ErrLocked) {
+			return f, errors.Join(errs...) // the rest would fail the same way
+		}
+	}
+	// Even with nothing removed: a backup or prune that was cut short
+	// leaves data nothing uses (docs/ASSUMPTIONS.md N10).
+	if _, err := r.run(ctx, "prune"); err != nil {
+		errs = append(errs, err)
+	}
+	return f, errors.Join(errs...)
+}
+
+// forgetGroup applies the policy to the snapshots with a tag (and
+// TagRoostack), as one group, and adds what it did to f. Their data stays
+// until the next prune. It asks restic what it would remove, then removes
+// those, so what it removes follows from the dates it checked and nothing
+// added meanwhile.
+func (r *Repo) forgetGroup(ctx context.Context, tag string, keep Retention, wrong func(Snapshot) bool, f *Forgotten) error {
+	out, err := r.run(ctx, "forget", "--dry-run", "--json", "--tag", TagRoostack+","+tag, "--group-by", "",
 		"--keep-daily", strconv.Itoa(keep.Daily),
 		"--keep-weekly", strconv.Itoa(keep.Weekly),
 		"--keep-monthly", strconv.Itoa(keep.Monthly))
-	return err
+	if err != nil {
+		return err
+	}
+	var groups []struct{ Keep, Remove []Snapshot }
+	if err := json.Unmarshal(out, &groups); err != nil {
+		return fmt.Errorf("restic forget: %w", err)
+	}
+	var all, kept, bad []Snapshot
+	ids := []string{"forget", "--"}
+	for _, g := range groups {
+		for _, s := range slices.Concat(g.Keep, g.Remove) {
+			if wrong != nil && wrong(s) {
+				bad = append(bad, s)
+			} else {
+				all = append(all, s)
+			}
+		}
+		kept = append(kept, g.Keep...)
+		for _, s := range g.Remove {
+			ids = append(ids, s.ID)
+		}
+	}
+	if len(bad) > 0 {
+		f.Kept, f.Wrong = append(f.Kept, all...), append(f.Wrong, bad...)
+		return nil
+	}
+	f.Kept = append(f.Kept, kept...)
+	if len(ids) == 2 {
+		return nil
+	}
+	if _, err := r.run(ctx, ids...); err != nil {
+		return err
+	}
+	f.Removed += len(ids) - 2
+	return nil
+}
+
+// RemovedText says how many old backups Forget removed, for its log.
+func RemovedText(n int) string {
+	switch n {
+	case 0:
+		return "No backups were old enough to remove"
+	case 1:
+		return "Removed 1 old backup"
+	}
+	return fmt.Sprintf("Removed %d old backups", n)
 }
 
 // Unlock removes stale locks: those of a restic that crashed or was
@@ -560,14 +675,21 @@ func (r *Repo) ForgetSnapshots(ctx context.Context, ids ...string) error {
 	return err
 }
 
-// Check verifies the repository; subset (e.g. "5%") also reads back that
-// share of the stored data. Empty checks structure only.
+// Check verifies the repository; subset also reads back that share ("5%")
+// or that much ("1G", or all of it if there's less) of the stored data, a
+// different random part each time. Empty checks structure only.
 func (r *Repo) Check(ctx context.Context, subset string) error {
 	args := []string{"check"}
 	if subset != "" {
 		args = append(args, "--read-data-subset="+subset)
 	}
 	_, err := r.run(ctx, args...)
+	if err != nil && subset != "" && strings.Contains(err.Error(), "repository having size 0") {
+		// restic refuses to read a size from a repository with no data (one
+		// with no backups yet), where a share is fine. Its structure may
+		// still be wrong.
+		return r.Check(ctx, "")
+	}
 	return err
 }
 

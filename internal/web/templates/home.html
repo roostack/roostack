@@ -4,7 +4,7 @@
 <div class="live" hx-get="/partials/home" hx-trigger="{{if .Loading}}load, {{end}}every 10s [document.visibilityState === 'visible'], visibilitychange[document.visibilityState === 'visible'] from:document" hx-swap="innerHTML">
   {{if .Loading}}
   {{/* Until the live part arrives (homePage). */}}
-  <div class="page-head"><div><h1>{{.Greeting}}</h1><p class="lede" aria-live="polite">Checking on your services and servers…</p></div></div>
+  <div class="page-head"><div><h1>{{.Greeting}}</h1><p class="lede" aria-live="polite">Checking your services and servers…</p></div></div>
   {{else}}{{template "home-live" .}}{{end}}
 </div>
 {{end}}
@@ -17,8 +17,7 @@
   <div>
     <h1>{{if .Attention}}{{len .Attention}} {{if eq (len .Attention) 1}}thing needs{{else}}things need{{end}} attention{{else}}{{.Greeting}} <span class="gradient-text">Everything's working.</span>{{end}}</h1>
     <p class="lede">{{len .Services}} {{if eq (len .Services) 1}}service{{else}}services{{end}}
-      {{- with .Servers}} on {{len .}} {{if eq (len .) 1}}server{{else}}servers{{end}}{{end}}
-      {{- with .Figures}}{{if not .LastBackup.IsZero}}. Every server backed up {{when .LastBackup}}{{end}}{{end}}.</p>
+      {{- with .Servers}} on {{len .}} {{if eq (len .) 1}}server{{else}}servers{{end}}{{end}}.</p>
   </div>
   {{if .CanManage}}<div class="page-head-actions">{{if .CanPause}}<a class="button outline-danger" href="/pause">{{icon "pause"}}Pause public access…</a>{{end}}<a class="button" href="/catalog">Add a service</a></div>{{end}}
 </div>
@@ -31,11 +30,11 @@
   <li class="card"><span class="figure-label">Servers</span><span class="figure-value">{{.Online}} <small>of {{.Servers}} online</small></span>
     <span class="figure-note{{if .ServerIssues}} warn{{end}}">{{if .ServerIssues}}{{.ServerIssues}} {{if eq .ServerIssues 1}}needs{{else}}need{{end}} attention{{else}}All up to date{{end}}</span></li>
   <li class="card"><span class="figure-label">Last backup</span><span class="figure-value">{{if .LastBackup.IsZero}}None yet{{else}}{{when .LastBackup}}{{end}}</span>
-    <span class="figure-note{{if .NotBackedUp}} warn{{end}}">{{if .NotBackedUp}}{{.NotBackedUp}} {{if eq .NotBackedUp 1}}server{{else}}servers{{end}} not backed up yet{{else}}Every server{{end}}</span></li>
+    <span class="figure-note{{if .NotBackedUp}} warn{{end}}">{{if .NotBackedUp}}{{.NotBackedUp}} {{if eq .NotBackedUp 1}}server{{else}}servers{{end}} not backed up yet{{else if .BackupUnknown}}Not counting {{.BackupUnknown}} {{if eq .BackupUnknown 1}}server{{else}}servers{{end}} Roostack can't reach{{else}}Every server{{end}}</span></li>
   {{if .DiskTotal}}<li class="card"><span class="figure-label">Disk space</span><span class="figure-value">{{size .DiskUsed}} <small>of {{size .DiskTotal}} used</small></span>
     <span class="figure-note{{if .DiskWarning}} warn{{end}}">{{with .DiskWarning}}{{.}}{{else}}On {{.Disks}} {{if eq .Disks 1}}disk{{else}}disks{{end}}{{end}}</span></li>{{end}}
   {{if .UsageServers}}<li class="card"><span class="figure-label">Memory</span><span class="figure-value">{{size .MemUsed}} <small>of {{size .MemTotal}} used</small></span>
-    <span class="figure-note{{if .MemLevel}} warn{{end}}" title="In memory, plus what programs hold that the kernel has moved out to swap, on disk, where they wait for it when they next use it">
+    <span class="figure-note{{if .MemLevel}} warn{{end}}" title="Memory in use, plus what's been moved to swap on the disk, which is slower">
       {{- if .MemOver}}Programs need more than {{if gt .UsageServers 1}}they have{{else}}it has{{end}}: {{size .MemSwapped}} is on disk (swap)
       {{- else if .MemLevel}}Nearly all in use
       {{- else}}{{size .MemFree}} free{{if .MemShown}}, and {{size .MemSwapped}} on disk (swap){{end}}{{end}}

@@ -3,7 +3,7 @@
 **Single sign-on** gives everyone one account for the lab's services: the
 one they have for Roostack. They sign in once, on your lab's own sign-in
 page, and each service knows who they are. You choose who can use each
-service, and the sign-in page wears your lab's name, logo, and colours.
+service, and the sign-in page has your lab's name, logo, and colours.
 
 It's for services whose package says how to take it (the service's page
 says so). Your lab needs its address first: the sign-in page is at
@@ -65,9 +65,9 @@ It protects the way in, so only the people you choose can even reach the
 app, but it doesn't sign them in: they'll sign in on your lab's page, then
 again with the app's own account.
 
-Some apps can't take single sign-on: Jellyfin, Plex, ntfy, and Radicale,
-whose phone, TV, and desktop apps sign in by themselves, and, for now,
-Uptime Kuma, PhotoPrism, Lychee, and Ghost.
+Some apps can't take single sign-on or go behind the sign-in page: Jellyfin,
+Plex, ntfy, and Radicale, whose phone, TV, and desktop apps sign in by
+themselves, and, for now, Ghost.
 
 ### Apps set through their own settings pages
 
@@ -199,11 +199,11 @@ services.
   too, and the other way round.
 
 Through the SSH tunnel, at a local address, or before any service uses
-single sign-on, Roostack's own login page is the way in, as before. It's
-also the way in while the sign-in page can't be reached yet, such as while
+single sign-on, Roostack's own sign-in page is the way in, as before. It's
+also the way in while the lab's can't be reached yet, such as while
 the first service to use it is still downloading, and Roostack will check
-for the sign-in page every few seconds. It's also at `/login?here` on
-Roostack's address, should the sign-in page ever be out of reach.
+for it every few seconds. It's also at `/login?here` on
+Roostack's address, should the lab's sign-in page ever be out of reach.
 
 ## Who can reach the sign-in page
 

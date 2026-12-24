@@ -87,7 +87,7 @@ func (n *Notifier) weeklySummary(ctx context.Context, lab *Lab, u *store.User, n
 	// someone lifts it, so the summary says so each week.
 	if auth.Can(u.Role, auth.ManageServices) {
 		if pp, err := lab.Manager.PublicPauses(); err == nil {
-			b.WriteString(pauseSummary(pp))
+			b.WriteString(pauseSummary(pp, lab.onInternet()))
 		}
 	}
 	var open []string

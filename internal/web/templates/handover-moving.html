@@ -11,7 +11,7 @@
   <h1>{{.Progress.To}} is taking over the lab</h1>
   <p class="lede">Roostack's pages will be back in a minute or so, served by {{.Progress.To}}. Every service is still running.</p>
   <div hx-get="/handover" hx-trigger="every 2s" hx-swap="innerHTML">{{template "handover-steps" .}}</div>
-  <p class="hint">This page will open again by itself. You don't need to do anything, and closing it won't stop anything.</p>
+  <p class="hint">This page will open again by itself. You can close it, and {{.Progress.To}} will still take over.</p>
 </section>
 {{end}}
 

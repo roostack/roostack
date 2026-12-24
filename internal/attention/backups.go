@@ -47,6 +47,18 @@ func (lab *Lab) junk(ctx context.Context, l *List) {
 	}
 }
 
+// wrongDates adds one item per repository with backups whose dates make no
+// sense (SPEC.md §10.10, "Backups' dates are checked").
+func (lab *Lab) wrongDates(ctx context.Context, l *List) {
+	for _, d := range lab.Manager.WrongDates(ctx) {
+		n := len(d.Backups)
+		l.add(Item{Key: "backup-dates:" + d.Repository, Level: Warning,
+			Text: fmt.Sprintf("%d of %s's backups on %s %s, so Roostack will keep all the old backups of the same %s there until you've had a look.",
+				n, d.Server, d.Where, words.Plural(n, "has a date that doesn't make sense", "have dates that don't make sense"), words.Plural(n, "service", "services")),
+			Link: "/backups/dates", LinkText: "What to do"})
+	}
+}
+
 // OrList joins names as "a, b or c", or says "nobody" if there are none.
 func OrList(names []string) string {
 	if len(names) == 0 {

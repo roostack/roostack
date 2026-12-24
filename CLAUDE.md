@@ -6,12 +6,13 @@ Guidance for Claude (and other agents) working on Roostack. Read [CONTRIBUTING.m
 
 Roostack (pronounced "Roost Stack") self-hosts useful services (photos, passwords, git, media) on your own hardware: one-click installs, automatic HTTPS, backups and updates, from a simple web UI. The end user is often **not technical** (a NUC at someone's parents' house), but **a technical user must never find anything magical**: every page says what Roostack is doing, where files live, and shows the log.
 
-Stack: Go (module `roostack.cloud/roostack`, Go 1.26), Debian 13, rootless Podman driven by systemd Quadlets, Caddy, restic, WireGuard, SQLite, server-rendered HTML with htmx and Alpine.js. Early development: nothing is released, and only fresh installs are supported (no migration of pre-release data beyond `store` schema additions). The store's schema is one squashed step at version 37 (`store.schema`, 2026-10-22); a schema change is a new step at the end of `store.migrations`, never an edit to `schema` or to a step that has shipped, and a database from before the squash is refused with a sentence asking for a fresh install.
+Stack: Go (module `roostack.cloud/roostack`, Go 1.26), Debian 13, rootless Podman driven by systemd Quadlets, Caddy, restic, WireGuard, SQLite, server-rendered HTML with htmx and Alpine.js. 0.x is released and existing labs update themselves (a new minor version once the Owner accepts it), so a change to the store, `lab.yaml`, service files, or on-disk paths must work on a lab upgraded from the last release. The store's schema starts from one squashed step at version 37 (`store.schema`); a schema change is a new step at the end of `store.migrations`, never an edit to `schema` or to a step that has shipped, and a database from before the squash is refused with a sentence asking for a fresh install.
 
 ## Documents: read before, update with every change
 
-CONTRIBUTING.md's table says which document holds what and when to update it; its reading order is the way in. Two more rules for agents:
+CONTRIBUTING.md's table says which document holds what and when to update it; its reading order is the way in. SPEC.md says how Roostack works now and why, so replace old text rather than adding to it, and never renumber its sections. Three more rules for agents:
 
+- **Don't read [docs/archive](docs/archive/README.md)** unless the task is about why something was decided and SPEC.md doesn't say. It's long and out of date. Searches with ripgrep skip it (`.ignore`).
 - [PLAN.md](PLAN.md) is the user's: change it only when they ask.
 - `NOTES.local.md` is the user's own notes: never edit or commit it.
 
@@ -53,38 +54,19 @@ CONTRIBUTING.md has the commands. On top of them:
 
 ## Writing
 
-CONTRIBUTING.md's "Writing" applies to everything you write: British English, short plain sentences, no jargon for end users but the exact detail one click away, and the same name for the same thing everywhere. The user's wording rules (2026-10-22) apply to every sentence people read, in the UI, the help, error messages, activity logs and the docs:
+[docs/WRITING.md](docs/WRITING.md) has the maintainer's rules for every sentence people read (the UI, the help, errors, logs, emails, and the docs), with the word list and examples. Read it before writing any. In short:
 
-- **No present simple for actions.** It sounds generated: "Roostack keeps it stopped." or "Immich starts again."
-- **The future for what will happen,** especially after something a person might do: "Roostack will keep the service stopped until you choose."
-- **The present continuous for what's happening now:** "Immich is starting again on server-1."
-- **What's fine as it is:** states with "is" ("Immich is stopped"), past results ("its restore didn't finish"), and instructions ("Choose what to do").
-- **Not clipped, and not too long.** Stay concise, but don't string short statements together: join them where a person would. Not "Its databases didn't load. Roostack keeps it stopped. Choose what to do." but "Its databases didn't load, so Roostack will keep the service stopped until you choose what to do."
-- **Habits and standing facts stay in the present simple** (2026-10-23): a routine that always runs ("Every minute, Roostack checks that each service answers at its address"), what Roostack is ("Roostack runs useful services on a computer you own"), and a fact that always holds ("Codes change every 30 seconds"). Field help takes the future, since it says what will happen once a package uses the field: "Roostack will create a random value".
-- **Commas where grammar needs them, not for a pause** (2026-10-23). There's no comma before a clause of purpose ("once the current job has finished so that it isn't interrupted") or before "because" after the main clause. Keep one after an opening clause, before "so" when it means "and so", around a "which" that adds detail, and wherever leaving it out would let the sentence be misread.
-- **The Oxford comma** (2026-10-23): a list of three or more takes a comma before its last "and" or "or": "Roostack will stop the service, turn its addresses off, and say so on its page, under Needs attention, and by email."
-- **Say what actually happens** (2026-12-06): no vague verbs such as "go" for an outcome. Not "pi's backups on nuc will go with nuc" but "pi's backups will stay on nuc's disk, where the lab can't reach them once nuc is out" (or "will be deleted", whichever is true).
-- **Word choices:** [docs/word-choices.md](docs/word-choices.md) lists the words the maintainer chose over vaguer ones ("restore", not "come back"; "continue", not "carry on"). Follow it, and add a row, with the date, when the maintainer decides another.
-
-Examples the user approved (2026-10-23; all 37 are in [docs/wording-examples.md](docs/wording-examples.md), which the wave 4 batches follow):
-
-| Rule | Before | After |
-|---|---|---|
-| Future | Roostack tries again tomorrow, or as soon as you change the address. | Roostack will try again tomorrow or as soon as you change the address. |
-| Future | The lab has no recovery key yet: it's made with the first backup. | The lab has no recovery key yet: Roostack will make one with the first backup. |
-| Future | They choose their own password when they next log in. | They'll choose their own password when they next log in. |
-| Continuous | Roostack Cloud has suspended this lab's relay: (reason). Public services don't come through it. | Roostack Cloud has suspended this lab's relay: (reason). Public services aren't coming through it. |
-| Continuous | Roostack can't reach server-2, where Immich ran: it's restored without stopping it there | Roostack can't reach server-2, where Immich ran, so it's restoring Immich without stopping it there |
-| Joined | DNS changes can take a few minutes. Roostack checks again by itself. | DNS changes can take a few minutes, and Roostack will check again by itself. |
-| Joined | Copy your files first; switching copies only what changed since. | Copy your files first: when you switch, Roostack will copy only what's changed since. |
-| Tightened | So it is while the sign-in page can't be reached yet, such as while the first service to use it is still downloading: Roostack checks every few seconds. | It's also the way in while the sign-in page can't be reached yet, such as while the first service to use it is still downloading, and Roostack will check for the sign-in page every few seconds. |
-| Fine | That backup isn't there any more. Choose another. | (unchanged: a state, then an instruction) |
-| Fine | Every minute, Roostack checks that each service answers at its address, and tells you when one stops. | (unchanged: a routine) |
-
-Existing text doesn't follow these rules everywhere yet; a later pass will rework it area by area (docs/QUALITY-REVIEW-2026-10-21.md, wave 4). Until then, write new and changed text this way, and leave other sentences alone unless the task is about them.
+- British English, short plain sentences, no jargon for end users but the exact detail one click away, and one name for one thing.
+- The future for what will happen ("Roostack will keep the service stopped until you choose") and the present continuous for what's happening now ("Immich is starting again on server-1"), never the present simple for an action ("Immich starts again"). Habits, standing facts, states, past results, and instructions stay as they are.
+- "Roostack will" at most once in a paragraph or group of choices. A hint under a choice or field may be a phrase without a verb.
+- Join two short statements where a person would, not three.
+- Commas where grammar needs them, not for a pause, and the Oxford comma in a list of three or more.
+- Say what actually happens: "deleted" or "left on its disk", never "go with it"; "restore", not "come back"; "continue", not "carry on".
+- "Sign in", "sign out", and "sign-in page", never "log in" or "login".
+- When the maintainer decides another rule or word, add it to docs/WRITING.md. Leave old sentences alone unless the task is about them.
 
 ## Commits
 
-- Commit a finished, tested piece of work with a message that says what and why (subject ≤ 72 characters, body wrapped). Don't commit half-done work, and never commit `NOTES.local.md`.
+- Commit a finished, tested piece of work with a message that says what and why, and who decided it and when (subject ≤ 72 characters, body wrapped). Don't commit half-done work, and never commit `NOTES.local.md`.
 - End the message with the trailer the session provides (e.g. `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`).
 - Don't push, tag or open PRs unless asked.

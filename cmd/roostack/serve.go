@@ -110,6 +110,9 @@ type restarter struct {
 	log *slog.Logger
 	// stop ends serve.
 	stop func()
+	// mgr is the lab's manager, on the controller: moves, restores, updates,
+	// and removals finish first, for up to restartWait.
+	mgr atomic.Pointer[manager.Manager]
 	// coord is this server's maintenance coordinator, once it's made: a
 	// running job (e.g. OS updates) finishes first, and no new one
 	// starts; the restart then happens by itself.
@@ -122,10 +125,21 @@ type restarter struct {
 	pending atomic.Bool
 }
 
-// now restarts Roostack in a moment, once a running job has finished.
+// restartWait is how long a restart waits for work on services. A move or
+// restore cut short after that is put right once Roostack is back
+// (manager.WatchStopped).
+const restartWait = 12 * time.Hour
+
+// now restarts Roostack in a moment, once work on services and a running
+// job have finished.
 func (r *restarter) now() {
 	go func() {
 		time.Sleep(time.Second) // let the response reach the browser
+		// Before the coordinator is held: that work may need its queue.
+		if mgr := r.mgr.Load(); mgr != nil && !waitForWork(mgr, restartWait, 5*time.Second, r.log) {
+			r.stop()
+			return
+		}
 		if coord := r.coord.Load(); coord != nil {
 			coord.Hold()
 			for st := coord.Status(); st.Running != nil; st = coord.Status() {
@@ -136,6 +150,27 @@ func (r *restarter) now() {
 		r.log.Info("restarting to apply new settings")
 		r.stop()
 	}()
+}
+
+// waitForWork waits until nothing is being done to a service, and keeps
+// anything new from beginning; false if something still is after limit.
+func waitForWork(mgr *manager.Manager, limit, every time.Duration, log *slog.Logger) bool {
+	deadline, last := time.Now().Add(limit), ""
+	for {
+		working := mgr.CloseWork()
+		if working == "" {
+			return true
+		}
+		if time.Now().After(deadline) {
+			log.Warn("restarting though work on a service hasn't finished", "work", working, "waited", limit)
+			return false
+		}
+		if working != last {
+			log.Info("restart waits for work on a service to finish", "work", working)
+			last = working
+		}
+		time.Sleep(every)
+	}
 }
 
 // restart restarts Roostack now, or at the end of the setup wizard while
@@ -272,6 +307,7 @@ func (c *controller) wireManager() {
 			return c.hub.SyncPeers(ctx)
 		},
 		Audit: func(ctx context.Context, action, detail string) { c.st.Audit(ctx, nil, action, detail) }}
+	c.restarts.mgr.Store(c.mgr)
 	// Its own services' addresses waiting for setup open as soon as
 	// their install hooks succeed (SPEC.md §8.1).
 	c.local.SetUpDone = c.mgr.SetUpDone
@@ -755,7 +791,7 @@ func (c *controller) startJobs() {
 		if st := c.coord.Status(); st.Running != nil {
 			return st.Running.Name
 		}
-		return ""
+		return c.mgr.Working()
 	}
 	// Converge on startup, e.g. after Roostack itself was upgraded.
 	c.mgr.ApplyBecause("Roostack started (after a restart or an update)")
@@ -767,11 +803,14 @@ func (c *controller) startJobs() {
 			return l, services, nil
 		}
 		load := func() {
-			finishLabRestore(c.lab, c.coord, r.Restorer, assigned, c.mgr.Wait, c.mgr.DumpsLoaded, c.local.Activity, c.log)
+			finishLabRestore(c.lab, c.coord, r.Restorer, assigned, c.mgr.Wait, c.mgr.BeginLoading, c.mgr.DumpsLoaded, c.local.Activity, c.log)
 		}
 		c.mgr.LoadDumps = func() { go load() }
 		go load()
 	}
+	// Services a restart left stopped halfway through a move or a restore
+	// (SPEC.md §6.9).
+	go c.mgr.WatchStopped(c.ctx)
 }
 
 // wireSetup readies the setup wizard and the first-run pages: the setup

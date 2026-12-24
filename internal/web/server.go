@@ -72,7 +72,7 @@ type ServiceView struct {
 	// own", SPEC.md §8.3.4).
 	Local bool
 	// Tier is who looks after its package in the service registry now
-	// (registry.TierOfficial or TierCommunity), for its badge (SPEC.md
+	// (registry.Package.ShownTier), for its badge (SPEC.md
 	// §8.3.4); empty for the Owner's own, or one the registry no longer
 	// lists. Filled in by the web layer (withTiers).
 	Tier string
@@ -186,6 +186,12 @@ type Server struct {
 	// adding a passkey (passkeys.go).
 	ceremonies   expiring[string, *passkeyCeremony]
 	addConfirmed expiring[string, struct{}]
+	// failedLoginDelay is the wait after a wrong password, code or passkey
+	// (the constant of the same name; none in the tests).
+	failedLoginDelay time.Duration
+	// verifyPassword is authkit.VerifyPassword, which the tests can make
+	// busy.
+	verifyPassword func(hash, password string) (bool, error)
 	// codeMu makes two-factor checks run one at a time (checkCode).
 	codeMu     sync.Mutex
 	issues     serverIssues
@@ -242,6 +248,7 @@ type ServiceManager interface {
 	Holds
 	ServiceUpdates
 	BackupJunk
+	BackupDates
 	DataImports
 	// BackupAccess is what a server's own credential can do at one of its
 	// backups: whether they'd survive it being taken over (SPEC.md §10.10).
@@ -255,12 +262,6 @@ type ServiceManager interface {
 	// LostMainBackup says whether a server's main backup was on a server
 	// that left the lab, while it has no new one.
 	LostMainBackup(ctx context.Context, serverID string) (store.LostBackup, bool)
-	// CheckRollback works out what putting a server's backups at online
-	// storage back as they were at a time changes; RollbackChecked is the
-	// latest check, and RollBack does it once checked (SPEC.md §10.10).
-	CheckRollback(ctx context.Context, serverID, ref string, before time.Time) error
-	RollbackChecked(serverID, ref string) *manager.RollbackPlan
-	RollBack(ctx context.Context, serverID, ref string, before time.Time) error
 }
 
 // DataImports brings a service's data in from the person's own copy
@@ -557,6 +558,7 @@ func (s *Server) updates(r *http.Request) HostUpdates {
 func NewServer(st *store.Store, log *slog.Logger, services func(context.Context) ([]ServiceView, error), mgr ServiceManager,
 	wizard LabSetup, lab LabSettings, setupToken string) (*Server, error) {
 	s := &Server{Store: st, Log: log, Services: services, Manager: mgr, Setup: wizard, LabSettings: lab,
+		failedLoginDelay: failedLoginDelay, verifyPassword: authkit.VerifyPassword,
 		stepUps: stepUpFailures{byUser: map[int64]int{}}, pages: map[string]*template.Template{}}
 	s.setupToken = setupToken
 	var err error
@@ -578,7 +580,7 @@ func NewServer(st *store.Store, log *slog.Logger, services func(context.Context)
 		"home", "services", "services-updates", "service", "backups", "restore", "error", "settings-server-gone", "settings-server-unreachable", "settings", "account-appearance", "users", "about",
 		"handover", "handover-moving", "replace-add", "replace-plan", "replace-progress", "settings-domain", "settings-vpn", "settings-network", "settings-email", "settings-history", "settings-history-event", "settings-updates", "settings-servers", "move", "settings-storage", "settings-look", "settings-sign-in", "settings-cleanup",
 		"backups-recovery-key", "service-public", "service-settings", "settings-public", "backups-key-change", "settings-cloud", "cloud-open", "cloud-linked", "visitors",
-		"backups-junk", "setup-finished", "settings-media", "settings-media-add", "settings-media-folders", "settings-media-library", "monitoring", "monitoring-check", "monitoring-server",
+		"backups-junk", "backups-dates", "setup-finished", "settings-media", "settings-media-add", "settings-media-folders", "settings-media-library", "monitoring", "monitoring-check", "monitoring-server",
 		"import", "import-folders", "photos", "photos-home", "photos-folders", "pause", "pause-close", "existing", "service-existing"} {
 		t, err := parsePage(page, shared)
 		if err != nil {
@@ -601,6 +603,15 @@ func (s *Server) Handler() http.Handler { return s.handler(nil) }
 // handler is Handler, with gate (if any) between the session and the
 // routes: the setup listener's (setupGate).
 func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
+	routes := s.errorPages(s.routes())
+	if gate != nil {
+		routes = gate(routes)
+	}
+	return s.recoverPanics(s.timePages(compress(securityHeaders(sameOrigin(s.loadSession(s.handoverFrozen(routes)))))))
+}
+
+// routes are the pages' addresses, each with who may see it.
+func (s *Server) routes() *http.ServeMux {
 	static, _ := fs.Sub(staticFS, "static")
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", staticHandler(static)))
@@ -669,8 +680,8 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("GET /partials/backups", s.require(auth.ManageServices, s.backupsPartial))
 	mux.Handle("GET /settings", s.requireOwner(s.settingsPage))
 	mux.Handle("GET /settings/people", s.requireOwner(s.usersPage))
-	mux.Handle("GET /settings/remote-access", s.requireWizard(s.sshPage))
-	mux.Handle("POST /settings/remote-access/unblock", s.requireWizard(s.sshUnblockSubmit))
+	mux.Handle("GET /settings/remote-access", s.requireOwner(s.sshPage))
+	mux.Handle("POST /settings/remote-access/unblock", s.requireOwner(s.sshUnblockSubmit))
 	mux.Handle("GET /settings/domain", s.requireOwner(s.domainAreaPage))
 	mux.Handle("POST /settings/domain/itself", s.requireOwner(s.domainItselfSubmit))
 	mux.Handle("GET /settings/vpn", s.requireOwner(s.settingsVPNPage))
@@ -710,6 +721,7 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("POST /settings/history/delete", s.requireOwner(s.historyDeleteSubmit))
 	mux.Handle("GET /settings/email", s.requireOwner(s.emailPage))
 	mux.Handle("POST /settings/email", s.requireOwner(s.emailSubmit))
+	mux.Handle("POST /settings/email/unused", s.requireOwner(s.emailUnusedSubmit))
 	mux.Handle("POST /settings/email/test", s.requireOwner(s.emailTestSubmit))
 	mux.Handle("GET /appearance", s.require(auth.ManageServices, s.appearancePage))
 	mux.Handle("GET /settings/storage", s.requireOwner(s.storagePage))
@@ -766,7 +778,7 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("POST /services/{name}/move", s.requireOwner(s.moveSubmit))
 	mux.Handle("POST /settings/servers/join", s.requireOwner(s.joinCodeSubmit))
 	mux.Handle("GET /settings/updates", s.requireOwner(s.updatesPage))
-	mux.Handle("GET /settings/time-zone", s.requireWizard(s.timezonePage))
+	mux.Handle("GET /settings/time-zone", s.requireOwner(s.timezonePage))
 	s.acctPagesRoutes(mux)
 	mux.Handle("GET /design", s.requireLogin(s.galleryPage))
 	mux.Handle("GET /about", s.requireLogin(s.aboutPage))
@@ -777,8 +789,8 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("POST /dns/manage", s.requireOwner(s.dnsManage))
 	mux.Handle("GET /dns/take-over", s.requireOwner(s.dnsTakeOverPage))
 	mux.Handle("POST /dns/take-over", s.requireOwner(s.dnsTakeOver))
-	mux.Handle("GET /setup/timezone", s.requireWizard(s.timezonePage))
-	mux.Handle("POST /setup/timezone", s.requireWizard(s.timezoneSubmit))
+	mux.Handle("GET /setup/timezone", s.requireOwner(s.timezonePage))
+	mux.Handle("POST /setup/timezone", s.requireOwner(s.timezoneSubmit))
 	mux.Handle("GET /activity/{kind}/{part}", s.require(auth.ManageServices, s.activityPart))
 	// The People page moved to Settings; its forms still post to /users.
 	mux.Handle("GET /users", http.RedirectHandler("/settings/people", http.StatusMovedPermanently))
@@ -799,6 +811,8 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("POST /backups/recovery-key/change/confirm", s.requireOwner(s.keyChangeConfirm))
 	mux.Handle("POST /backups/recovery-key/change/cancel", s.requireOwner(s.keyChangeCancel))
 	mux.Handle("POST /backups/keep-this-copy", s.requireOwner(s.keepThisCopySubmit))
+	mux.Handle("GET /backups/dates", s.requireOwner(s.datesPage))
+	mux.Handle("POST /backups/dates/accept", s.requireOwner(s.datesAcceptSubmit))
 	mux.Handle("GET /backups/junk", s.requireOwner(s.junkPage))
 	mux.Handle("POST /backups/junk/dismiss", s.requireOwner(s.junkDismissSubmit))
 	mux.Handle("GET /backups/restore/{name}", s.requireOwner(s.restorePage))
@@ -812,15 +826,15 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("POST /settings/updates/registry/stops", s.requireOwner(s.registryStopsSubmit))
 	mux.Handle("POST /settings/host-changes/known", s.requireOwner(s.hostChangesKnownSubmit))
 	mux.Handle("POST /settings/restart", s.requireOwner(s.restartNowSubmit))
-	mux.Handle("POST /settings/restart-policy", s.requireWizard(s.restartPolicySubmit))
-	mux.Handle("GET /setup/ssh", s.requireWizard(s.sshPage))
-	mux.Handle("POST /setup/ssh", s.requireWizard(s.sshSubmit))
-	mux.Handle("GET /setup/domain", s.requireWizard(s.domainPage))
-	mux.Handle("POST /setup/domain", s.requireWizard(s.domainSubmit))
-	mux.Handle("POST /setup/domain/later", s.requireWizard(s.domainLater))
-	mux.Handle("POST /settings/domain/old/end", s.requireWizard(s.oldAddressEnd))
-	mux.Handle("POST /settings/domain/old/forget", s.requireWizard(s.oldRecordsForget))
-	mux.Handle("POST /setup/address/roost-ac", s.requireWizard(s.roostAcSubmit))
+	mux.Handle("POST /settings/restart-policy", s.requireOwner(s.restartPolicySubmit))
+	mux.Handle("GET /setup/ssh", s.requireOwner(s.sshPage))
+	mux.Handle("POST /setup/ssh", s.requireOwner(s.sshSubmit))
+	mux.Handle("GET /setup/domain", s.requireOwner(s.domainPage))
+	mux.Handle("POST /setup/domain", s.requireOwner(s.domainSubmit))
+	mux.Handle("POST /setup/domain/later", s.requireOwner(s.domainLater))
+	mux.Handle("POST /settings/domain/old/end", s.requireOwner(s.oldAddressEnd))
+	mux.Handle("POST /settings/domain/old/forget", s.requireOwner(s.oldRecordsForget))
+	mux.Handle("POST /setup/address/roost-ac", s.requireOwner(s.roostAcSubmit))
 	mux.Handle("GET /settings/cloud", s.requireCloud(s.cloudPage))
 	mux.Handle("GET /settings/cloud/live", s.requireCloud(s.cloudLive))
 	mux.Handle("GET /settings/cloud/linked", s.requireCloud(s.cloudLinkedPage))
@@ -831,20 +845,19 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("POST /settings/cloud/cancel", s.requireCloud(s.cloudCancelSubmit))
 	mux.Handle("POST /settings/cloud/unlink", s.requireCloud(s.cloudUnlinkSubmit))
 	mux.Handle("POST /settings/cloud/dismiss", s.requireCloud(s.cloudDismissSubmit))
-	mux.Handle("GET /setup/backup", s.requireWizard(s.backupPage))
-	mux.Handle("POST /setup/backup", s.requireWizard(s.backupSubmit))
-	mux.Handle("POST /setup/backup/later", s.requireWizard(s.backupLater))
-	mux.Handle("GET /setup/backup/drives", s.requireWizard(s.drivesPartial))
-	mux.Handle("POST /setup/backup/add", s.requireWizard(s.planAddSubmit(true)))
+	mux.Handle("GET /setup/backup", s.requireOwner(s.backupPage))
+	mux.Handle("POST /setup/backup", s.requireOwner(s.backupSubmit))
+	mux.Handle("POST /setup/backup/later", s.requireOwner(s.backupLater))
+	mux.Handle("GET /setup/backup/drives", s.requireOwner(s.drivesPartial))
+	mux.Handle("POST /setup/backup/add", s.requireOwner(s.planAddSubmit(true)))
 	mux.Handle("POST /backups/plan", s.requireOwner(s.planAddSubmit(false)))
 	mux.Handle("POST /backups/plan/promote", s.requireOwner(s.planPromoteSubmit))
 	mux.Handle("POST /settings/servers/{server}/location", s.requireOwner(s.locationSubmit))
 	mux.Handle("POST /backups/plan/remove", s.requireOwner(s.planRemoveSubmit))
 	mux.Handle("POST /backups/plan/key", s.requireOwner(s.planKeySubmit))
-	mux.Handle("POST /backups/plan/rollback", s.requireOwner(s.planRollbackSubmit))
-	mux.Handle("POST /setup/backup/erase", s.requireWizard(s.eraseDriveSubmit))
-	mux.Handle("GET /setup/recovery-key", s.requireWizard(s.recoveryPage))
-	mux.Handle("POST /setup/recovery-key", s.requireWizard(s.recoveryConfirm))
+	mux.Handle("POST /setup/backup/erase", s.requireOwner(s.eraseDriveSubmit))
+	mux.Handle("GET /setup/recovery-key", s.requireOwner(s.recoveryPage))
+	mux.Handle("POST /setup/recovery-key", s.requireOwner(s.recoveryConfirm))
 	mux.Handle("GET /restarting", s.requireLogin(s.restartingPage))
 
 	mux.Handle("POST /backup/run", s.require(auth.ManageServices, s.backupRun))
@@ -902,12 +915,7 @@ func (s *Server) handler(gate func(http.Handler) http.Handler) http.Handler {
 	mux.Handle("POST /services/{name}/remove", s.require(auth.ManageServices, s.removeSubmit))
 	mux.Handle("POST /services/{name}/off", s.require(auth.ManageServices, s.serviceOffSubmit(true)))
 	mux.Handle("POST /services/{name}/on", s.require(auth.ManageServices, s.serviceOffSubmit(false)))
-
-	routes := s.errorPages(mux)
-	if gate != nil {
-		routes = gate(routes)
-	}
-	return s.recoverPanics(s.timePages(compress(securityHeaders(sameOrigin(s.loadSession(s.handoverFrozen(routes)))))))
+	return mux
 }
 
 // labName is LabName, which first-run setup may change while pages are

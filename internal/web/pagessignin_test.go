@@ -228,7 +228,7 @@ func TestPagesSignInConfirm(t *testing.T) {
 		got = append(got, e.Action+": "+e.Detail)
 	}
 	all := strings.Join(got, "\n")
-	for _, want := range []string{"login: through the sign-in page (confirmed with a two-factor code)", "failed sign-in: a wrong code"} {
+	for _, want := range []string{"signed in: to Roostack through the sign-in page (confirmed with a two-factor code)", "failed sign-in: a wrong code"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("audit log missing %q:\n%s", want, all)
 		}
@@ -295,7 +295,7 @@ func TestPagesSignInEdges(t *testing.T) {
 
 	// Roostack's own login page: at /login?here, and wherever the sign-in
 	// page isn't the way in.
-	if resp, body := call(t, h.srv, victim, "GET", pagesHost, "/login?here", nil); resp.StatusCode != 200 || !strings.Contains(body, "sign in with the lab") {
+	if resp, body := call(t, h.srv, victim, "GET", pagesHost, "/login?here", nil); resp.StatusCode != 200 || !strings.Contains(body, "use the lab's sign-in page") {
 		t.Errorf("own login page: %d", resp.StatusCode)
 	}
 	if resp, _ := call(t, h.srv, victim, "GET", "localhost:18481", "/", nil); resp.Header.Get("Location") != "/login" {
@@ -309,7 +309,7 @@ func TestPagesSignInEdges(t *testing.T) {
 	if resp, _ := call(t, h.srv, victim, "GET", pagesHost, "/", nil); resp.Header.Get("Location") != "/login" {
 		t.Errorf("before Caddy serves the sign-in page: %q", resp.Header.Get("Location"))
 	}
-	if resp, body := call(t, h.srv, victim, "GET", pagesHost, "/login", nil); resp.StatusCode != 200 || strings.Contains(body, "sign in with the lab") {
+	if resp, body := call(t, h.srv, victim, "GET", pagesHost, "/login", nil); resp.StatusCode != 200 || strings.Contains(body, "use the lab's sign-in page") {
 		t.Errorf("own login page before Caddy serves the sign-in page: %d", resp.StatusCode)
 	}
 	served = true

@@ -219,6 +219,19 @@ func (n *Local) failInstalls(err error) {
 	}
 }
 
+// failServices stops the installs of the services with a unit that didn't
+// start (ApplyStatus.ServiceErrs).
+func (n *Local) failServices(errs map[string]string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	defer n.saveInstallsLocked()
+	for name, why := range errs {
+		if p := n.installs[name]; p != nil && p.Failed == "" {
+			p.Failed = why
+		}
+	}
+}
+
 // installStep marks a service's step started or done, and forgets the
 // install once every step is done.
 func (n *Local) installStep(service, key string, done bool) {
@@ -254,15 +267,19 @@ func (n *Local) dropInstall(service string) {
 	n.saveInstallsLocked()
 }
 
-// installsApplied is called once an apply has finished: every step it
-// covers is done (an apply that had nothing to do for Caddy sends no
-// proxy event), and installs without setup steps are complete.
+// installsApplied is called once an apply has started what it could: every
+// step it covers is done for an install that hasn't failed (an apply that
+// had nothing to do for Caddy sends no proxy event), and installs without
+// setup steps are complete.
 func (n *Local) installsApplied() {
 	now := time.Now()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	defer n.saveInstallsLocked()
 	for _, p := range n.installs {
+		if p.Failed != "" {
+			continue
+		}
 		for i := range p.Steps {
 			if p.Steps[i].Key != stageSetup && p.Steps[i].Finished.IsZero() {
 				if p.Steps[i].Started.IsZero() {

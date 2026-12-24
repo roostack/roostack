@@ -49,7 +49,7 @@ Photos until you delete them there.
 ## Where your export can be
 
 - **A USB drive** plugged into the server Immich runs on, or a second disk.
-- **A network share** (SMB or NFS), with a login to it.
+- **A network share** (SMB or NFS), with a username and password for it.
 - **Other locations** the Owner has set up for everyone (a folder on the
   family NAS, say).
 - **A folder on the server** (Owners and Admins only).
@@ -146,7 +146,7 @@ On Immich's page, the **Migrate photos** card:
 - **Who can migrate photos**: *Everyone who uses Immich* (with single
   sign-on on, those who can sign in to it), or *Owners and Admins*.
 - **Where they can migrate photos from**: USB drives they plug in, and
-  network shares with their own login. Shares are off until you turn
+  network shares with their own username and password. Shares are off until you turn
   them on, and then only on a NAS your lab already uses for a media
   library or a location, which they'll choose from a list. Roostack
   connects to a share as this server, so a NAS that trusts this server
@@ -155,7 +155,7 @@ On Immich's page, the **Migrate photos** card:
   three quarters for a very large library ([Large libraries and
   memory](#memory)).
 - **Additional locations**: folders you set up for everyone, on a drive,
-  the server, or a share with your login. Everyone who can migrate will see
+  the server, or a share with your username and password. Everyone who can migrate will see
   what's in them, so a folder per person keeps them apart. They'll be
   listed on **Settings → Media libraries** too, as kept for migrating
   photos; no service reads them.

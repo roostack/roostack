@@ -117,6 +117,9 @@ func (h *handoverPages) check(ctx context.Context, server string, a web.Handover
 			add(false, fmt.Sprintf("Roostack is running a job here (%s): try again once it has finished", r.Name))
 		}
 	}
+	if working := c.mgr.Working(); working != "" {
+		add(false, working+": try again once that's done")
+	}
 	// This server's backups carry on as one of the lab's servers.
 	if _, err := handover.PlanStoreMove(ctx, lab.Paths, c.st, c.id.ID, "100.96.0.254"); err != nil && !leaving {
 		add(false, words.Capitalise(err.Error()))
@@ -190,7 +193,7 @@ func (h *handoverPages) check(ctx context.Context, server string, a web.Handover
 	}
 	if res := c.mgr.Resolver(ctx); res.Own && !lab.OnInternet() && (res.OwnServer == "" || res.OwnServer == c.id.ID) {
 		check.Stays = append(check.Stays, web.HandoverStay{What: "Your lab's DNS server",
-			Text: fmt.Sprintf("Home devices ask it at %s's address, so it will stay there. You can move it later in Settings → Home network.", c.id.Name)})
+			Text: fmt.Sprintf("Home devices ask it at %s's address, so it will stay there. You can move it later in Settings → Where it is and DNS.", c.id.Name)})
 	}
 	if lab.VPN.On && (lab.VPN.Server == "" || lab.VPN.Server == c.id.ID) {
 		text := fmt.Sprintf("Your devices connect to %s, so it will stay there too. You can move it later in Settings → VPN.", c.id.Name)
@@ -249,6 +252,10 @@ func (h *handoverPages) start(server string, start web.HandoverStart, leaving bo
 		h.mu.Unlock()
 		return errors.New("a hand-over is running already")
 	}
+	if working := h.c.mgr.CloseWork(); working != "" {
+		h.mu.Unlock()
+		return usererr.New("%s, so try again once that's done.", working)
+	}
 	h.prog = web.HandoverProgress{Running: true, Started: time.Now()}
 	for _, s := range mustServers(h.c.mgr) {
 		if s.ID == server {
@@ -299,6 +306,7 @@ func (h *handoverPages) start(server string, start web.HandoverStart, leaving bo
 			c.restarts.now()
 			return
 		}
+		c.mgr.OpenWork()
 		if coord != nil {
 			coord.Release()
 		}

@@ -18,6 +18,7 @@ Everyone with an account can see the list and open the services. Owners
 and Admins can add, change, and remove them.
 
 - [Add a service](add.md)
+- [Use it on your phone](phone.md)
 - [Add an existing service](existing.md), such as your NAS
 - [Change a service](settings.md)
 - [Remove a service](remove.md)
@@ -30,9 +31,12 @@ and Admins can add, change, and remove them.
 | Forgejo | Your own git hosting, with issues and pull requests, like GitHub |
 | Immich | Photo and video backup from your phone, like Google Photos |
 
-More are coming.
+There are more than 40 services to choose from, including music, recipes,
+documents, notes, wikis, and ad blocking. **Add a service** lists them all.
 
-!!! note "Private for now"
+!!! note "Private until you choose"
 
-    Services are reachable from your home network (and over a VPN into it),
-    not from the internet. Making a service public comes later.
+    At home, every service starts private: only devices on your home network
+    (or your lab's VPN) can reach it. An Owner can [make one
+    public](public.md). On a cloud server, most services start public when an
+    Owner installs them.

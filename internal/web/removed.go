@@ -200,7 +200,7 @@ func (s *Server) deleteRemovedSubmit(w http.ResponseWriter, r *http.Request) {
 }
 
 // deleteLeftData asks the server to delete a removed service's data, and
-// forgets its removal.
+// forgets its removal and who could sign in to it.
 func (s *Server) deleteLeftData(ctx context.Context, serverID, name string) error {
 	var ld node.LeftData
 	for _, mn := range s.serverNodes() {
@@ -214,7 +214,26 @@ func (s *Server) deleteLeftData(ctx context.Context, serverID, name string) erro
 	if err := ld.DeleteLeftData(ctx, name); err != nil {
 		return err
 	}
-	return s.Store.ForgetRemoved(ctx, serverID, name)
+	return s.forgetRemoved(ctx, serverID, name)
+}
+
+// forgetRemoved forgets a removed service whose data on a server is gone,
+// and who was chosen to sign in to it. Until then the choice stays, since
+// installing it again over its data would otherwise open that to everyone
+// in the lab (SPEC.md §5.2). So it does while a service of that name is
+// installed, or another server still has data of one.
+func (s *Server) forgetRemoved(ctx context.Context, serverID, name string) error {
+	if err := s.Store.ForgetRemoved(ctx, serverID, name); err != nil {
+		return err
+	}
+	if _, installed, err := s.serviceByName(ctx, name); err != nil || installed {
+		return err
+	}
+	left, err := s.Store.RemovedServices(ctx)
+	if err != nil || slices.ContainsFunc(left, func(r store.RemovedService) bool { return r.Name == name }) {
+		return err
+	}
+	return s.Store.DeleteServiceAccess(ctx, name)
 }
 
 // leftDeleteWait is how long deleting a service's data on removal waits
@@ -243,7 +262,9 @@ func (s *Server) deleteLeftDataLater(serverID, name string, u *store.User) {
 			}
 			// Gone from its server, with nothing in its folders.
 			if errors.Is(err, node.ErrNotFound) {
-				s.Store.ForgetRemoved(context.Background(), serverID, name)
+				if err := s.forgetRemoved(context.Background(), serverID, name); err != nil {
+					s.Log.Warn("forgetting a removed service", "service", name, "err", err)
+				}
 				return
 			}
 			select {

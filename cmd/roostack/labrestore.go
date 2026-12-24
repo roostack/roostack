@@ -169,7 +169,7 @@ func (l *labRestorer) Progress() (activity.Snapshot, bool) { return l.acts.Lates
 // One whose databases don't load is held stopped (SPEC.md §6.9) while the
 // others carry on.
 func finishLabRestore(lab config.Lab, coord *maintenance.Coordinator, restorer *backup.Restorer, services serverServices,
-	wait func(), loaded func(name string, err error) error, acts *activity.Registry, log *slog.Logger) {
+	wait func(), begin func(name string) (done func(), ok bool), loaded func(name string, err error) error, acts *activity.Registry, log *slog.Logger) {
 	_, restoring := labrestore.Pending(lab.Paths)
 	if !restoring && len(dumpsWaiting(lab)) == 0 {
 		return
@@ -182,7 +182,7 @@ func finishLabRestore(lab config.Lab, coord *maintenance.Coordinator, restorer *
 			return labrestore.Done(lab.Paths)
 		}
 		alog := acts.Start(activity.LabRestore, "Putting the services' databases back")
-		err := loadAllDumps(ctx, restorer, services, loaded, lab, alog)
+		err := loadAllDumps(ctx, restorer, services, begin, loaded, lab, alog)
 		alog.Finish(err)
 		if err != nil {
 			log.Error("finishing the lab restore", "err", err)
@@ -216,9 +216,10 @@ func dumpsWaiting(lab config.Lab) map[string]bool {
 }
 
 // loadAllDumps loads each waiting service's databases and starts it, or
-// holds it stopped if they don't load. It goes on to the others after a
-// failure, and returns every failure.
-func loadAllDumps(ctx context.Context, restorer *backup.Restorer, services serverServices, loaded func(name string, err error) error,
+// holds it stopped if they don't load, taking each first (begin). It goes
+// on to the others after a failure, and returns every failure.
+func loadAllDumps(ctx context.Context, restorer *backup.Restorer, services serverServices,
+	begin func(name string) (done func(), ok bool), loaded func(name string, err error) error,
 	controller config.Lab, alog *activity.Log) error {
 	lab, svcs, err := services()
 	if err != nil {
@@ -235,6 +236,12 @@ func loadAllDumps(ctx context.Context, restorer *backup.Restorer, services serve
 		if !waiting[svc.Service] {
 			continue
 		}
+		// One something else is being done to is asked for again later
+		// (manager.WatchStopped).
+		done, ok := begin(svc.Service)
+		if !ok {
+			continue
+		}
 		alog.Step("%s", svc.Service)
 		// Only its databases run (state.Output), so nothing uses them
 		// while they're loaded.
@@ -249,6 +256,7 @@ func loadAllDumps(ctx context.Context, restorer *backup.Restorer, services serve
 		if lerr := loaded(svc.Service, err); lerr != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", svc.Service, lerr))
 		}
+		done()
 	}
 	return errors.Join(errs...)
 }

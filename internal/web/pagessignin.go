@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"html/template"
 	"io"
 	"net"
@@ -257,15 +256,15 @@ func (s *Server) pagesCallback(w http.ResponseWriter, r *http.Request) {
 			// Going again is safe, as the sign-in page will hand over
 			// whoever is signed in there in this browser, and it won't ask
 			// an Owner or Admin who has just confirmed (pagesConfirmFor).
-			s.Log.Info("starting the trip to the sign-in page again: its cookie had gone", "remote", r.RemoteAddr)
+			s.Log.Info("starting the trip to the sign-in page again: its cookie had gone", "remote", visitorAddr(r))
 			redirect(w, r, pathPagesStart+"?"+url.Values{"next": {h.next}, "again": {"1"}}.Encode())
 			return
 		}
-		s.Log.Warn("refused a sign-in from the sign-in page", "remote", r.RemoteAddr)
-		s.Store.Audit(ctx, nil, "failed login", "a link from the sign-in page that didn't work, from "+r.RemoteAddr)
+		s.Log.Warn("refused a sign-in from the sign-in page", "remote", visitorAddr(r))
+		s.Store.Audit(ctx, nil, "failed sign-in", "a link from the sign-in page that didn't work, from "+visitorAddr(r))
 		w.WriteHeader(http.StatusBadRequest)
 		s.renderLogin(w, r, map[string]any{"Error": "Signing in through the sign-in page didn't work: the link was too old " +
-			"or opened in another browser. Try again or log in here."})
+			"or opened in another browser. Try again or sign in here."})
 		return
 	}
 	u, err := s.Store.UserByID(ctx, h.userID)
@@ -287,7 +286,7 @@ func (s *Server) pagesCallback(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.Store.Audit(ctx, u, "login", "through the sign-in page"+h.how)
+	s.Store.Audit(ctx, u, "signed in", "to Roostack through the sign-in page"+h.how)
 	s.noteDevice(w, r, u)
 	redirect(w, r, h.next)
 }
@@ -407,7 +406,7 @@ func (s *Server) signInConfirm(w http.ResponseWriter, r *http.Request) {
 	how := " (confirmed with a two-factor code)"
 	if hasPasskeyAnswer(r) {
 		if !s.checkPasskeyOf(w, r, u, ceremonyConfirm) {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			s.renderSignIn(w, r, http.StatusUnauthorized, s.confirmView(r, sess, trip,
 				"The passkey didn't work, or you cancelled it. Try again, or use the box below."))
 			return
@@ -420,8 +419,8 @@ func (s *Server) signInConfirm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if res != codeOK {
-			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", r.RemoteAddr)
-			time.Sleep(failedLoginDelay)
+			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", visitorAddr(r))
+			time.Sleep(s.failedLoginDelay)
 			if res == codeLocked {
 				s.Store.Audit(ctx, u, attention.AuditLocked, "opening Roostack's pages from the sign-in page")
 				s.renderSignIn(w, r, http.StatusTooManyRequests, s.confirmView(r, sess, trip, lockedMessage(until)))
@@ -429,25 +428,20 @@ func (s *Server) signInConfirm(w http.ResponseWriter, r *http.Request) {
 			}
 			msg := usedCodeMessage
 			if res == codeWrong {
-				s.Store.Audit(ctx, u, "failed sign-in", "a wrong code opening Roostack's pages from "+r.RemoteAddr)
+				s.Store.Audit(ctx, u, "failed sign-in", "a wrong code opening Roostack's pages from "+visitorAddr(r))
 				msg = "That code didn't work. Check your authenticator app and try again."
 			}
 			s.renderSignIn(w, r, http.StatusUnauthorized, s.confirmView(r, sess, trip, msg))
 			return
 		}
 	} else {
-		ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("password"))
-		if errors.Is(err, authkit.ErrBusy) {
+		switch pw, _ := s.checkPassword(u, r.FormValue("password")); pw {
+		case passwordBusy:
 			s.renderSignIn(w, r, http.StatusServiceUnavailable, s.confirmView(r, sess, trip, busyMessage))
 			return
-		}
-		if err != nil {
-			s.Log.Error("verify password", "user", u.Username, "err", err)
-		}
-		if !ok {
-			s.Log.Warn("failed sign-in", "user", u.Username, "remote", r.RemoteAddr)
-			s.Store.Audit(ctx, u, "failed sign-in", "a wrong password opening Roostack's pages from "+r.RemoteAddr)
-			time.Sleep(failedLoginDelay)
+		case passwordWrong:
+			s.Log.Warn("failed sign-in", "user", u.Username, "remote", visitorAddr(r))
+			s.Store.Audit(ctx, u, "failed sign-in", "a wrong password opening Roostack's pages from "+visitorAddr(r))
 			s.renderSignIn(w, r, http.StatusUnauthorized, s.confirmView(r, sess, trip, "Wrong password."))
 			return
 		}

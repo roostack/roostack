@@ -126,7 +126,7 @@ func TestSetupListenerServesOnlySetup(t *testing.T) {
 	case h.server.help.files != nil && code != http.StatusOK:
 		t.Errorf("the help before two-factor: %d", code)
 	}
-	if code, _ := do(t, c, "GET", ts.URL, "/account/2fa", "", "", nil); code != http.StatusNotFound {
+	if code, _ := do(t, c, "GET", ts.URL, "/account/two-factor", "", "", nil); code != http.StatusNotFound {
 		t.Errorf("the account's two-factor page on the setup listener: %d, want 404", code)
 	}
 	// The code goes on to the wizard's next step, still here.
@@ -373,7 +373,7 @@ func TestSetupListenerOwnerOnly(t *testing.T) {
 	if _, _, _, err := h.store.SessionInfoAt(ctx, store.OriginSetup, authkit.HashToken(listenerSession)); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("the setup pages' session after they closed: %v", err)
 	}
-	if _, _, _, err := h.store.SessionInfo(ctx, authkit.HashToken("ui-session")); err != nil {
+	if _, _, _, err := h.store.SessionInfoAt(ctx, "", authkit.HashToken("ui-session")); err != nil {
 		t.Errorf("Roostack's own session after the setup pages closed: %v", err)
 	}
 }

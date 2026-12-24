@@ -52,13 +52,13 @@
     <details class="technical"><summary>Technical details</summary>
       <p>{{.Name}}'s copy is sealed with the recovery key, which only the lab's controller kept: the key opens it here, and nothing else
         can. The username, password, and code are checked against the people in the copy. {{.Name}} then runs the lab in the next epoch,
-        and the lab's other servers find it by themselves within about 20 minutes. It's the same as
-        <code>sudo roostack controller promote</code> on {{.Name}}.</p>
+        and the lab's other servers find it by themselves within about 20 minutes.</p>
+      <p>No Owner can sign in? <code>sudo roostack controller promote</code> on {{.Name}} does the same and asks only for the recovery key.</p>
     </details>
   </details>
   {{else}}
   <p>This server is part of <strong>{{or .Lab "a Roostack lab"}}</strong>. Everything about it, its services, backups and
-    settings, is managed from the lab{{with .UI}}: <a href="{{.}}">{{.}}</a> → <strong>Settings → Servers</strong>{{end}}.</p>
+    settings, is managed from the lab{{with .UI}}: <a href="{{.}}">{{.}}</a> → <strong>Servers</strong>{{end}}.</p>
   {{with .UI}}<p><a class="button" href="{{.}}/servers">Open your lab</a></p>{{end}}
   {{end}}
   {{end}}

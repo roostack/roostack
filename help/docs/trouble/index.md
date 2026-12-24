@@ -1,11 +1,14 @@
 # When things go wrong
 
+If a computer has died or is about to, start with
+[My server is old, or has died](../servers/old-or-dead.md).
+
 ## Needs attention
 
 When something needs you, the home page says so under **Needs attention**,
 with a link to where it's fixed. When there's nothing, it says
-**Everything's working**. Red items are problems; amber ones are worth a
-look soon; the rest are just letting you know.
+**Everything's working**. Red items are problems, amber ones are worth a
+look soon, and the rest are for information.
 
 The ones you're most likely to see:
 
@@ -13,10 +16,14 @@ Backups aren't set up
 :   Until they are, a failed disk means losing everything. Set up
     [your backup plan](../backups/index.md).
 
-The last backup didn't finish / No backup has finished in the last two days
+The last backup had a problem / No backup has finished in the last two days
 :   The message says why. Often a backup drive that isn't plugged in, or a
     full disk. **View backups** shows the details; fix the cause, then
     **Back up now**.
+
+    If it names a service, only that service's backup failed or is missing
+    some files, and the others were backed up. Roostack won't update that
+    service by itself until a backup of it works.
 
 Backups are only stored on …
 :   Your plan has no copy away from home. Add one: see
@@ -48,8 +55,29 @@ Roostack removed files it can't read from *server*'s backups
 :   Something added junk to those backups, which stopped them working. See
     [Files removed from backups](backup-junk.md).
 
+Some of *server*'s backups have dates that don't make sense
+:   See [Backups with odd dates](#backups-with-odd-dates).
+
 Changes Roostack didn't make
 :   See [Updates and restarts](../settings/updates.md#changes-roostack-didnt-make).
+
+## Backups with odd dates
+
+Roostack chooses which old backups to remove by their dates, so a wrong date
+could cost you a good backup. Before removing any, it looks for backups dated
+in the future, and for ones that weren't there the last time it looked
+although their date is more than a day before that. Where it finds some, it
+will keep every old backup of the same service there until you decide.
+
+- **The server's clock was wrong for a while,** or you put backups there
+  yourself, such as with `restic copy` or by
+  [bringing back hidden ones](../backups/taken-over.md): choose **These dates
+  are fine**, and old backups will be removed as usual again.
+- **Neither is true:** the server may have been taken over. Check what runs
+  there and who can sign in to it, and if in doubt, reinstall it and add it to
+  your lab again. Leave the dates as they are meanwhile.
+
+New backups will continue either way.
 
 ## A service shows a chicken instead of itself
 
@@ -69,7 +97,7 @@ Taking its sweet time (504)
     Try again in a moment.
 
 Too many chickens (403, 429)
-:   Your address sent too many requests, or failed to log in too often, so
+:   Your address sent too many requests, or failed to sign in too often, so
     it's blocked or slowed down for a while. If it wasn't you, wait and try
     again.
 
@@ -83,9 +111,35 @@ what went wrong. Visitors from outside see only the picture and the words.
 ## Other problems
 
 - [Locked out](locked-out.md): a forgotten password or a lost phone.
-- [Restore a whole lab](restore-lab.md): the server died or was lost.
+- [Restore a whole lab](restore-lab.md): your lab's only server died or was
+  lost.
 - [Files removed from backups](backup-junk.md): junk a server added.
 - A service's data is broken: [Get something back](../backups/restore.md).
+
+### Nothing opens
+
+If Roostack's page and your services don't load at all, and you don't see a
+[chicken](#a-service-shows-a-chicken-instead-of-itself):
+
+1. Check that the server is switched on, its network cable is in, and your
+   router is up.
+2. At home, check that your device is on the same network as the server,
+   such as your home Wi-Fi rather than mobile data.
+3. If only the names don't open, see [Reaching your services from
+   home](../settings/domain.md#reaching-your-services-from-home).
+
+### It works at home but not away
+
+A private service only opens at home or over your [lab's
+VPN](../settings/vpn.md). For a service you've [made
+public](../services/public.md), see [If it doesn't
+work](../services/public.md#if-it-doesnt-work).
+
+### The server that runs your lab is gone
+
+If your lab has other servers, you can [run the lab from one of
+them](../servers/gone.md#when-the-server-that-runs-the-lab-is-gone). Try that
+before restoring the whole lab from its backups.
 
 ??? note "For technical users"
 

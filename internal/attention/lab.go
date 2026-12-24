@@ -41,6 +41,9 @@ type Lab struct {
 	LabName, Domain, UIHost string
 	OldAddress              *config.OldAddress
 	Maintenance             config.Maintenance
+	// NoEmail: Roostack can't send email, and no Owner has chosen to go
+	// without it (Settings → Email).
+	NoEmail bool
 	// RestorePending says a restored lab's services' databases are still
 	// being put back.
 	RestorePending func() bool
@@ -80,6 +83,7 @@ type Manager interface {
 	MovingStorages(ctx context.Context) []manager.MovingStorage
 	LostMainBackup(ctx context.Context, serverID string) (store.LostBackup, bool)
 	JunkReports(ctx context.Context) []manager.JunkReport
+	WrongDates(ctx context.Context) []manager.WrongDates
 	PublicHosts() []string
 	// PublicPauses is what's paused (SPEC.md §6.16), and Advisories the
 	// registry's security advisories affecting each service.
@@ -90,6 +94,7 @@ type Manager interface {
 	RelayOn() bool
 	Withdrawals(ctx context.Context) map[string]*manager.Withdrawal
 	FailedMoves(ctx context.Context) map[string]manager.FailedMove
+	CutShorts(ctx context.Context) map[string]manager.CutShort
 	AvailableUpdates(ctx context.Context) map[string]*manager.Update
 	Updating(name string) *manager.ServiceUpdate
 	LastUpdate(ctx context.Context, name string) *manager.UpdateRecord
@@ -244,4 +249,9 @@ func (lab *Lab) network() setup.NetworkChoice {
 // onInternet says the lab is on the internet, as saved.
 func (lab *Lab) onInternet() bool {
 	return lab.Setup.Network(nil).Saved == config.NetworkInternet
+}
+
+// pagesPublic says Roostack's own pages are on the internet, as saved.
+func (lab *Lab) pagesPublic() bool {
+	return lab.onInternet() && !lab.Setup.Network(nil).UITunnelOnly
 }

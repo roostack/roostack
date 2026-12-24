@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"html/template"
 	"io/fs"
 	"net"
@@ -100,7 +99,3 @@ type PromoteRequest struct {
 	// From is the address the try came from, for the server's log.
 	From string
 }
-
-// ErrPromoteNotNow: the server can't take over now (its controller
-// answers, or it has no replica).
-var ErrPromoteNotNow = errors.New("this server can't take over the lab now")

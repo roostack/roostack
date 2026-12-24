@@ -585,7 +585,7 @@ func (r *Runner) Run(ctx context.Context) {
 		done(StepGuestsTell, "Other labs told")
 	}
 	if len(p.CopiedGuests()) > 0 && !p.Did(StepGuestsCopy) {
-		start(StepGuestsCopy, fmt.Sprintf("Copying other labs' backups to %s while they carry on as usual", p.NewName))
+		start(StepGuestsCopy, fmt.Sprintf("Copying other labs' backups to %s while they continue as usual", p.NewName))
 		if err := r.Ops.CopyGuests(ctx, p, say); err != nil {
 			fail("copying other labs' backups", err)
 			return

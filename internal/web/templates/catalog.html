@@ -8,12 +8,12 @@
 <section>
   {{with .Registry}}
     {{if not .On}}{{notice "info" "Checking the service registry is turned off, so services can't be installed from it." "link=/settings/updates#registry" "linkText=Turn it on"}}
-    {{else if and .Stale .Status.Serial}}{{notice "warn" (printf "This list is from %s: Roostack can't get a newer one from the service registry, so it doesn't know of fixes or withdrawn versions since." (when .Status.Date)) "link=/settings/updates#registry" "linkText=See why"}}
+    {{else if and .Stale .Status.Serial}}{{notice "warn" (printf "This list is from %s. Roostack can't get a newer one, so it may be missing fixes and warnings." (when .Status.Date)) "link=/settings/updates#registry" "linkText=See why"}}
     {{else if not .Status.Serial}}
       {{if .Status.NoRootKey}}{{notice "warn" "This build of Roostack can't check the service registry's signatures, so it can't install services from it. Services you add yourself still work." "link=/settings/updates#registry" "linkText=Details"}}
-      {{else if .Status.Fetching}}<div hx-get="/catalog/ready" hx-trigger="every 5s" hx-swap="none">{{notice "info" "Roostack is getting the list of services from the service registry. This page will show them as soon as it has them."}}</div>
+      {{else if .Status.Fetching}}<div hx-get="/catalog/ready" hx-trigger="every 5s" hx-swap="none">{{notice "info" "Getting the list of services… It will appear here once Roostack has it."}}</div>
       {{else if .Status.Error}}{{notice "error" (printf "Roostack can't get the list of services from the service registry: %s." (firstLine .Status.Error)) "link=/settings/updates#registry" "linkText=See why"}}
-      {{else}}<div hx-get="/catalog/ready" hx-trigger="every 5s" hx-swap="none">{{notice "info" "Roostack hasn't got the list of services from the service registry yet. This page will show them as soon as it has them."}}</div>{{end}}
+      {{else}}<div hx-get="/catalog/ready" hx-trigger="every 5s" hx-swap="none">{{notice "info" "Roostack doesn't have the list of services yet. It will appear here once it does."}}</div>{{end}}
     {{end}}
   {{end}}
   {{with .Added}}{{notice "ok" (printf "Added %s. It's in the list below, marked Your own." .Title) (printf "link=/install/%s" .Name) "linkText=Install it"}}{{end}}
@@ -66,7 +66,7 @@
   {{if .IsOwner}}
   <div class="card section">
     <h2>Already running at home</h2>
-    <p class="hint">Give something Roostack doesn't run, such as a NAS or an app on another computer, a web address in your lab.</p>
+    <p class="hint">Give a NAS, or an app on another computer, a web address in your lab.</p>
     <a class="button secondary" href="/catalog/existing">Add an existing service…</a>
   </div>
   {{end}}
@@ -74,7 +74,7 @@
   {{if .IsOwner}}
   <div class="card section">
     <h2>Add your own</h2>
-    <p class="hint">A package file you wrote, or got from someone you trust. Roostack will check it's valid, but nobody will review it.</p>
+    <p class="hint">A package file you wrote or got from someone you trust. Roostack will check that it's valid, but nobody has reviewed it.</p>
     <a class="button secondary" href="/catalog/add">Add a package…</a>
   </div>
   {{end}}

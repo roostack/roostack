@@ -3,11 +3,11 @@ package web
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
-	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/store"
 )
@@ -76,12 +76,12 @@ func TestTwoFactorPageNotCached(t *testing.T) {
 func TestMoreAudited(t *testing.T) {
 	h := newHarness(t, "")
 	ctx := context.Background()
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	h.store.CreateUser(ctx, store.User{Username: "sam", PasswordHash: hash, Role: auth.RoleMember})
 	h.post("/login", url.Values{"username": {"sam"}, "password": {"wrong"}}, h.srv.URL)
 	h.post("/login", url.Values{"username": {"hunter2-my-password"}, "password": {"x"}}, h.srv.URL)
 	logs, _ := h.store.RecentAudit(ctx, 5)
-	if len(logs) != 2 || logs[0].Action != "failed login" || !strings.HasPrefix(logs[0].Detail, "an unknown username from ") ||
+	if len(logs) != 2 || logs[0].Action != "failed sign-in" || !strings.HasPrefix(logs[0].Detail, "an unknown username from ") ||
 		!strings.HasPrefix(logs[1].Detail, "sam from ") {
 		t.Errorf("failed logins: %+v", logs)
 	}
@@ -98,6 +98,52 @@ func TestMoreAudited(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("a changed address is audited once: %+v", logs)
+	}
+}
+
+// The visitor's address comes from the end of X-Forwarded-For, where Caddy
+// puts it, and only on a request from this server.
+func TestVisitorAddr(t *testing.T) {
+	for _, c := range []struct{ remote, forwarded, want string }{
+		{"127.0.0.1:4000", "203.0.113.7", "203.0.113.7"},
+		{"[::1]:4000", "198.51.100.1, 2001:db8::7", "2001:db8::7"},
+		{"127.0.0.1:4000", "", "127.0.0.1"},
+		{"192.168.1.20:4000", "203.0.113.7", "192.168.1.20"},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/login", nil)
+		r.RemoteAddr = c.remote
+		if c.forwarded != "" {
+			r.Header.Set("X-Forwarded-For", c.forwarded)
+		}
+		if got := visitorAddr(r); got != c.want {
+			t.Errorf("from %s, forwarded %q: %s, want %s", c.remote, c.forwarded, got, c.want)
+		}
+	}
+}
+
+// A failed login is audited with the visitor's address, and the Owners'
+// count of wrong passwords counts visitors' addresses.
+func TestFailedLoginFrom(t *testing.T) {
+	h := newHarness(t, "")
+	ctx := context.Background()
+	h.store.CreateUser(ctx, store.User{Username: "sam", PasswordHash: testHash("a long password"), Role: auth.RoleMember})
+	for _, from := range []string{"203.0.113.7", "203.0.113.8"} {
+		req, _ := http.NewRequest(http.MethodPost, h.srv.URL+"/login",
+			strings.NewReader(url.Values{"username": {"sam"}, "password": {"wrong"}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Origin", h.srv.URL)
+		req.Header.Set("X-Forwarded-For", from)
+		resp, err := h.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if logs, _ := h.store.RecentAudit(ctx, 1); len(logs) != 1 || logs[0].Detail != "sam from "+from {
+			t.Errorf("audited: %+v", logs)
+		}
+	}
+	if n := len(h.server.passwordTries.byName["sam"].addrs); n != 2 {
+		t.Errorf("counted %d addresses, want 2", n)
 	}
 }
 

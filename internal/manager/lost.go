@@ -172,11 +172,26 @@ func (m *Manager) RestoreLostServer(ctx context.Context, id string, names []stri
 		}
 		titles = append(titles, all[i].Title())
 	}
+	var done []func()
+	letGo := func() {
+		for _, d := range done {
+			d()
+		}
+	}
+	for i, name := range names {
+		d, err := m.begin(name, titles[i], restoringIt)
+		if err != nil {
+			letGo()
+			return err
+		}
+		done = append(done, d)
+	}
 	// Every one of its services waits, until restored: none runs there
 	// any more, even if it comes back.
 	for _, s := range all {
 		if s.Instance.Host == id && !s.Instance.Waiting {
 			if err := m.setWaiting(s.Name(), true); err != nil {
+				letGo()
 				return err
 			}
 		}
@@ -186,20 +201,6 @@ func (m *Manager) RestoreLostServer(ctx context.Context, id string, names []stri
 		m.leaveIfDone(context.WithoutCancel(ctx), id)
 		return nil
 	}
-	m.mu.Lock()
-	if m.restoring == nil {
-		m.restoring = map[string]bool{}
-	}
-	for _, name := range names {
-		if m.restoring[name] {
-			m.mu.Unlock()
-			return backup.ErrRestoreQueued
-		}
-	}
-	for _, name := range names {
-		m.restoring[name] = true
-	}
-	m.mu.Unlock()
 	act := m.Activity.Start(activity.Restore, fmt.Sprintf("Restoring %s's services", srv.Name))
 	go func() {
 		ctx := context.Background()
@@ -210,9 +211,7 @@ func (m *Manager) RestoreLostServer(ctx context.Context, id string, names []stri
 				act.Printf("%s wasn't restored: %v. It's still waiting; try again from its page.", titles[i], err)
 				errs = append(errs, fmt.Errorf("%s: %w", titles[i], err))
 			}
-			m.mu.Lock()
-			delete(m.restoring, name)
-			m.mu.Unlock()
+			done[i]()
 		}
 		m.leaveIfDone(ctx, id)
 		err := errors.Join(errs...)
@@ -306,14 +305,19 @@ func (m *Manager) RemoveWaiting(ctx context.Context, name string) error {
 	if !in.Waiting {
 		return usererr.New("%s isn't waiting to be restored.", p.Title)
 	}
+	done, err := m.begin(name, p.Title, beingRemoved)
+	if err != nil {
+		return err
+	}
 	host := in.Host
 	act := m.Activity.Start(activity.Restore, "Removing "+p.Title+" and its backups")
 	go func() {
+		defer done()
 		ctx := context.Background()
 		err := m.forgetServiceBackups(ctx, act, name)
 		if err == nil {
 			act.Step("Removing %s from the lab", p.Title)
-			err = m.Remove(ctx, name)
+			err = m.remove(ctx, name)
 		}
 		if err == nil {
 			m.leaveIfDone(ctx, host)

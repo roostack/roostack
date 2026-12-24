@@ -126,7 +126,7 @@ func call(t *testing.T, srv *httptest.Server, c *http.Client, method, host, path
 
 func addPerson(t *testing.T, st *store.Store, name, role string) int64 {
 	t.Helper()
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	id, err := st.CreateUser(context.Background(), store.User{Username: name, PasswordHash: hash, Role: role, Email: name + "@smith.family"})
 	if err != nil {
 		t.Fatal(err)
@@ -850,7 +850,7 @@ func TestSignInSettingsPage(t *testing.T) {
 			{Name: "stirling-pdf", Title: "Stirling-PDF", Package: "stirling-pdf", Status: "running"},
 			{Name: "vaultwarden", Title: "Vaultwarden", Package: "vaultwarden", Status: "running"}}, nil
 	}
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	h.store.CreateUser(context.Background(), store.User{Username: "mum", PasswordHash: hash, Role: "member"}) // no email address
 	_, body := h.get("/settings/sign-in")
 	for _, want := range []string{"1 <small>of 2 with single sign-on", "Vaultwarden has its own accounts", "1 has no email address",
@@ -1100,7 +1100,7 @@ func TestOwnSignInPages(t *testing.T) {
 	fm.ownSignIn = true
 	withSignIn(t, h, &fakeSSO{on: map[string]bool{"forgejo": true}})
 	_, body := h.get("/install/forgejo")
-	if !strings.Contains(body, "Protect it with your lab's sign-in page") || !strings.Contains(body, "won't sign them in") ||
+	if !strings.Contains(body, "Protect it with your lab's sign-in page") || !strings.Contains(body, "then to Forgejo with its own account") ||
 		strings.Contains(body, "Sign in with your lab's account") {
 		t.Errorf("the install form:\n%s", body)
 	}

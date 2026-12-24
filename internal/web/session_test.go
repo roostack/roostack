@@ -33,7 +33,7 @@ func TestIdleSignOut(t *testing.T) {
 	h, _ := loggedIn(t, auth.RoleAdmin)
 	ctx := context.Background()
 	hash := sessionHash(t, h)
-	seen := func() time.Time { _, at, _, _ := h.store.SessionInfo(ctx, hash); return at }
+	seen := func() time.Time { _, at, _, _ := h.store.SessionInfoAt(ctx, "", hash); return at }
 
 	h.store.TouchSession(ctx, hash, time.Now().Add(-20*time.Minute))
 	before := seen()
@@ -62,14 +62,14 @@ func TestIdleSignOut(t *testing.T) {
 func TestKeepMeSignedIn(t *testing.T) {
 	h := newHarness(t, "")
 	ctx := context.Background()
-	hash, _ := authkit.HashPassword("a long password")
+	hash := testHash("a long password")
 	h.store.CreateUser(ctx, storeUser("sam", hash, auth.RoleAdmin))
 	if _, body := h.get("/login"); !strings.Contains(body, `name="remember"`) {
 		t.Fatal("offered by default")
 	}
 	h.post("/login", url.Values{"username": {"sam"}, "password": {"a long password"}, "remember": {"on"}}, h.srv.URL)
 	sh := sessionHash(t, h)
-	if _, _, remember, err := h.store.SessionInfo(ctx, sh); err != nil || !remember {
+	if _, _, remember, err := h.store.SessionInfoAt(ctx, "", sh); err != nil || !remember {
 		t.Fatalf("remembered: %v %v", remember, err)
 	}
 	h.store.TouchSession(ctx, sh, time.Now().Add(-5*time.Hour))

@@ -46,10 +46,10 @@ type Page struct {
 // it).
 var servicePages = []Page{
 	{404, "vacant", "Nobody roosts here.", "No service uses this address. It may have been removed, or the link is wrong."},
-	{429, "crowded", "Too many chickens.", "Too many requests from your address, so it's slowed down for a while. Try again in a minute."},
+	{429, "crowded", "Too many chickens.", "Your device or network has sent too many requests. Try again in a minute."},
 	{502, "asleep", "{service} is asleep on the job.",
-		"It isn't answering right now. It may be stopped or still starting after a restart: try again in a few minutes."},
-	{503, "hatching", "Still hatching.", "{service} is starting up. This usually takes a minute or two: this page will try again by itself."},
+		"It may be stopped or restarting. Try again in a few minutes."},
+	{503, "hatching", "Still hatching.", "{service} is starting up. It usually takes a minute or two, and this page will try again by itself."},
 	{504, "slow", "Taking its sweet time.", "{service} took too long to answer. It may be busy (a big upload or an update): try again in a moment."},
 	{0, "scrambled", "That one got scrambled.", "Something went wrong reaching {service}. Trying again often works."},
 }
@@ -61,29 +61,30 @@ var servicePages = []Page{
 // the request, nor has "Try again": the same request is refused again.
 var (
 	bannedPage = Page{403, "shooed", "Shooed out of the henhouse.",
-		"Requests from your address are being turned away for a while because it was seen probing or attacking websites, this one or others. " +
-			"If that wasn't you, it may have been someone else on the same network: try again later or from another connection."}
+		"Your internet address is blocked for a while because it was seen attacking websites. " +
+			"If that wasn't you, it may have been someone on the same network: try again later or from another connection."}
 	exploitPage = Page{403, "shooed", "That one ruffled some feathers.",
-		"This request was turned away before it reached {service}, because it looked like an attack. " +
-			"If you were only using {service} as usual, tell whoever runs it: the check sometimes gets it wrong, and they can fix it."}
+		"This request looked like an attack, so it was stopped before it reached {service}. " +
+			"The check is sometimes wrong: if you were using {service} as usual, tell whoever runs it."}
 )
 
 // pausedPage is what visitors from the internet see while the service's
 // public access is paused (SPEC.md §6.16): 503.html shows it when the
 // route set caddy.BlockedVar, and the starting page otherwise. It doesn't
 // say why: that would tell an attacker what to try once it's open again,
-// and a pause placed for another reason would say something false. No
+// and a pause placed for another reason would say something false. Nor
+// does it say when it will open, which nobody knows, or that it still
+// works at home, which it doesn't on a lab on the internet. No
 // "Try again" and no reloading: it won't be back in a minute.
 var pausedPage = Page{503, "asleep", "Resting its wings.",
-	"{service} is closed to visitors from the internet for a while. Its owner will open it again soon. " +
-		"If you're at home, it's working as usual."}
+	"{service} is closed to visitors from the internet for now."}
 
 // offPage is what anyone reaching a service someone turned off sees
 // (SPEC.md §6.3.5): 503.html shows it when the
 // route set caddy.OffVar. No "Try again": it's off until someone turns it
 // on, and like the paused page it doesn't name the lab.
 var offPage = Page{503, "asleep", "Turned off for now.",
-	"{service} has been turned off for a while, and it will be back when its owner turns it on again. Nothing in it has been lost."}
+	"{service} is turned off until its owner turns it on again. Nothing in it has been lost."}
 
 // CaddyPages are the files of the services' error pages, by file name, for
 // /etc/caddy/errors (Caddy's handle_errors serves <status>.html, or

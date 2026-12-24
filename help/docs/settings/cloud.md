@@ -3,9 +3,8 @@
 Roostack Cloud is an optional online service for Roostack labs. Your lab
 works without it. Linking the lab to a free Roostack Cloud account gives it
 a **free roost.ac address** (such as `smiths.roost.ac`), so you don't need a
-domain of your own. An account with Roostack Cloud storage (in the pilot,
-for now) can also keep your backups away from home, encrypted before they
-leave.
+domain of your own. During the pilot, some accounts also have Roostack Cloud storage, which
+keeps your backups away from home, encrypted before they leave.
 
 You'll find it under **Settings → Roostack Cloud**, or in the setup
 wizard's address step.
@@ -14,7 +13,7 @@ wizard's address step.
 
 1. Choose **Link to Roostack Cloud** (or **Continue to Roostack Cloud**,
    with the name you'd like). Roostack Cloud will open in the same tab.
-2. Sign up or log in there, check it names your lab, then confirm. Roostack
+2. Sign up or sign in there, check it names your lab, then confirm. Roostack
    Cloud will bring you back to your lab.
 3. Your lab's page will show the steps as they finish, then move on by
    itself. The link expires after 10 minutes; if it does, start again.
@@ -36,10 +35,10 @@ it where the name points (your server's home-network address, and your
 home's internet address for services you make public), and gets its
 certificates from Let's Encrypt through it.
 
-For that, your lab gets a login from Roostack Cloud that can only change
-your name's records. It's kept as Podman secrets
-(`roostack-caddy-dns-*`), like the login for an own domain's DNS
-provider. Roostack Cloud never has your certificates or their keys.
+For that, your lab gets a username and password from Roostack Cloud that can only change
+your name's records. They're kept as Podman secrets
+(`roostack-caddy-dns-*`), like the API token or key for an own domain's
+DNS provider. Roostack Cloud never has your certificates or their keys.
 
 !!! warning "Only confirm a link you started"
     If someone sends you a Roostack Cloud link to confirm, don't: it would

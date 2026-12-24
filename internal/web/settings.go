@@ -142,7 +142,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if users, err := s.Store.ListUsers(r.Context()); err == nil {
-		set("people", fmt.Sprintf("%d %s can log in", len(users), map[bool]string{true: "person", false: "people"}[len(users) == 1]), "")
+		set("people", fmt.Sprintf("%d %s can sign in", len(users), map[bool]string{true: "person", false: "people"}[len(users) == 1]), "")
 	}
 	set("history", fmt.Sprintf("Kept for %d days", s.historyKeepDays(r.Context())), "")
 	if s.Mail != nil {
@@ -150,8 +150,10 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 			set("email", "Sends through Roostack Cloud", "ok")
 		} else if m.Configured() {
 			set("email", "Sends from "+m.From, "ok")
+		} else if s.emailMissing(r.Context()) {
+			set("email", "Not set up: Roostack can't send email", "warn")
 		} else {
-			set("email", "Not set up: Roostack can't send email", "")
+			set("email", "Not used, as an Owner chose", "")
 		}
 	}
 	if s.server(r) != nil {

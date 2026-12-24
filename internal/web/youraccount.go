@@ -108,11 +108,11 @@ func (s *Server) signInAcct(h acctHandler) http.Handler {
 
 // pagesAcct is Your account at Roostack's own address. Once Caddy serves
 // my.<domain>, a page opened here goes there, unless Roostack is asking
-// for a step first (acctFirst), which Roostack's own session does here.
+// for a step first (firstStep), which Roostack's own session does here.
 func (s *Server) pagesAcct(h acctHandler) http.Handler {
 	return s.requireLogin(func(w http.ResponseWriter, r *http.Request) {
 		u := currentUser(r)
-		if r.Method == http.MethodGet && !s.acctFirst(u) && s.pagesSignIn(r) {
+		if r.Method == http.MethodGet && s.firstStep(r, u) == "" && s.pagesSignIn(r) {
 			to := r.URL.RequestURI()
 			if r.URL.Path == acctPagesServices {
 				to = "/"
@@ -135,13 +135,6 @@ func (s *Server) acctHome(r *http.Request) string {
 		return "https://" + s.SignInHost + "/"
 	}
 	return acctPagesServices
-}
-
-// acctFirst reports whether Roostack asks u for a step before anything
-// else (middleware.go's require): a new password, two-factor, or the
-// Owner's email address.
-func (s *Server) acctFirst(u *store.User) bool {
-	return u.MustChangePassword || ownerNeedsEmail(u) || (!u.HasSecondFactor() && s.twoFactorRequired(u))
 }
 
 // acctPagesRoutes adds Your account to Roostack's own address, with its
@@ -235,7 +228,10 @@ type acctTwoFactor struct {
 	Secret, SecretFmt string
 	URL               template.URL
 	QR                template.HTML
-	Change            bool
+	// Change: they have an authenticator app already, and this one takes
+	// over. Confirm: they have a second factor already, so they confirm it's
+	// them, with their password or (Passkey) a passkey.
+	Change, Confirm, Passkey bool
 }
 
 // acctSession is a row of "Where you're signed in": a sign-in, with the
@@ -537,13 +533,11 @@ func (s *Server) acctPasswordSubmit(w http.ResponseWriter, r *http.Request, a *a
 		v.Error = msg
 		s.renderAcct(w, r, a, http.StatusBadRequest, v)
 	}
-	ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("current"))
-	if errors.Is(err, authkit.ErrBusy) {
+	switch current, _ := s.checkPassword(u, r.FormValue("current")); current {
+	case passwordBusy:
 		fail(busyMessage)
 		return
-	}
-	if err != nil || !ok {
-		time.Sleep(failedLoginDelay)
+	case passwordWrong:
 		fail("Your current password is wrong.")
 		return
 	}
@@ -618,7 +612,7 @@ func (s *Server) renderAcctTwoFactor(w http.ResponseWriter, r *http.Request, a *
 	v := acctView{Tab: "security", Title: "Two-factor authentication", TwoFactorRequired: s.twoFactorRequired(a.User), Error: msg,
 		Action: withQuery("/account/two-factor", nextQuery(r)),
 		TwoFactor: &acctTwoFactor{Secret: secret, SecretFmt: strings.Join(groups, " "), URL: template.URL(link), QR: code,
-			Change: a.User.TOTPSecret != ""}}
+			Change: a.User.TOTPSecret != "", Confirm: a.User.HasSecondFactor(), Passkey: s.passkeyOffered(r, a.User)}}
 	if v.TwoFactor.Change {
 		v.Title = "Use a new authenticator app"
 	}
@@ -626,30 +620,26 @@ func (s *Server) renderAcctTwoFactor(w http.ResponseWriter, r *http.Request, a *
 	s.renderAcct(w, r, a, status, v)
 }
 
-// acctTwoFactorSubmit checks a code from the new key and saves it. Moving
-// two-factor to a new app asks for the password too, so that a browser left
-// signed in can't take it over.
+// acctTwoFactorSubmit checks a code from the new key and saves it. Someone
+// with a second factor already, an authenticator app or a passkey, confirms
+// it's them too, so that a browser left signed in can't add another way in.
 func (s *Server) acctTwoFactorSubmit(w http.ResponseWriter, r *http.Request, a *acct) {
 	u := a.User
 	// The new secret round-trips through the form. Tampering with it only
 	// affects the user's own account, and the code must match it.
 	secret := strings.TrimSpace(r.FormValue("secret"))
 	change := u.TOTPSecret != ""
-	if change {
-		if ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("current")); errors.Is(err, authkit.ErrBusy) {
-			s.renderAcctTwoFactor(w, r, a, http.StatusServiceUnavailable, secret, busyMessage)
-			return
-		} else if err != nil || !ok {
-			time.Sleep(failedLoginDelay)
-			s.renderAcctTwoFactor(w, r, a, http.StatusBadRequest, secret, "Your password is wrong.")
-			return
-		}
-	}
 	step, ok := authkit.VerifyTOTP(secret, r.FormValue("code"), time.Now(), 0)
 	if !ok {
 		s.renderAcctTwoFactor(w, r, a, http.StatusBadRequest, secret,
 			"That code didn't work. Make sure you added the key above, then enter the current code.")
 		return
+	}
+	if u.HasSecondFactor() {
+		if status, msg := s.confirmOwn(w, r, u); msg != "" {
+			s.renderAcctTwoFactor(w, r, a, status, secret, msg)
+			return
+		}
 	}
 	if err := s.Store.SetTOTP(r.Context(), u.ID, secret, step); err != nil {
 		s.serverError(w, err)

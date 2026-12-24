@@ -134,29 +134,81 @@ type UnitStatuser interface {
 // (Restart=always), and one that failed only because it started too early,
 // such as pasta binding a port at boot before the network was fully up,
 // is running a few seconds later (docs/ASSUMPTIONS.md C11). So a failure
-// counts only if the units aren't all active within Settle.
-func (r *Reconciler) start(ctx context.Context, log *activity.Log, units ...string) error {
-	err := r.Systemd.Start(ctx, units...)
+// counts only if the units aren't all active within Settle. It returns the
+// units that didn't start, each with why.
+func (r *Reconciler) start(ctx context.Context, log *activity.Log, units ...string) []UnitError {
+	return r.settle(ctx, log, r.Systemd.Start(ctx, units...), units)
+}
+
+// settle finds which units are down after starting or restarting them
+// together failed with err: systemctl runs the job of each unit whatever
+// happens to the others, and one error stands for them all.
+func (r *Reconciler) settle(ctx context.Context, log *activity.Log, err error, units []string) []UnitError {
+	if err == nil || len(units) == 0 {
+		return nil
+	}
 	st, ok := r.Systemd.(UnitStatuser)
-	if err == nil || len(units) == 0 || !ok {
-		return err
+	if !ok {
+		if len(units) == 1 {
+			return []UnitError{{Unit: units[0], Err: err}}
+		}
+		var down []UnitError
+		for _, u := range units { // a no-op for the ones running
+			if err := r.Systemd.Start(ctx, u); err != nil {
+				down = append(down, UnitError{Unit: u, Err: err})
+			}
+		}
+		return down
 	}
 	log.Printf("Starting failed; waiting for systemd to try again: %v", err)
 	settle := cmp.Or(r.Settle, 30*time.Second)
 	deadline := time.Now().Add(settle)
-	for time.Now().Before(deadline) {
-		if !sleep.For(ctx, min(2*time.Second, settle)) {
-			return err
+	var states []systemd.UnitStatus // the last read
+	for time.Now().Before(deadline) && sleep.For(ctx, min(2*time.Second, settle)) {
+		now, serr := st.Status(ctx, units...)
+		if serr != nil || len(now) != len(units) {
+			continue
 		}
-		states, serr := st.Status(ctx, units...)
-		if serr == nil && len(states) == len(units) && !slices.ContainsFunc(states, func(s systemd.UnitStatus) bool {
-			return s.ActiveState != "active"
-		}) {
+		states = now
+		if !slices.ContainsFunc(states, func(s systemd.UnitStatus) bool { return s.ActiveState != "active" }) {
 			log.Printf("They're running now.")
 			return nil
 		}
 	}
-	return err
+	var down []UnitError
+	for i, u := range units {
+		switch {
+		case states == nil || len(units) == 1:
+			down = append(down, UnitError{Unit: u, Err: err})
+		case states[i].ActiveState != "active":
+			down = append(down, UnitError{Unit: u, Err: fmt.Errorf("%s didn't start: systemd says it's %s (%s)",
+				u, states[i].ActiveState, cmp.Or(states[i].Result, states[i].SubState))})
+		}
+	}
+	return down
+}
+
+// UnitError is why a unit didn't start.
+type UnitError struct {
+	Unit string
+	// Service is the service it belongs to, "" for one of Roostack's own.
+	Service string
+	Err     error
+}
+
+// NotStarted is Apply's error when some units didn't download or start,
+// and the rest of the plan was carried out.
+type NotStarted []UnitError
+
+func (e NotStarted) Error() string { return errors.Join(e.Unwrap()...).Error() }
+
+// Unwrap returns each unit's error.
+func (e NotStarted) Unwrap() []error {
+	errs := make([]error, len(e))
+	for i, u := range e {
+		errs[i] = u.Err
+	}
+	return errs
 }
 
 // Event is a step of an apply that people wait for: downloading or starting
@@ -204,7 +256,10 @@ type Plan struct {
 	// RestartUnits have a changed Quadlet file.
 	RestartUnits []string
 	// StartUnits are all desired units; starting a running unit is a no-op.
-	StartUnits   []string
+	StartUnits []string
+	// ServiceOf is the service each unit belongs to; Roostack's own units
+	// aren't in it.
+	ServiceOf    map[string]string
 	DaemonReload bool
 	ReloadCaddy  bool
 	// SliceProps are the settings of slices whose files changed, set on
@@ -224,6 +279,9 @@ type Plan struct {
 	// Pulls are the registry images of new containers, by unit, downloaded
 	// before they start (Reconciler.Pull).
 	Pulls map[string]string
+	// RestartPulls are the registry images that changed units will move
+	// to, by unit, downloaded before anything is restarted.
+	RestartPulls map[string]string
 	// StartNotes say what a new container's first start involves (a
 	// download, or waiting for Caddy's image), for the log: starting them
 	// can take minutes, and people should know why.
@@ -376,7 +434,7 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 	if d.System == nil {
 		return nil, errors.New("reconcile: desired state has no system output")
 	}
-	plan := &Plan{}
+	plan := &Plan{ServiceOf: map[string]string{}}
 	quadletDir := r.Paths.QuadletDir()
 	sitesDir := r.Paths.CaddySitesDir()
 
@@ -398,6 +456,10 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 				return nil, fmt.Errorf("reconcile: %s is generated twice", f.Name)
 			}
 			wantQuadlets[f.Name] = f.Content
+			plan.ServiceOf[UnitFor(f.Name)] = s.Service
+		}
+		for _, u := range s.Units {
+			plan.ServiceOf[u] = s.Service
 		}
 		if s.CaddySite != nil {
 			wantSites[s.CaddySite.Name] = s.CaddySite.Content
@@ -454,7 +516,7 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 		plan.Waiting = append(plan.Waiting, name)
 		delete(wantQuadlets, name)
 		delete(haveQuadlets, name)
-		units = slices.DeleteFunc(units, func(u string) bool { return u == unitFor(name) })
+		units = slices.DeleteFunc(units, func(u string) bool { return u == UnitFor(name) })
 	}
 	slices.Sort(plan.Waiting)
 	// startNew starts a container as a new one: saying what its first
@@ -467,19 +529,19 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 		if plan.StartNotes == nil {
 			plan.StartNotes = map[string]string{}
 		}
-		plan.StartNotes[unitFor(name)] = note
+		plan.StartNotes[UnitFor(name)] = note
 		if image := quadletImage(content); image != "" && !strings.HasSuffix(image, ".image") {
 			if plan.Pulls == nil {
 				plan.Pulls = map[string]string{}
 			}
-			plan.Pulls[unitFor(name)] = image
+			plan.Pulls[UnitFor(name)] = image
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(wantQuadlets)) {
 		content := wantQuadlets[name]
 		old, exists := haveQuadlets[name]
 		if exists && old == content {
-			if r.Unfinished[unitFor(name)] {
+			if r.Unfinished[UnitFor(name)] {
 				startNew(name, content)
 			}
 			continue
@@ -487,10 +549,11 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 		plan.Write = append(plan.Write, FileChange{filepath.Join(quadletDir, name), content})
 		plan.DaemonReload = true
 		if strings.HasSuffix(name, ".image") {
-			plan.ImageUnits = append(plan.ImageUnits, unitFor(name))
+			plan.ImageUnits = append(plan.ImageUnits, UnitFor(name))
 		}
 		if exists {
-			plan.RestartUnits = append(plan.RestartUnits, unitFor(name))
+			plan.RestartUnits = append(plan.RestartUnits, UnitFor(name))
+			plan.pullBeforeRestart(name, old, content)
 		} else {
 			startNew(name, content)
 		}
@@ -498,7 +561,7 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 	for _, name := range slices.Sorted(maps.Keys(haveQuadlets)) {
 		if _, ok := wantQuadlets[name]; !ok {
 			plan.Remove = append(plan.Remove, FileChange{Path: filepath.Join(quadletDir, name)})
-			plan.StopUnits = append(plan.StopUnits, unitFor(name))
+			plan.StopUnits = append(plan.StopUnits, UnitFor(name))
 			plan.DaemonReload = true
 			if strings.HasSuffix(name, ".network") {
 				plan.RemoveNetworks = append(plan.RemoveNetworks, quadletNetworkName(name, haveQuadlets[name]))
@@ -630,8 +693,8 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 				return nil, err
 			}
 			plan.Write = append(plan.Write, FileChange{f.Name, f.Content})
-			if _, ok := haveQuadlets[f.Restarts]; ok && !slices.Contains(plan.RestartUnits, unitFor(f.Restarts)) {
-				plan.RestartUnits = append(plan.RestartUnits, unitFor(f.Restarts))
+			if _, ok := haveQuadlets[f.Restarts]; ok && !slices.Contains(plan.RestartUnits, UnitFor(f.Restarts)) {
+				plan.RestartUnits = append(plan.RestartUnits, UnitFor(f.Restarts))
 			}
 		}
 	}
@@ -657,12 +720,15 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 	return plan, nil
 }
 
-// Apply carries out a plan. It stops at the first error; running Plan and
-// Apply again continues from where it left off. Caddy reloads last, once
-// new services are running, so their web addresses don't go live before
-// they do; if a later step fails, Caddy still reloads with the files
-// already written, so changes to web addresses (a pause of public access,
-// SPEC.md §6.16) don't wait for the next apply that works.
+// Apply carries out a plan. It stops at the first error until everything
+// is written and systemd has reloaded. From then on, a unit that doesn't
+// download or start holds back only the new containers of its own service:
+// Apply carries on with the rest and returns a NotStarted at the end.
+// Running Plan and Apply again tries again. Caddy reloads last, once new
+// services are running, so their web addresses don't go live before they
+// do; if a step after writing stops the apply, Caddy still reloads with
+// the files already written, so changes to web addresses (a pause of
+// public access, SPEC.md §6.16) don't wait for the next apply that works.
 func (r *Reconciler) Apply(ctx context.Context, p *Plan) (err error) {
 	log := r.Log
 	caddy := generate.CaddyUnit + ".service"
@@ -686,6 +752,15 @@ func (r *Reconciler) Apply(ctx context.Context, p *Plan) (err error) {
 			return err
 		}
 	}
+	var down NotStarted
+	fail := func(errs ...UnitError) {
+		for _, e := range errs {
+			e.Service = p.ServiceOf[e.Unit]
+			log.Printf("%v", e.Err)
+			down = append(down, e)
+		}
+	}
+	fail(r.pullChanged(ctx, p)...)
 	if len(p.Dirs) > 0 {
 		log.Step("Creating folders")
 	}
@@ -776,14 +851,15 @@ func (r *Reconciler) Apply(ctx context.Context, p *Plan) (err error) {
 		log.Step("Restarting changed services")
 		log.Printf("%s", strings.Join(p.RestartUnits, " "))
 	}
-	if err := r.Systemd.Restart(ctx, p.RestartUnits...); err != nil {
-		return err
-	}
+	notRestarted := r.settle(ctx, log, r.Systemd.Restart(ctx, p.RestartUnits...), p.RestartUnits)
+	fail(notRestarted...)
 	if len(p.ImageUnits) > 0 {
 		log.Step("Downloading images in the background")
 		log.Printf("%s", strings.Join(p.ImageUnits, " "))
 		if err := r.Systemd.StartNoBlock(ctx, p.ImageUnits...); err != nil {
-			return err
+			for _, u := range p.ImageUnits {
+				fail(UnitError{Unit: u, Err: err})
+			}
 		}
 	}
 	// Running services (a no-op for those already running) first, then new
@@ -793,6 +869,8 @@ func (r *Reconciler) Apply(ctx context.Context, p *Plan) (err error) {
 	var running, fresh []string
 	for _, u := range p.StartUnits {
 		switch _, ok := p.StartNotes[u]; {
+		case slices.ContainsFunc(notRestarted, func(e UnitError) bool { return e.Unit == u }):
+			// It has had its time to start, above.
 		case ok && u == caddy:
 		case ok:
 			fresh = append(fresh, u)
@@ -802,11 +880,13 @@ func (r *Reconciler) Apply(ctx context.Context, p *Plan) (err error) {
 	}
 	log.Step("Starting services")
 	log.Printf("%s", strings.Join(running, " "))
-	if err := r.start(ctx, log, running...); err != nil {
-		return err
-	}
+	fail(r.start(ctx, log, running...)...)
 	for _, u := range fresh {
 		name := strings.TrimSuffix(u, ".service")
+		if s := p.ServiceOf[u]; s != "" && slices.ContainsFunc(down, func(e UnitError) bool { return e.Service == s }) {
+			log.Printf("Not starting %s, because another part of %s didn't start", name, s)
+			continue
+		}
 		if image := p.Pulls[u]; image != "" && r.Pull != nil {
 			log.Step("Downloading %s's image", name)
 			log.Printf("%s", image)
@@ -816,21 +896,23 @@ func (r *Reconciler) Apply(ctx context.Context, p *Plan) (err error) {
 			if err != nil {
 				// Already a sentence for the Owner.
 				var noArch *podman.NoImageForArch
-				if errors.As(err, &noArch) {
-					return err
+				if !errors.As(err, &noArch) {
+					err = fmt.Errorf("downloading %s: %w", image, err)
 				}
-				return fmt.Errorf("downloading %s: %w", image, err)
+				fail(UnitError{Unit: u, Err: err})
+				continue
 			}
 			log.Step("Starting %s", name)
 		} else {
 			log.Step("Starting %s: %s", name, p.StartNotes[u])
 		}
 		r.progress(StageStart, u, false, nil)
-		err := r.start(ctx, log, u)
-		r.progress(StageStart, u, true, err)
-		if err != nil {
-			return err
+		var err error
+		if errs := r.start(ctx, log, u); len(errs) > 0 {
+			err = errs[0].Err
+			fail(errs...)
 		}
+		r.progress(StageStart, u, true, err)
 	}
 	// reload-or-restart also starts Caddy if it isn't running
 	// (docs/ASSUMPTIONS.md L2).
@@ -842,9 +924,16 @@ func (r *Reconciler) Apply(ctx context.Context, p *Plan) (err error) {
 		}
 		r.progress(StageProxy, "", false, nil)
 		reloaded = true
+		// This says how Caddy is now, whatever its restart above said.
+		down = slices.DeleteFunc(down, func(e UnitError) bool { return e.Unit == caddy })
 		err := r.Systemd.ReloadOrRestart(ctx, caddy)
 		r.progress(StageProxy, "", true, err)
-		return err
+		if err != nil {
+			fail(UnitError{Unit: caddy, Err: err})
+		}
+	}
+	if len(down) > 0 {
+		return down
 	}
 	return nil
 }
@@ -1062,8 +1151,8 @@ func isOwnedForwarder(name string) bool {
 		(strings.HasSuffix(name, ".socket") || strings.HasSuffix(name, ".service") || strings.HasSuffix(name, ".conf"))
 }
 
-// unitFor maps a Quadlet file name to its systemd service (ASSUMPTIONS A4).
-func unitFor(file string) string {
+// UnitFor maps a Quadlet file name to its systemd service (ASSUMPTIONS A4).
+func UnitFor(file string) string {
 	if base, ok := strings.CutSuffix(file, ".network"); ok {
 		return base + "-network.service"
 	}

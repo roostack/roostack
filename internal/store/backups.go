@@ -4,12 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
 
 // BackupRun is one finished backup attempt.
 type BackupRun struct {
+	// ID numbers it, later ones higher (0: not recorded, or from a server
+	// on an older Roostack).
+	ID                int64
 	Started, Finished time.Time
 	OK                bool
 	SnapshotID        string
@@ -22,10 +26,34 @@ type BackupRun struct {
 	Repository string
 	// Stored is the space the repository took after it (0 if unknown).
 	Stored uint64
-	// Services are the services it backed up (nil: unknown, from before
-	// they were kept, or a copy's run before 2026-10-19).
+	// Services are the services it backed up in full, also when the run
+	// failed for others (nil: unknown, from before they were kept, or a
+	// copy's run before 2026-10-19).
 	Services []string
 }
+
+// Covers reports whether service is safely in this run: every service is
+// if it worked, else those it lists.
+func (r BackupRun) Covers(service string) bool { return r.OK || slices.Contains(r.Services, service) }
+
+// NewSince reports whether r is another run than before, the last one when
+// someone began to wait for a backup (nil: there was none). Its times
+// can't say: they're kept in whole seconds, and may be from another
+// server's clock.
+func (r *BackupRun) NewSince(before *BackupRun) bool {
+	switch {
+	case r == nil:
+		return false
+	case before == nil:
+		return true
+	case r.ID == 0 || before.ID == 0:
+		return !r.Started.Equal(before.Started) || !r.Finished.Equal(before.Finished) || r.SnapshotID != before.SnapshotID
+	}
+	return r.ID != before.ID
+}
+
+// ServiceBackup is when a backup with a service in it ran.
+type ServiceBackup struct{ Started, Finished time.Time }
 
 // RecordBackup stores the result of a backup.
 func (s *Store) RecordBackup(ctx context.Context, r BackupRun) error {
@@ -56,7 +84,32 @@ func (s *Store) LastBackup(ctx context.Context, repository string) (last, lastOK
 	return last, lastOK, err
 }
 
-const backupQuery = `SELECT started_at, finished_at, ok, snapshot_id, files_new, data_added, error, repository, stored, services FROM backup_runs`
+// ServiceBackupsSinceOK is each service's newest backup in the runs to a
+// repository since its last success: those failed for some service, or
+// stopped half-way, but backed up the services they list.
+func (s *Store) ServiceBackupsSinceOK(ctx context.Context, repository string) (map[string]ServiceBackup, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT started_at, finished_at, services FROM backup_runs
+		WHERE repository = ? AND services != '' AND id > (SELECT COALESCE(MAX(id), 0) FROM backup_runs WHERE repository = ? AND ok = 1)
+		ORDER BY id`, repository, repository)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]ServiceBackup{}
+	for rows.Next() {
+		var started, finished int64
+		var services string
+		if err := rows.Scan(&started, &finished, &services); err != nil {
+			return nil, err
+		}
+		for name := range strings.SplitSeq(services, ",") {
+			out[name] = ServiceBackup{Started: time.Unix(started, 0), Finished: time.Unix(finished, 0)}
+		}
+	}
+	return out, rows.Err()
+}
+
+const backupQuery = `SELECT id, started_at, finished_at, ok, snapshot_id, files_new, data_added, error, repository, stored, services FROM backup_runs`
 
 // AdoptBackupRuns gives runs recorded before repositories were (by role:
 // destination "" for the main backup, else a copy's name) the repository
@@ -105,7 +158,7 @@ func (s *Store) scanBackup(row *sql.Row) (*BackupRun, error) {
 	var r BackupRun
 	var started, finished int64
 	var services sql.NullString
-	err := row.Scan(&started, &finished, &r.OK, &r.SnapshotID, &r.FilesNew, &r.DataAdded, &r.Error, &r.Repository, &r.Stored, &services)
+	err := row.Scan(&r.ID, &started, &finished, &r.OK, &r.SnapshotID, &r.FilesNew, &r.DataAdded, &r.Error, &r.Repository, &r.Stored, &services)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

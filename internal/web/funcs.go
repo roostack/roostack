@@ -204,8 +204,17 @@ func templateFuncs() template.FuncMap {
 		"updatePolicyText": updatePolicyText,
 
 		// Single sign-on (sso.go).
+		// seenAsHomeTick is the box an Owner ticks before anyone on the
+		// internet can reach an existing service without the lab's sign-in.
+		"seenAsHomeTick": func(title string) string {
+			return "I've checked what " + title + " lets people do without a password"
+		},
 		// offText says what turning single sign-on off does, for its confirm.
 		"offText": func(c *ssoCard) string {
+			if c.SeenAsHome {
+				return "Anyone on the internet will be able to open " + c.Title + " without signing in here, and to " + c.Title +
+					" they'll look like a device on your home network. If it lets home devices in without a password, strangers will get in too, so turn that off in " + c.Title + " first."
+			}
 			if c.OwnSignIn {
 				return "Anyone who can reach " + c.Title + " will get as far as its own sign-in page again without signing in here."
 			}

@@ -124,7 +124,7 @@ func (n *Local) ssoStatus(ctx context.Context, name string) SSOHookStatus {
 	lab := n.currentLab()
 	n.mu.Lock()
 	applied, known := n.ssoApplied[name]
-	running, lastErr := n.status.Running, n.status.LastErr
+	running, lastErr := n.status.Running, n.status.ErrFor(name)
 	n.mu.Unlock()
 	if known && applied.On != generate.SSOOn(lab, s.Package, s.Instance) {
 		st.Applying = true
@@ -159,11 +159,12 @@ func restarts(units []systemd.UnitStatus) int {
 	return total
 }
 
-// noteSSOApplied records, after a successful apply, single sign-on as it
-// left each service with a package that takes it: when it changed, for
+// noteSSOApplied records, after an apply, single sign-on as it left each
+// service with a package that takes it, except those that didn't start
+// (failed, ApplyStatus.ServiceErrs): when it changed, for
 // the card (ssoStatus). The first apply since Roostack started changes
 // nothing: it only learns how things are.
-func (n *Local) noteSSOApplied(ctx context.Context, a Assignment) {
+func (n *Local) noteSSOApplied(ctx context.Context, a Assignment, failed map[string]string) {
 	lab := n.lab(a)
 	now := time.Now()
 	next := map[string]ssoApplied{}
@@ -177,6 +178,10 @@ func (n *Local) noteSSOApplied(ctx context.Context, a Assignment) {
 		prev, known := n.ssoApplied[name]
 		n.mu.Unlock()
 		switch {
+		case failed[name] != "":
+			if known {
+				next[name] = prev
+			}
 		case !known:
 			next[name] = ssoApplied{On: on}
 		case prev.On == on:
@@ -247,7 +252,7 @@ func (n *Local) runSSOHooks(ctx context.Context) {
 		}
 		// After its install hooks: an app must be set up first (Immich's
 		// key is made then).
-		if v, err := n.State.Setting(ctx, hookKey(s.Name())); err != nil || v != "" && v != hookDone {
+		if v, err := n.State.Setting(ctx, hookKey(s.Name())); err != nil || v != "" && v != hookDone || n.didntStart(s.Name()) {
 			continue
 		}
 		// Nor while it waits for its data: its app isn't running, and

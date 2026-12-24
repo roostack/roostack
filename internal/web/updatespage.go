@@ -28,6 +28,9 @@ type updateRow struct {
 	// only the Owner can update it, from its page.
 	Why       string
 	OwnerOnly bool
+	// NotCovered: its last try was refused because the backup before it
+	// didn't include all of the service; its page offers updating anyway.
+	NotCovered bool
 	// Ticked: chosen when the page opens (fix releases and improved
 	// packages that can be chosen, without notes).
 	Ticked bool
@@ -61,6 +64,8 @@ func (r updateRow) ByItself() string {
 		return "Yes, tonight after the backup"
 	case r.Policy == "" || r.Policy == "notify":
 		return "No: you chose to be told"
+	case r.NotCovered:
+		return "No: the backup before it didn't work"
 	case r.FailedBefore:
 		return "No: it didn't work last time"
 	case len(r.Notes) > 0:
@@ -121,6 +126,9 @@ func (s *Server) updateRows(r *http.Request, services []ServiceView) []updateRow
 			row.Why = u.Blocked
 		case len(u.NewRisks) > 0:
 			row.OwnerOnly = true
+		}
+		if rec := s.Manager.LastUpdate(ctx, sv.Name); rec != nil && rec.To == u.To && !sv.LastBackup.After(rec.Finished) {
+			row.NotCovered = rec.NotCovered
 		}
 		row.Ticked = row.Choosable() && len(u.Notes) == 0 && (u.Kind == pkgspec.UpdatePatch || u.Kind == pkgspec.UpdateRevision)
 		rows = append(rows, row)

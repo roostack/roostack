@@ -7,6 +7,7 @@ import (
 
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/manager"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/registry"
 	"roostack.cloud/roostack/internal/words"
 )
@@ -85,6 +86,36 @@ func (lab *Lab) holds(ctx context.Context, services []Service, l *List) {
 				Text: svc.Title + " couldn't be moved to " + f.ToName + ". It's running on " + f.FromName + ", as before."})
 		}
 	}
+	cut := lab.Manager.CutShorts(ctx)
+	for _, svc := range services {
+		if c, ok := cut[svc.Name]; ok {
+			l.add(cutShort(svc, c))
+		}
+	}
+}
+
+// cutShort is the item for a move or a restore that a restart, or a lost
+// connection, interrupted.
+func cutShort(svc Service, c manager.CutShort) Item {
+	item := Item{Level: Warning, Key: "cut-short:" + svc.Name + ":" + c.At.Format(time.RFC3339),
+		Link: "/services/" + svc.Name + "/move", LinkText: "Move it again"}
+	work, again := "Moving "+svc.Title, "move it again if you still want to."
+	switch c.Kind {
+	case parked.Restore:
+		work, again = "Restoring "+svc.Title, "restore it again if you still want to."
+		item.Link, item.LinkText = "/backups/restore/"+svc.Name, "Restore it again"
+	case parked.PutBack:
+		work, again = "Putting back "+svc.Title+"'s kept copy", "put it back again if you still want to."
+		item.Link, item.LinkText = "/backups/restore/"+svc.Name, "See its kept copies"
+	}
+	if c.Problem == "" {
+		item.Text = work + " was interrupted, so Roostack left it on " + c.ServerName + " as it was before: " + again
+		return item
+	}
+	item.Level, item.Link, item.LinkText = Problem, "/services/"+svc.Name, "See the service"
+	item.Text = svc.Title + " is stopped on " + c.ServerName + ". " + work + " was interrupted, and Roostack couldn't start it again as it was: " +
+		words.FirstLine(c.Problem) + ". Roostack will try again every few minutes."
+	return item
 }
 
 // serviceUpdates adds "Needs attention" items for updates to

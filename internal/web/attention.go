@@ -24,6 +24,7 @@ func (s *Server) AttentionLab() *attention.Lab {
 		UIHost:         s.UIHost,
 		OldAddress:     s.OldAddress,
 		Maintenance:    s.Maintenance,
+		NoEmail:        s.emailMissing(context.Background()),
 		RestorePending: s.RestorePending,
 		Cloud:          s.Cloud,
 		CloudRefusals:  s.CloudRefusals,

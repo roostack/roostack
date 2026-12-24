@@ -136,7 +136,7 @@ code:  ${code_on} $code ${off}
 MSG
 else
     cat <<MSG
-This server already has an Owner (or was restored from backups): log in
+This server already has an Owner (or was restored from backups): sign in
 with that account. From your computer, run this in a terminal and leave it
 open:
 

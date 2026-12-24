@@ -69,9 +69,6 @@ func rangeFor(iface string) netip.Prefix {
 
 func wireGuardConf(iface string) string { return "/etc/wireguard/" + iface + ".conf" }
 
-// WireGuardConf is the lab network's wg-quick file.
-var WireGuardConf = wireGuardConf(WireGuardInterface)
-
 // WireGuard is the desired WireGuard interface. The server's private key
 // is in the config file, readable by root only, and in the copy the
 // roostack service keeps for its backups (WireGuardKeys, saved 0600 as

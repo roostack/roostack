@@ -13,9 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"roostack.cloud/roostack/internal/activity"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/maintenance"
+	"roostack.cloud/roostack/internal/store/storetest"
 )
 
 func TestLabPlan(t *testing.T) {
@@ -43,8 +45,8 @@ func TestLabPlan(t *testing.T) {
 		!slices.Equal(p.Services[0].Excludes, vw.Backup.Exclude) || !slices.Equal(p.Services[0].Secrets, []string{"roostack-vaultwarden-admin"}) {
 		t.Errorf("services = %+v", p.Services)
 	}
-	if len(p.Prepare) != 1 {
-		t.Errorf("prepare steps = %d", len(p.Prepare))
+	if len(p.Services[0].Prepare) != 1 {
+		t.Errorf("prepare steps = %d", len(p.Services[0].Prepare))
 	}
 }
 
@@ -65,7 +67,7 @@ func TestBackupJob(t *testing.T) {
 	writeFile(t, filepath.Join(paths.StateDir, "cloud-backup-keys.json"), "{}")
 
 	result := make(chan error, 1)
-	job := NewJob(JobDeps{
+	svc := &Service{Store: storetest.Open(t), Activity: activity.New(), Deps: &JobDeps{
 		Repo: repo, Preparer: &Preparer{}, Paths: paths, Host: "test",
 		DumpState: func(_ context.Context, path string) error {
 			writeFile(t, path, "db copy")
@@ -73,7 +75,7 @@ func TestBackupJob(t *testing.T) {
 		},
 		Plan:   func() (Plan, error) { return LabPlan(paths, nil), nil },
 		OnDone: func(_ *Summary, err error) { result <- err },
-	})
+	}}
 
 	c := &maintenance.Coordinator{
 		Policy: maintenance.DefaultPolicy(), Now: time.Now, Reboot: func() error { return nil },
@@ -82,7 +84,7 @@ func TestBackupJob(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go c.Run(ctx)
-	c.Submit(job)
+	c.Submit(svc.Job())
 	select {
 	case err := <-result:
 		if err != nil {

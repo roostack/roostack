@@ -1,0 +1,50 @@
+# Looks each month for newer builds of the images Roostack pins for
+# databases and system parts (internal/generate, tools/imagepins), and
+# puts what it finds in one issue, updated while it's open. It changes no
+# file: a person takes each new pin. MySQL and MariaDB stay on their
+# long-term-support lines, and nothing moves to another major version.
+#
+# Monthly, like Dependabot: these tags are rebuilt often, and each new
+# database pin restarts that database on every lab.
+name: Image pins
+
+on:
+  workflow_dispatch:
+  schedule:
+    # The 2nd of each month at 04:23 UTC.
+    - cron: "23 4 2 * *"
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Versions
+        run: grep -E '^[A-Z0-9_]+=' .github/versions.env >> "$GITHUB_ENV"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Check the pinned images
+        run: go run ./tools/imagepins > "$RUNNER_TEMP/report.md"
+      # Only this step has the token.
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Newer database and system images
+        run: |
+          [ -s "$RUNNER_TEMP/report.md" ] || exit 0
+          number=$(gh issue list --state open --limit 500 --json number,title \
+            --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/report.md"
+          else
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/report.md"
+          fi

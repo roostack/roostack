@@ -25,6 +25,15 @@ technical users**.
 
     [Getting started](start/index.md)
 
+-   **On your phone**
+
+    ---
+
+    Which app to get, what to type into it, and how to use it away from
+    home.
+
+    [Use it on your phone](services/phone.md)
+
 -   **Keeping your data safe**
 
     ---
@@ -64,5 +73,5 @@ technical users**.
 
 !!! info "Roostack is in early development"
 
-    Nothing is ready for real use yet, and this help is being written
-    alongside it. Pages marked *still to be written* are coming.
+    It works, but expect rough edges, and keep another copy of anything you
+    can't lose.

@@ -80,8 +80,8 @@ func (m *Manager) chosen(ctx context.Context, choices []UpdateChoice) ([]*Update
 
 // UpdateServices starts the chosen updates now, in the background, one at
 // a time: by server, each server backing up before its first (and again
-// before the next, if that one stopped before its backup), so the others
-// on it don't each wait for one. One that doesn't work goes back to its
+// before the next, if that one stopped before its backup or the backup
+// failed for the next), so the others on it don't each wait for one. One that doesn't work goes back to its
 // previous version, as any update does, and the rest carry on. by names
 // who chose them.
 func (m *Manager) UpdateServices(ctx context.Context, choices []UpdateChoice, by string) error {
@@ -100,6 +100,18 @@ func (m *Manager) UpdateServices(ctx context.Context, choices []UpdateChoice, by
 			return usererr.New("%s is already updating.", u.Title)
 		}
 	}
+	done := map[string]func(){}
+	for _, u := range us {
+		d, err := m.begin(u.Service, u.Title, updatingIt)
+		if err != nil {
+			m.upd.mu.Unlock()
+			for _, d := range done {
+				d()
+			}
+			return err
+		}
+		done[u.Service] = d
+	}
 	for i, u := range us {
 		m.upd.active[u.Service] = queuedUpdate(u, !u.NoBackups, fmt.Sprintf("Waiting its turn: %d of %d", i+1, len(us)))
 	}
@@ -116,20 +128,32 @@ func (m *Manager) UpdateServices(ctx context.Context, choices []UpdateChoice, by
 		m.upd.run.Lock()
 		defer m.upd.run.Unlock()
 		backedUp := map[string]string{} // server ID: the service it backed up for
+		at := map[string]time.Time{}    // server ID: when that backup finished
 		for _, u := range us {
-			r := updateRun{why: why, by: by, backup: !u.NoBackups && backedUp[u.Host] == ""}
+			r := updateRun{why: why, by: by, backup: !u.NoBackups && (backedUp[u.Host] == "" || !m.coveredSince(ctx, u, at[u.Host]))}
 			if !u.NoBackups && !r.backup {
 				r.noBackup = fmt.Sprintf("%s backed up for %s's update just before", m.serverName(u.Host), backedUp[u.Host])
 				m.progress(u.Service, func(su *ServiceUpdate) {
 					su.Progress.Steps = slices.DeleteFunc(su.Progress.Steps, func(s node.InstallStep) bool { return s.Key == "backup" })
 				})
 			}
-			if rec := m.runQueued(u, r); !rec.Backup.IsZero() {
-				backedUp[u.Host] = u.Title
+			if rec := m.runQueued(u, r, done[u.Service]); !rec.Backup.IsZero() {
+				backedUp[u.Host], at[u.Host] = u.Title, rec.Backup
 			}
 		}
 	}()
 	return nil
+}
+
+// coveredSince reports whether the newest backup of an update's server
+// finished at t or later and has its service.
+func (m *Manager) coveredSince(ctx context.Context, u *Update, t time.Time) bool {
+	n := m.node(u.Host)
+	if n == nil || n.Backups() == nil {
+		return false
+	}
+	st, err := n.Backups().Status(ctx)
+	return err == nil && st.Last != nil && !st.Last.Finished.Before(t) && st.Last.Covers(u.Service)
 }
 
 // UpdatesTonight are the updates people chose for tonight that are still

@@ -16,7 +16,8 @@ import (
 // retryAfter[1], then they wait for the next nightly backup. A
 // destination whose drive isn't plugged in is backed up as soon as it is
 // (checked every minute). Failures that need someone (a full
-// destination, a wrong key) aren't retried. The state is in memory: after
+// destination, a wrong key, a service whose database can't be copied:
+// PartialError) aren't retried. The state is in memory: after
 // a restart, the nightly backup tries everything again anyway.
 
 // retryAfter is how long after each failure the next try is.
@@ -63,7 +64,9 @@ func (s *Service) updateRetries(now time.Time, results map[string]error, full bo
 		prev := s.retries[name]
 		delete(s.retries, name)
 		var drive *DriveError
+		var partial *PartialError
 		switch {
+		case errors.As(err, &partial):
 		case err == nil, errors.Is(err, context.Canceled), permanent(err):
 		case errors.As(err, &drive):
 			s.retries[name] = &retryState{Retry: Retry{Drive: true}}

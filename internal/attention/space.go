@@ -118,7 +118,7 @@ func ServerDisks(ctx context.Context, guests Guests, m Server, d node.Disks) []D
 			// Promised space now reaches into what's kept free for the lab's
 			// own use: warn before other labs could fill the disk.
 			v.Level = Warning
-			v.Warning = fmt.Sprintf("Space promised to other labs now takes some of what's kept free on %s for your own services and backups: they can still add %s, and %s is free. Free up space or give them less.",
+			v.Warning = fmt.Sprintf("Space promised to other labs is cutting into what's kept free on %s for you. They can still add %s, and %s is free. Free up space or give them less.",
 				disk, units.Bytes(v.PromisedLeft), units.Bytes(ds.Free))
 		}
 		out = append(out, v)

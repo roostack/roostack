@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"roostack.cloud/roostack/internal/labnet"
 )
 
 // How each server is doing (SPEC.md §6.15.1): every minute, each server
@@ -309,7 +311,7 @@ func (r *vitalsReader) netBytes() (in, out uint64) {
 	for _, line := range strings.Split(string(data), "\n") {
 		name, rest, ok := strings.Cut(line, ":")
 		name = strings.TrimSpace(name)
-		if !ok || name == "lo" || virtualIfaceName(name) {
+		if !ok || name == "lo" || labnet.VirtualIface(name) {
 			continue
 		}
 		f := strings.Fields(rest)
@@ -321,17 +323,6 @@ func (r *vitalsReader) netBytes() (in, out uint64) {
 		in, out = in+rx, out+tx
 	}
 	return in, out
-}
-
-// virtualIfaceName reports interfaces that aren't a way onto the network
-// (as labnet.HomeAddresses leaves out).
-func virtualIfaceName(name string) bool {
-	for _, p := range []string{"roostack", "wg", "podman", "veth", "docker", "br-", "cni", "virbr", "tun", "tap"} {
-		if strings.HasPrefix(name, p) {
-			return true
-		}
-	}
-	return false
 }
 
 // hottest is the sensor nearest its high mark: its temperature, the

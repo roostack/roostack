@@ -18,8 +18,8 @@
 ## Install Debian
 
 Roostack runs on **Debian 13** ("trixie"), installed fresh, with nothing
-else on it. If your computer already runs Debian 13 for nothing else, skip
-to [Install Roostack](#install-roostack). Debian's own
+else on it. If your computer already runs Debian 13 and isn't used for anything else,
+skip to [Install Roostack](#install-roostack). Debian's own
 [installation guide](https://www.debian.org/releases/trixie/amd64/) covers
 every step in detail (for an ARM computer, its
 [ARM64 guide](https://www.debian.org/releases/trixie/arm64/)); this is the
@@ -97,10 +97,11 @@ short version.
 
     !!! note "A cloud server isn't at home"
 
-        Roostack's services are private: only for devices on your home
-        network (or a VPN into it). So a cloud server works best as an
-        extra server in a lab that has one at home, for example to keep
-        your backups away from home. Making services public comes later.
+        On a cloud server, Roostack's own pages are public, and so are most
+        services an Owner installs, unless you choose otherwise
+        ([On a cloud server](../services/public.md#on-a-cloud-server)). You
+        can run your whole lab on one, or add one to a lab at home, for
+        example to keep your backups away from home.
 
 ## Install Roostack
 
@@ -119,6 +120,11 @@ rest of the system.
 - `curl: command not found`? Run `sudo apt install curl` first.
 - It will stop without changing anything if the computer isn't running
   Debian 13 or isn't a 64-bit PC or ARM computer.
+- If Proxmox or Docker is on the computer, or a program is listening on
+  TCP port 80, 443, 445, or 2049, the installer will list what it found
+  and ask before going on. Without a terminal to ask on, it will stop,
+  unless you set `ROOSTACK_EXISTING=yes`:
+  `curl -fsSL https://dl.roostack.cloud/install.sh | sudo ROOSTACK_EXISTING=yes sh`
 
 ??? note "What the command does, and doing it by hand"
 
@@ -229,7 +235,7 @@ answering, not something else on the network:
 2. Find its **SHA-256 fingerprint** and compare it with the one the
    installer showed: pairs of letters and digits, such as `3F:A2:…`.
    Checking the first and last few pairs is enough.
-3. If they're the same, go on to the page (**Proceed**,
+3. If they're the same, continue to the page (**Proceed**,
    **Accept the risk and continue**, or **visit this website**). If they're
    not, don't type anything there: use the SSH way below instead, and ask
    someone technical to look at your network.

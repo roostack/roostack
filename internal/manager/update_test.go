@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -62,21 +63,42 @@ type chainBackups struct {
 	mu    sync.Mutex
 	last  *store.BackupRun
 	runs  int
+	// queued are the runs asked for and not finished.
+	queued int
+	// failed, if set, are the services whose backup fails: the run then
+	// does, and lists backedUp.
+	failed   string
+	backedUp []string
+}
+
+// failFor makes backups fail for one service and work for others.
+func (b *chainBackups) failFor(failed string, others ...string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.failed, b.backedUp = failed, others
 }
 
 func (b *chainBackups) Status(context.Context) (backup.Status, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return backup.Status{Configured: true, Last: b.last, LastOK: b.last}, nil
+	return backup.Status{Configured: true, Queued: b.queued > 0, Last: b.last, LastOK: b.last}, nil
 }
 func (b *chainBackups) RunNow(context.Context) error { return b.Submit() }
 func (b *chainBackups) Submit(chain ...maintenance.Job) error {
+	b.mu.Lock()
+	b.queued++
+	b.mu.Unlock()
 	b.coord.Submit(append([]maintenance.Job{{Name: "backup", Run: func(context.Context, *maintenance.Handle) error {
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		b.runs++
-		now := time.Now()
-		b.last = &store.BackupRun{Started: now, Finished: now, OK: true}
+		b.queued--
+		now := time.Now().Truncate(time.Second) // as the store keeps it
+		b.last = &store.BackupRun{ID: int64(b.runs), Started: now, Finished: now, OK: true}
+		if b.failed != "" {
+			b.last.OK, b.last.Services, b.last.Error = false, b.backedUp, b.failed+"'s database couldn't be copied"
+			return errors.New(b.last.Error)
+		}
 		return nil
 	}}}, chain...)...)
 	return nil
@@ -313,7 +335,7 @@ func TestServiceUpdate(t *testing.T) {
 	// takes is applied (no second backup); one with notes waits.
 	bad = ""
 	offerVersion(t, m, "vaultwarden", "1.35.0-roostack.1", "1.34.5-roostack.1")
-	since := time.Now()
+	since := time.Now().Add(-time.Second)
 	backups.Submit()
 	m.AutoUpdate(ctx, since)
 	waitUpdated(t, m, "vaultwarden")
@@ -363,6 +385,110 @@ func TestServiceUpdate(t *testing.T) {
 	if w := m.Withdrawals(ctx)["vaultwarden"]; w != nil {
 		t.Errorf("the new version isn't withdrawn: %+v", w)
 	}
+}
+
+// Another service's failed backup doesn't stop an update, by hand, in a
+// batch or at night; the service's own does.
+func TestUpdateWhenABackupFailsForOneService(t *testing.T) {
+	t.Parallel()
+	m, _ := newManager(t)
+	ctx := context.Background()
+	backups, _ := updateSetup(t, m)
+	version := map[string]string{}
+	for _, name := range []string{"vaultwarden", "stirling-pdf"} {
+		if err := m.Install(ctx, name, InstallRequest{Settings: map[string]string{}}); err != nil {
+			t.Fatal(err)
+		}
+		in, _ := instance.Load(state.InstanceFile(m.Lab, name))
+		version[name] = in.Version
+	}
+	m.Wait()
+	st := storetest.Open(t)
+	st.SetBackupTarget(ctx, store.BackupTarget{ServerID: m.Lab.NodeID, Provider: "local:usb", Repository: "/mnt/usb/backups"})
+	m.BackupStore = st
+	ix := withdrawIndex(t, m, nil)
+	m.RegistryIndex = func() (*registry.Index, error) { return ix, nil }
+	offer := func(name, rev string) string {
+		to := pkgspec.Upstream(version[name]) + "-roostack." + rev
+		offerVersion(t, m, name, version[name], to)
+		return to
+	}
+	now := func(name string) string {
+		in, _ := instance.Load(state.InstanceFile(m.Lab, name))
+		return in.Version
+	}
+
+	// By hand: the service's own backup failed, so it isn't updated.
+	to := offer("vaultwarden", "90")
+	backups.failFor("vaultwarden", "stirling-pdf")
+	if err := m.UpdateService(ctx, "vaultwarden", to, "alice", false); err != nil {
+		t.Fatal(err)
+	}
+	waitUpdated(t, m, "vaultwarden")
+	if rec := m.LastUpdate(ctx, "vaultwarden"); now("vaultwarden") != version["vaultwarden"] || rec.Result != UpdateFailed ||
+		rec.Error != "the backup before updating didn't include all of Vaultwarden, so Roostack hasn't updated it: vaultwarden's database couldn't be copied" {
+		t.Fatalf("its own backup failed: %s %+v", now("vaultwarden"), rec)
+	}
+
+	// At night, neither.
+	m.SetUpdatePolicy(ctx, "vaultwarden", "all")
+	since := time.Now().Add(-time.Second)
+	if err := m.UpdateTonight(ctx, []UpdateChoice{{Service: "vaultwarden", To: to}}, "bob"); err != nil {
+		t.Fatal(err)
+	}
+	backups.Submit()
+	m.AutoUpdate(ctx, since)
+	waitUpdated(t, m, "vaultwarden")
+	if now("vaultwarden") != version["vaultwarden"] || len(m.UpdatesTonight(ctx)) != 1 {
+		t.Fatalf("at night: %s, still chosen %v", now("vaultwarden"), m.UpdatesTonight(ctx))
+	}
+
+	// The other service's failed: updated at night.
+	backups.failFor("stirling-pdf", "vaultwarden")
+	since = time.Now().Add(-time.Second)
+	backups.Submit()
+	m.AutoUpdate(ctx, since)
+	waitUpdated(t, m, "vaultwarden")
+	if now("vaultwarden") != to {
+		t.Fatalf("another's failed, at night: %s %+v", now("vaultwarden"), m.LastUpdate(ctx, "vaultwarden"))
+	}
+
+	// In a batch: Stirling-PDF goes first, and its backup didn't work for
+	// Vaultwarden, which makes its own and is refused.
+	version["vaultwarden"] = to
+	vw, sp := offer("vaultwarden", "91"), offer("stirling-pdf", "90")
+	backups.failFor("vaultwarden", "stirling-pdf")
+	runs := backups.runs
+	if err := m.UpdateServices(ctx, []UpdateChoice{{Service: "vaultwarden", To: vw}, {Service: "stirling-pdf", To: sp}}, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	waitUpdated(t, m, "stirling-pdf")
+	waitUpdated(t, m, "vaultwarden")
+	if rec := m.LastUpdate(ctx, "stirling-pdf"); now("stirling-pdf") != sp || rec.Backup.IsZero() {
+		t.Errorf("another's failed: %s %+v", now("stirling-pdf"), rec)
+	}
+	if now("vaultwarden") != to || backups.runs != runs+2 {
+		t.Errorf("its own failed, in a batch: %s, %d backups", now("vaultwarden"), backups.runs-runs)
+	}
+
+	// Anyway: only for what was refused, without another backup, and just
+	// this once.
+	rec := m.LastUpdate(ctx, "vaultwarden")
+	if !rec.NotCovered || rec.Result != UpdateFailed {
+		t.Fatalf("refused for want of a backup: %+v", rec)
+	}
+	wantFormError(t, m.UpdateAnyway(ctx, "vaultwarden", to, "alice", false), "Choose Update now first")
+	wantFormError(t, m.UpdateAnyway(ctx, "stirling-pdf", sp, "alice", false), "Choose Update now first")
+	runs = backups.runs
+	if err := m.UpdateAnyway(ctx, "vaultwarden", vw, "alice", false); err != nil {
+		t.Fatal(err)
+	}
+	waitUpdated(t, m, "vaultwarden")
+	if rec := m.LastUpdate(ctx, "vaultwarden"); now("vaultwarden") != vw || backups.runs != runs || rec.Result != UpdateDone ||
+		rec.By != "alice" || rec.Automatic || rec.NotCovered || !rec.Backup.IsZero() {
+		t.Errorf("anyway: %s, %d backups, %+v", now("vaultwarden"), backups.runs-runs, rec)
+	}
+	wantFormError(t, m.UpdateAnyway(ctx, "vaultwarden", vw, "alice", false), "Choose Update now first")
 }
 
 // A failed update stays news while its version is on offer; a newer

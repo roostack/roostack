@@ -61,6 +61,7 @@ type fakeManager struct {
 	fakeHolds
 	fakeServiceUpdates
 	fakeJunk
+	fakeDates
 	fakeDataImports
 	fakeNode
 
@@ -186,6 +187,7 @@ type fakeCatalog struct {
 	added        [][]byte
 	removedLocal []string
 	removed      []string
+	removeErr    error
 	failWith     error
 
 	ports   []manager.PortStatus
@@ -384,6 +386,9 @@ func (f *fakeCatalog) SetOff(_ context.Context, name string, off bool, by string
 }
 
 func (f *fakeCatalog) Remove(_ context.Context, name string) error {
+	if f.removeErr != nil {
+		return f.removeErr
+	}
 	f.removed = append(f.removed, name)
 	return nil
 }
@@ -641,34 +646,10 @@ type fakeBackupPlan struct {
 
 	// Main backups lost with a removed server, by server (plan_test.go).
 	lostMain map[string]store.LostBackup
-
-	// Rolling backups back: "check|run server ref time" (plan_test.go);
-	// rollbackPlan is the latest check, rollbackErr fails them.
-	rollbacks    []string
-	rollbackPlan *manager.RollbackPlan
-	rollbackErr  error
 }
 
 // fakeMainRepo is the main backup's repository, unless a test sets one.
 const fakeMainRepo = "rest:http://100.96.0.1:8000/x"
-
-func (f *fakeBackupPlan) rollback(step, serverID, ref string, before time.Time) error {
-	if f.rollbackErr != nil {
-		return f.rollbackErr
-	}
-	f.rollbacks = append(f.rollbacks, strings.Join([]string{step, serverID, ref, before.Format("2006-01-02T15:04")}, " "))
-	return nil
-}
-
-func (f *fakeBackupPlan) CheckRollback(_ context.Context, serverID, ref string, before time.Time) error {
-	return f.rollback("check", serverID, ref, before)
-}
-
-func (f *fakeBackupPlan) RollBack(_ context.Context, serverID, ref string, before time.Time) error {
-	return f.rollback("run", serverID, ref, before)
-}
-
-func (f *fakeBackupPlan) RollbackChecked(string, string) *manager.RollbackPlan { return f.rollbackPlan }
 
 func (f *fakeBackupPlan) LostMainBackup(_ context.Context, serverID string) (store.LostBackup, bool) {
 	l, ok := f.lostMain[serverID]
@@ -1031,9 +1012,9 @@ func (f *fakePublic) SetPublic(_ context.Context, name string, req manager.Publi
 		return &usererr.Error{Msg: "Tick the box to confirm you understand why this address isn't safe to make public."}
 	}
 	f.publicReqs = append(f.publicReqs, req)
-	f.access[0].Public = req.Public
-	for i, pp := range f.access[0].PrivatePaths {
-		f.access[0].PrivatePaths[i].Open = req.Public && slices.Contains(req.OpenPaths, pp.Path)
+	access[0].Public = req.Public
+	for i, pp := range access[0].PrivatePaths {
+		access[0].PrivatePaths[i].Open = req.Public && slices.Contains(req.OpenPaths, pp.Path)
 	}
 	return nil
 }
@@ -1214,6 +1195,7 @@ func (f *fakeHolds) PutBackHeld(_ context.Context, name string) error {
 	return nil
 }
 
+func (f *fakeHolds) CutShorts(context.Context) map[string]manager.CutShort { return nil }
 func (f *fakeHolds) FailedMoves(context.Context) map[string]manager.FailedMove {
 	return f.failedMoves
 }
@@ -1245,6 +1227,10 @@ func (f *fakeServiceUpdates) UpdateService(_ context.Context, name, to, by strin
 	}
 	f.svcUpdated = append(f.svcUpdated, name+" "+to+" by "+by)
 	return nil
+}
+
+func (f *fakeServiceUpdates) UpdateAnyway(ctx context.Context, name, to, by string, acceptRisks bool) error {
+	return f.UpdateService(ctx, name, to, by+", anyway", acceptRisks)
 }
 
 func (f *fakeServiceUpdates) UpdateServices(_ context.Context, choices []manager.UpdateChoice, by string) error {
@@ -1301,6 +1287,23 @@ func (f *fakeServiceUpdates) SetUpdatePolicy(_ context.Context, name, policy str
 	}
 	f.policies[name] = policy
 	return nil
+}
+
+// fakeDates is backups whose dates make no sense (backupdates_test.go).
+type fakeDates struct {
+	wrongDates []manager.WrongDates
+}
+
+func (f *fakeDates) WrongDates(context.Context) []manager.WrongDates { return f.wrongDates }
+
+func (f *fakeDates) AcceptDates(_ context.Context, repository string) error {
+	for i, d := range f.wrongDates {
+		if d.Repository == repository {
+			f.wrongDates = append(f.wrongDates[:i:i], f.wrongDates[i+1:]...)
+			return nil
+		}
+	}
+	return manager.ErrNotFound
 }
 
 // fakeJunk is files found in backups and couldn't be read (junk_test.go).
@@ -1836,15 +1839,20 @@ func (f *fakeRestores) PutBack(_ context.Context, _, p string) error {
 type fakeSSO struct {
 	on  map[string]bool
 	why string
+	// public: existing-nas is public.
+	public bool
 	// start is where each app starts signing in through the lab.
 	start map[string]string
 }
 
 func (f *fakeSSO) SSOAvailable(string) (bool, string) { return f.why == "", f.why }
 
-func (f *fakeSSO) SetSSO(_ context.Context, name string, on bool) error {
+func (f *fakeSSO) SetSSO(_ context.Context, name string, on, acceptSeenAsHome bool) error {
 	if on && f.why != "" {
 		return &usererr.Error{Msg: f.why}
+	}
+	if !on && name == "existing-nas" && f.public && !acceptSeenAsHome {
+		return usererr.New("Tick the box to confirm you've checked NAS.")
 	}
 	f.on[name] = on
 	return nil
@@ -1860,7 +1868,7 @@ func (f *fakeSSO) SSOOff(name string) string {
 func (f *fakeSSO) SSOClients() []sso.Client {
 	var out []sso.Client
 	if f.on["existing-nas"] {
-		out = append(out, sso.Client{ID: "existing-nas", Title: "NAS"})
+		out = append(out, sso.Client{ID: "existing-nas", Title: "NAS", Public: f.public})
 	}
 	if f.on["mealie"] {
 		out = append(out, sso.Client{ID: "mealie", Title: "Mealie", RedirectURIs: []string{"https://recipes.lab.example.com/login"}})

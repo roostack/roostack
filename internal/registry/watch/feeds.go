@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -226,56 +228,68 @@ func (f Feeds) VPatches(ctx context.Context) (map[string]VPatch, error) {
 
 // OSVQuery asks OSV which known vulnerabilities affect each package URL
 // with its version (pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1),
-// a thousand at a time: their IDs, by package URL.
+// a thousand at a time: their IDs, by package URL. An answer with more than
+// OSV gives at once (an old Chromium has thousands) is asked for page by
+// page.
 func (f Feeds) OSVQuery(ctx context.Context, purls []string) (map[string][]string, error) {
+	type query struct {
+		Package struct {
+			Purl string `json:"purl"`
+		} `json:"package"`
+		PageToken string `json:"page_token,omitempty"`
+	}
+	var ask []query
+	for _, p := range purls {
+		var q query
+		q.Package.Purl = p
+		ask = append(ask, q)
+	}
 	out := map[string][]string{}
-	for len(purls) > 0 {
-		n := min(len(purls), 1000)
-		type query struct {
-			Package struct {
-				Purl string `json:"purl"`
-			} `json:"package"`
-		}
-		var req struct {
+	for len(ask) > 0 {
+		n := min(len(ask), 1000)
+		req := struct {
 			Queries []query `json:"queries"`
-		}
-		for _, p := range purls[:n] {
-			var q query
-			q.Package.Purl = p
-			req.Queries = append(req.Queries, q)
-		}
+		}{ask[:n]}
 		var resp struct {
 			Results []struct {
 				Vulns []struct {
 					ID string `json:"id"`
 				} `json:"vulns"`
+				NextPageToken string `json:"next_page_token"`
 			} `json:"results"`
 		}
 		if err := f.do(ctx, http.MethodPost, f.OSVAPI+"/v1/querybatch", req, &resp); err != nil {
 			return out, err
 		}
+		var more []query
 		for i, r := range resp.Results {
+			if i >= n {
+				break
+			}
+			q := ask[i]
 			for _, v := range r.Vulns {
-				if i < n {
-					out[purls[i]] = append(out[purls[i]], v.ID)
-				}
+				out[q.Package.Purl] = append(out[q.Package.Purl], v.ID)
+			}
+			if r.NextPageToken != "" && r.NextPageToken != q.PageToken {
+				q.PageToken = r.NextPageToken
+				more = append(more, q)
 			}
 		}
-		purls = purls[n:]
+		ask = append(ask[n:], more...)
 	}
 	return out, nil
 }
 
 // OSVVuln is a vulnerability's record in OSV, as the watcher needs it.
 type OSVVuln struct {
-	ID       string   `json:"id"`
-	Summary  string   `json:"summary"`
-	Details  string   `json:"details"`
-	Aliases  []string `json:"aliases"`
-	Severity []struct {
-		Type  string `json:"type"`
-		Score string `json:"score"`
-	} `json:"severity"`
+	ID      string   `json:"id"`
+	Summary string   `json:"summary"`
+	Details string   `json:"details"`
+	Aliases []string `json:"aliases"`
+	// Upstream are the problems a distribution's record is about (Debian's
+	// and Ubuntu's name their CVE here, not in aliases).
+	Upstream         []string      `json:"upstream"`
+	Severity         []OSVSeverity `json:"severity"`
 	DatabaseSpecific struct {
 		Severity string `json:"severity"`
 	} `json:"database_specific"`
@@ -287,12 +301,82 @@ type OSVVuln struct {
 		Ranges []struct {
 			Events []map[string]string `json:"events"`
 		} `json:"ranges"`
+		// Some records (Bitnami's) give the severity here.
+		Severity []OSVSeverity `json:"severity"`
 	} `json:"affected"`
 	References []struct {
 		URL string `json:"url"`
 	} `json:"references"`
 	Published time.Time `json:"published"`
 	Withdrawn time.Time `json:"withdrawn"`
+}
+
+// OSVSeverity is a CVSS vector in an OSV record.
+type OSVSeverity struct {
+	Type  string `json:"type"`
+	Score string `json:"score"`
+}
+
+// CVSS is the record's vector: the one that says the most people could
+// use it, when there are several.
+func (v *OSVVuln) CVSS() CVSS {
+	all := slices.Clone(v.Severity)
+	for _, a := range v.Affected {
+		all = append(all, a.Severity...)
+	}
+	var best CVSS
+	for _, s := range all {
+		if !strings.HasPrefix(s.Type, "CVSS") {
+			continue
+		}
+		c := ParseCVSS(s.Score, 0)
+		if best == (CVSS{}) || c.Serious() && !best.Serious() || c.Anyone() && !best.Anyone() {
+			best = c
+		}
+		best.Exploit = best.Exploit || c.Exploit
+	}
+	return best
+}
+
+// CVEs are the CVE IDs a record is about.
+func (v *OSVVuln) CVEs() []string {
+	out := recordCVEs(v.ID)
+	for _, id := range slices.Concat(v.Aliases, v.Upstream) {
+		if cveRe.MatchString(id) && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+var (
+	distroCVERe  = regexp.MustCompile(`^(?:[A-Z]+-)?(CVE-[0-9]{4}-[0-9]{4,})$`)
+	bitnamiCVERe = regexp.MustCompile(`^BIT-.+-([0-9]{4}-[0-9]{4,})$`)
+)
+
+// recordCVEs is the CVE a record's own ID names, if it does
+// (DEBIAN-CVE-2026-125350, BIT-php-2026-109618).
+func recordCVEs(id string) []string {
+	if m := distroCVERe.FindStringSubmatch(id); m != nil {
+		return []string{m[1]}
+	}
+	if m := bitnamiCVERe.FindStringSubmatch(id); m != nil {
+		return []string{"CVE-" + m[1]}
+	}
+	return nil
+}
+
+// exploitHosts are where ready-made exploits are published, as records'
+// references link to them.
+var exploitHosts = []string{"exploit-db.com/exploits", "github.com/rapid7/metasploit-framework", "packetstorm", "github.com/projectdiscovery/nuclei-templates"}
+
+// PublicExploit says whether the record links to a ready-made exploit.
+func (v *OSVVuln) PublicExploit() bool {
+	return slices.ContainsFunc(v.References, func(r struct {
+		URL string `json:"url"`
+	}) bool {
+		return slices.ContainsFunc(exploitHosts, func(h string) bool { return strings.Contains(r.URL, h) })
+	})
 }
 
 // OSVVuln reads one vulnerability's record.

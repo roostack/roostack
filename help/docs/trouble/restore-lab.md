@@ -46,8 +46,8 @@ You need:
    choose.
 
 Roostack will put everything back, then restart as your lab. Keep the page
-open: it will move on to the login page when it's done. Large backups can
-take a while. Log in as before.
+open: it will move on to the sign-in page when it's done. Large backups can
+take a while. Sign in as before.
 
 After that, Roostack will set your services up again and put their
 databases back, and the home page will say so while it's happening. Each

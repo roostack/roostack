@@ -97,13 +97,14 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 	// Files the controller found in backups and couldn't read (junk.go).
 	if owner {
 		lab.junk(ctx, &l)
+		lab.wrongDates(ctx, &l)
 	}
 	// Another lab that stopped storing this lab's backups (it said so).
 	if owner {
 		for _, e := range lab.Manager.EndingStorages(ctx) {
 			l.add(Item{Key: "ending-storage:" + e.HostName, Level: Warning,
-				Text: e.HostName + " has stopped storing your backups. What's there will be deleted on " +
-					e.DeleteOn.Local().Format("2 January") + ": send them somewhere else.",
+				Text: e.HostName + " has stopped storing your backups, and will delete them on " +
+					e.DeleteOn.Local().Format("2 January") + ". Choose another place for them.",
 				Link: "/backups#destination", LinkText: "Choose where backups go"})
 		}
 		// Another lab moving this lab's backups to a new server of its
@@ -112,12 +113,12 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 		for _, mv := range lab.Manager.MovingStorages(ctx) {
 			if mv.Moved.IsZero() {
 				l.add(Item{Key: "moving-storage:" + mv.HostName, Level: Warning,
-					Text: mv.HostName + " is moving your backups to a new server. Your backups there will carry on as usual, " +
-						"and Roostack will switch to the new server by itself once they've moved."})
+					Text: mv.HostName + " is moving your backups to a new server. They'll continue as usual, " +
+						"and Roostack will switch to the new server once they've moved."})
 				continue
 			}
 			l.add(Item{Key: "moved-storage:" + mv.HostName, Level: Info,
-				Text: "Your backups at " + mv.HostName + " are on its new server now: Roostack switched to it (" + mv.Endpoint + ")."})
+				Text: "Your backups at " + mv.HostName + " have moved to its new server (" + mv.Endpoint + ")."})
 		}
 	}
 	if owner {
@@ -193,7 +194,7 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 			switch st := mc.Status; {
 			case st.Running:
 				l.add(Item{Key: "applying:" + mc.ID, Level: Info,
-					Text: "Applying changes" + on + "… Downloading a new service can take a few minutes.",
+					Text: "Applying changes" + on + "… A new service can take a few minutes to download.",
 					Link: "/servers#changes-" + mc.ID, LinkText: "See what it's doing"})
 			case errors.Is(st.LastErr, node.ErrUnreachable):
 				// Its own item, in words that don't change with each attempt's
@@ -313,7 +314,7 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 			// Public access paused (SPEC.md §6.16).
 			pp, err := lab.Manager.PublicPauses()
 			if err == nil {
-				for _, it := range pauseItems(pp, owner) {
+				for _, it := range pauseItems(pp, owner, lab.onInternet()) {
 					l.add(it)
 				}
 			}
@@ -434,8 +435,8 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 		st := lab.DNS.Status()
 		if len(st.NotDeleted) > 0 {
 			l.add(Item{Key: "dns-not-deleted", Level: Warning,
-				Text: "Roostack couldn't delete the DNS record of an address that isn't public any more, so it still " +
-					"points at your home. Roostack will keep trying.",
+				Text: "Roostack couldn't delete the DNS record of an address that's no longer public. It still " +
+					"points at your lab, and Roostack will keep trying.",
 				Link: "/settings/public#not-deleted", LinkText: "View"})
 		}
 		switch o := st.Old; {
@@ -468,9 +469,18 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 	}
 
 	if u.TOTPSecret == "" && !owner {
-		l.add(Item{Key: "two-factor", Level: Info,
-			Text: "Protect your account with two-factor authentication.",
-			Link: "/account/2fa", LinkText: "Turn it on"})
+		switch {
+		case u.Passkeys == 0:
+			l.add(Item{Key: "two-factor", Level: Info,
+				Text: "Protect your account with two-factor authentication.",
+				Link: "/account/two-factor", LinkText: "Turn it on"})
+		case !admin || !lab.pagesPublic():
+			// Only someone who must use two-factor (Admins, while Roostack's
+			// pages are public) is asked for their passkey after the password.
+			l.add(Item{Key: "two-factor", Level: Info,
+				Text: "Your password alone still signs you in: add an authenticator app, and Roostack will ask for a code too.",
+				Link: "/account/two-factor", LinkText: "Add one"})
+		}
 	}
 	return l
 }
@@ -507,6 +517,14 @@ func (lab *Lab) backups(ctx context.Context, m Server, n Node, owner bool, l *Li
 			Link: link, LinkText: "What to do"})
 		return
 	}
+	// Without email, nobody hears of a failed backup unless they look, so
+	// Owners are told once there's a backup to fail. Choosing to go without
+	// email ends it.
+	if owner && m.This && lab.NoEmail && st.LastOK != nil {
+		l.add(Item{Key: "no-email", Level: Info,
+			Text: "Email isn't set up, so you'll only hear about a failed backup or another problem if you look here.",
+			Link: "/settings/email", LinkText: "Set up email"})
+	}
 	// The main backup's server left the lab: its nightly backups there
 	// fail until it has a new place, so say why at once rather than each
 	// failure.
@@ -540,7 +558,7 @@ func (lab *Lab) backups(ctx context.Context, m Server, n Node, owner bool, l *Li
 	case lost:
 	case st.Last != nil && !st.Last.OK:
 		l.add(Item{Key: "backup-failed:" + m.ID, Level: Problem,
-			Text: "The last backup" + m.on() + " didn't finish: " + words.FirstLine(st.Last.Error) + RetryText(st.Retry),
+			Text: "The last backup" + m.on() + " had a problem: " + words.FirstLine(st.Last.Error) + RetryText(st.Retry),
 			Link: link, LinkText: "View backups"})
 	}
 	// Extra copies (a first one is made with the next backup).
@@ -550,7 +568,7 @@ func (lab *Lab) backups(ctx context.Context, m Server, n Node, owner bool, l *Li
 		case c.Last != nil && !c.Last.OK && retrySoon(c.Retry):
 		case c.Last != nil && !c.Last.OK:
 			l.add(Item{Key: "copy-failed:" + m.ID + ":" + c.Name, Level: Warning,
-				Text: "The last copy of backups" + m.on() + " to " + c.Title + " didn't finish: " + words.FirstLine(c.Last.Error) + RetryText(c.Retry),
+				Text: "The last copy of backups" + m.on() + " to " + c.Title + " had a problem: " + words.FirstLine(c.Last.Error) + RetryText(c.Retry),
 				Link: link, LinkText: "View backups"})
 		case c.LastOK != nil && manager.BackupStale(c.LastOK.Finished):
 			l.add(Item{Key: "copy-stale:" + m.ID + ":" + c.Name, Level: Warning,
@@ -579,7 +597,7 @@ func (lab *Lab) backups(ctx context.Context, m Server, n Node, owner bool, l *Li
 			where = m.Name
 		}
 		l.add(Item{Key: "backup-local-only:" + m.ID, Level: Warning,
-			Text: "Backups are only stored on " + where + ". Add a copy somewhere else to protect " +
+			Text: "Backups are only stored on " + where + ". Add one somewhere else to protect " +
 				"against theft, fire, or a failed disk.",
 			Link: link, LinkText: "Improve backups"})
 	}
@@ -595,7 +613,7 @@ func (lab *Lab) hostUpdates(ctx context.Context, m Server, n Node, l *List) {
 	if c, ok := lab.HostChecks.Get(ctx, m.ID, u); ok && c.Any() && !c.Known {
 		l.add(Item{Key: "host-changes:" + m.ID, Level: Warning,
 			Text: "Changes Roostack didn't make" + m.on() + ": " + hostChangesText(c) +
-				". They can stop updates or the firewall from working as Roostack expects.",
+				". They can stop updates or the firewall working.",
 			Link: m.updates() + "#host-changes", LinkText: "See the changes"})
 	}
 	if last, err := u.Last(ctx); err == nil && last != nil && !last.OK {
@@ -775,7 +793,7 @@ func (lab *Lab) registry(l *List) {
 	text := "Roostack can't get the list of services from the service registry, so you can't install services."
 	if st.Serial != 0 {
 		text = "Roostack's list of services is from " + words.When(st.Date) +
-			": it hasn't been able to get a newer one, so it doesn't know of fixes or withdrawn versions since."
+			". It can't get a newer one, so it may be missing fixes and warnings."
 	}
 	l.add(Item{Key: "registry-stale", Level: Warning, Text: text, Link: "/settings/updates#registry", LinkText: "See why"})
 }

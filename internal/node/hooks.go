@@ -199,7 +199,7 @@ func (n *Local) runPendingHooks(ctx context.Context) {
 	n.mu.Unlock()
 	for _, s := range services {
 		name := s.Name()
-		if v, err := n.State.Setting(ctx, hookKey(name)); err != nil || v != hookPending {
+		if v, err := n.State.Setting(ctx, hookKey(name)); err != nil || v != hookPending || n.didntStart(name) {
 			continue
 		}
 		hctx, cancel := context.WithCancelCause(ctx)

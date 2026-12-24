@@ -49,7 +49,7 @@ var ErrServerInLab = errors.New("a server with this ID is already in the lab")
 type ServerInLabError struct{ ID, Name string }
 
 func (e *ServerInLabError) Error() string {
-	return fmt.Sprintf("%s (%s) is already in the lab with this server's ID. Remove %s on Settings → Servers, then join again with this code.",
+	return fmt.Sprintf("%s (%s) is already in the lab with this server's ID. Remove %s on the Servers page, then join again with this code.",
 		e.Name, e.ID, e.Name)
 }
 

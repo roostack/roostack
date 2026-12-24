@@ -145,7 +145,6 @@ func (s *Server) serverRoutes(mux *http.ServeMux) {
 		"POST " + p + "/backups/plan/remove":   s.planRemoveSubmit,
 		"POST " + p + "/backups/plan/key":      s.planKeySubmit,
 		// Rolling a backup back (SPEC.md §10.10).
-		"POST " + p + "/backups/plan/rollback": s.planRollbackSubmit,
 	} {
 		mux.Handle(route, s.requireOwner(func(w http.ResponseWriter, r *http.Request) {
 			n := s.serverOf(r)
@@ -211,8 +210,7 @@ func (s *Server) serverViews(r *http.Request) []serverView {
 	var wg sync.WaitGroup
 	for i, mc := range servers {
 		wg.Go(func() {
-			v := serverView{Server: mc, Reachable: mc.This || mc.Status.LastErr == nil ||
-				!strings.HasPrefix(mc.Status.LastErr.Error(), "Roostack can't reach")}
+			v := serverView{Server: mc, Reachable: mc.This || !mc.Unreached()}
 			n := s.Manager.NodeByID(mc.ID)
 			if n != nil && v.Reachable {
 				if b := n.Backups(); b != nil {

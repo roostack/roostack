@@ -20,6 +20,9 @@ type ServiceUpdates interface {
 	// background; by is who asked. acceptRisks: the Owner accepted what a
 	// newer version of their own package asks for.
 	UpdateService(ctx context.Context, name, to, by string, acceptRisks bool) error
+	// UpdateAnyway is UpdateService without a backup, once the one before
+	// the update didn't include all of the service.
+	UpdateAnyway(ctx context.Context, name, to, by string, acceptRisks bool) error
 	// Updating is a service's update queued or in progress (nil if none).
 	Updating(name string) *manager.ServiceUpdate
 	// LastUpdate is a service's last update (nil if none).
@@ -97,7 +100,11 @@ func (s *Server) updateSubmit(w http.ResponseWriter, r *http.Request) {
 	// Only the Owner accepts what a package of their own asks for, as when
 	// installing (SPEC.md §8.3.4).
 	accept := r.FormValue("accept_risks") == "on" && auth.Can(currentUser(r).Role, auth.ManageHost)
-	err := s.Manager.UpdateService(r.Context(), name, to, currentUser(r).Username, accept)
+	update, anyway := s.Manager.UpdateService, r.FormValue("anyway") == "on"
+	if anyway {
+		update = s.Manager.UpdateAnyway
+	}
+	err := update(r.Context(), name, to, currentUser(r).Username, accept)
 	if errors.Is(err, manager.ErrNotFound) {
 		http.NotFound(w, r)
 		return
@@ -113,6 +120,9 @@ func (s *Server) updateSubmit(w http.ResponseWriter, r *http.Request) {
 	detail := "update " + name + " to " + to
 	if accept {
 		detail += ", accepting what the Owner's own package asks for" // SPEC.md §8.3.4
+	}
+	if anyway {
+		detail += " anyway, without a good backup of its data"
 	}
 	s.Store.Audit(r.Context(), currentUser(r), "services", detail)
 	redirect(w, r, "/services/"+name+"#update")

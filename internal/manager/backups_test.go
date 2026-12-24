@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,8 @@ import (
 	"roostack.cloud/roostack/internal/b2/b2test"
 	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/backup/restictest"
+	"roostack.cloud/roostack/internal/cloud"
+	"roostack.cloud/roostack/internal/cloud/cloudtest"
 	"roostack.cloud/roostack/internal/destination"
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/maintenance"
@@ -357,7 +360,7 @@ func TestRemovedGuestGrace(t *testing.T) {
 	host.Hub = &labnet.GuestHub{LabName: func() string { return "nuc's lab" }, Store: st, Agent: host.GuestLinkAgent(), Log: m.Log, Now: time.Now}
 	ctx := context.Background()
 	// The vps offers the storage.
-	if err := host.SetGuestServer(ctx, "n-0000000002"); err != nil || host.HostsGuests(ctx) {
+	if err := host.SetGuestServer(ctx, "n-0000000002"); err != nil || host.GuestServer(ctx) != "n-0000000002" {
 		t.Fatal(err)
 	}
 	inv, err := host.Hub.NewInvite(ctx, "Sam's lab", 10<<30, "203.0.113.7:51821")
@@ -419,7 +422,7 @@ func TestRemovedGuestGrace(t *testing.T) {
 	if guests, _ := st.Guests(ctx, time.Now()); len(guests) != 0 || peers() != 0 {
 		t.Errorf("gone: %+v peers %d", guests, peers())
 	}
-	if err := host.SetGuestServer(ctx, "n-0000000001"); err != nil || !host.HostsGuests(ctx) {
+	if err := host.SetGuestServer(ctx, "n-0000000001"); err != nil || host.GuestServer(ctx) != "n-0000000001" {
 		t.Errorf("with nobody storing, storage can move back: %v", err)
 	}
 	if err := host.DeleteRemovedGuest(ctx, g.ID); !errors.Is(err, ErrNotFound) {
@@ -538,7 +541,7 @@ func TestPruneRetriesLocked(t *testing.T) {
 	locked := filepath.Join(dir, "locked-restic")
 	os.WriteFile(locked, []byte("#!/bin/sh\nexit 11\n"), 0o755)
 	fine := filepath.Join(dir, "fine-restic")
-	os.WriteFile(fine, []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	os.WriteFile(fine, []byte("#!/bin/sh\necho '[]'\n"), 0o755)
 	var ran []string
 	m.OpenRepo = func(url string, _ []string) *backup.Repo {
 		ran = append(ran, filepath.Base(url))
@@ -612,6 +615,22 @@ func (f *fakeCloudBackup) StorageKeys(_ context.Context, req cloudapi.StorageReq
 
 func (f *fakeCloudBackup) StorageUsage(context.Context) (cloudapi.StorageUsage, error) {
 	return cloudapi.StorageUsage{QuotaBytes: f.quota, UsedBytes: 120_000_000_000, AccountUsedBytes: f.accountUsed}, nil
+}
+
+// A lab that isn't linked to Roostack Cloud is told so, by the client that
+// serves it, rather than that its account has no storage.
+func TestCloudBackupUnlinked(t *testing.T) {
+	t.Parallel()
+	_, cfg := cloudtest.Start(t)
+	link, err := cloud.New(t.TempDir(), cfg, "test", func() string { return "" }, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := newManager(t)
+	m.CloudBackup = link
+	if off := m.CloudBackupOff(context.Background()); off != CloudOffUnlinked {
+		t.Errorf("not linked: %q", off)
+	}
 }
 
 // Roostack Cloud backup as a destination (SPEC.md §6.9): offered only with

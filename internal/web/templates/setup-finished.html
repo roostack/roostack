@@ -11,7 +11,7 @@
     leave it open:</p>
   <pre class="output">ssh -L 8480:127.0.0.1:8480 you@{{or .ServerAddr "your-server"}}</pre>
   <p>(with your own username on the server instead of <code>you</code>), then open <a href="http://127.0.0.1:8480">http://127.0.0.1:8480</a>
-    and log in. Setup will continue where you left it.</p>
+    and sign in. Setup will continue where you left it.</p>
   {{else if .Address}}
   <p>From now on, open Roostack at <a href="{{.Address}}">{{.Address}}</a>. Bookmark it.</p>
   <p class="hint">Roostack is starting there with your new settings. The first time, getting its certificate can take a minute or
@@ -23,6 +23,15 @@
   <pre class="output">ssh -L 8480:127.0.0.1:8480 you@{{or .ServerAddr "your-server"}}</pre>
   <p>(with your own username on the server instead of <code>you</code>), then open <a href="http://127.0.0.1:8480">http://127.0.0.1:8480</a>.
     Once your lab has an address, you'll open Roostack there instead.</p>
+  {{end}}
+  {{/* A link, not a form: these pages are closing, so it's chosen on
+       Settings → Email, signed in. */}}
+  {{if .OfferCloudEmail}}
+  <h2>Hear about problems by email</h2>
+  <p>Roostack can't email you yet, such as when a backup fails. Your lab is linked to Roostack Cloud, which can send its email.</p>
+  <p class="hint">{{template "email-via-cloud"}}</p>
+  <p><a class="button secondary" href="{{or .Address "http://127.0.0.1:8480"}}/settings/email?via=cloud">Email me through Roostack Cloud…</a></p>
+  <p class="hint">You'll sign in, then choose Save.</p>
   {{end}}
   <p class="hint">This setup page, <code>https://{{.Host}}</code>, has closed for good, and its certificate is deleted: reloading this page won't work.</p>
 </section>

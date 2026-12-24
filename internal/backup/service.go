@@ -4,13 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"roostack.cloud/roostack/internal/activity"
+	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/maintenance"
 	"roostack.cloud/roostack/internal/store"
+	"roostack.cloud/roostack/internal/trust"
 )
 
 // ErrAlreadyQueued means a backup is already running or waiting to run.
@@ -133,39 +139,122 @@ func RunRecord(repository string, start time.Time, sum *Summary, err error) stor
 	return run
 }
 
+// MaintenanceJobName is MaintenanceJob's name (used to resume it after a
+// reboot interrupts it).
+const MaintenanceJobName = "backup maintenance"
+
 // MaintenanceJob prunes old snapshots and checks a sample of the stored
-// data (SPEC.md §6.9), weekly.
+// data (SPEC.md §6.9), weekly. A waiting reboot may interrupt the check,
+// which only reads; the job then runs again after it.
 func (s *Service) MaintenanceJob() maintenance.Job {
 	return maintenance.Job{
-		Name: "backup maintenance",
-		Run: func(ctx context.Context, h *maintenance.Handle) (err error) {
-			act := s.Activity.Start(activity.Backup, "Backup maintenance")
-			defer func() { act.Finish(err) }()
-			if s.PrunedElsewhere {
-				act.Step("Not removing old backups here: the controller will do that")
-			} else {
-				act.Step("Removing old backups (keeping 7 daily, 4 weekly, and 6 monthly)")
-				if err := s.Deps.Repo.Forget(ctx, DefaultRetention); err != nil {
-					return err
-				}
-				for _, c := range s.Deps.Copies {
-					if err := c.Repo.Forget(ctx, DefaultRetention); err != nil {
-						return fmt.Errorf("the copy at %s: %w", c.Title, err)
-					}
-				}
-			}
-			act.Step("Checking a sample (5%%) of the stored backups can be read")
-			if err := s.Deps.Repo.Check(ctx, "5%"); err != nil {
-				return err
-			}
-			for _, c := range s.Deps.Copies {
-				act.Step("Checking a sample of the copy at %s", c.Title)
-				if err := c.Repo.Check(ctx, "5%"); err != nil {
-					return fmt.Errorf("the copy at %s: %w", c.Title, err)
-				}
-			}
-			return nil
+		Name:      MaintenanceJobName,
+		Resumable: true,
+		Run: func(ctx context.Context, h *maintenance.Handle) error {
+			return s.maintain(ctx, h)
 		},
+	}
+}
+
+// maintain is MaintenanceJob's work.
+func (s *Service) maintain(ctx context.Context, r Reporter) (err error) {
+	act := s.Activity.Start(activity.Backup, "Backup maintenance")
+	defer func() {
+		if ctx.Err() != nil && err != nil {
+			act.Printf("Paused for a restart: Roostack will check the backups again afterwards.")
+		}
+		act.Finish(err)
+	}()
+	// Stale locks first: a backup, prune or check that was killed leaves
+	// one, and it blocks both steps below.
+	clearLocks(ctx, s.Deps.Repo, act)
+	for _, c := range s.Deps.Copies {
+		clearLocks(ctx, c.Repo, act)
+	}
+	if s.PrunedElsewhere {
+		act.Step("Not removing old backups here: the controller will do that")
+	} else {
+		act.Step("Removing old backups (keeping 7 daily, 4 weekly, and 6 monthly)")
+		n, err := s.Deps.Repo.Forget(ctx, DefaultRetention)
+		if n > 0 || err == nil {
+			act.Printf("%s", RemovedText(n))
+		}
+		if err != nil {
+			return err
+		}
+		for _, c := range s.Deps.Copies {
+			n, err := c.Repo.Forget(ctx, DefaultRetention)
+			if n > 0 || err == nil {
+				act.Printf("At %s: %s", c.Title, RemovedText(n))
+			}
+			if err != nil {
+				return fmt.Errorf("the copy at %s: %w", c.Title, err)
+			}
+		}
+	}
+	// Reading can stop at any point: a reboot that's waiting may go ahead.
+	r.SetInterruptible(true)
+	subset, sample := readBack(s.Deps.Repo.URL)
+	act.Step("Checking %s of the stored backups can be read", sample)
+	if err := s.Deps.Repo.Check(ctx, subset); err != nil {
+		return err
+	}
+	for _, c := range s.Deps.Copies {
+		subset, sample := readBack(c.Repo.URL)
+		act.Step("Checking %s of the copy at %s", sample, c.Title)
+		if err := c.Repo.Check(ctx, subset); err != nil {
+			return fmt.Errorf("the copy at %s: %w", c.Title, err)
+		}
+	}
+	return nil
+}
+
+// readOnDisk and readRemote are how much of a repository the weekly check
+// reads back. One on a disk of the lab's costs nothing but time; from
+// anywhere else, a share of a big one would be a long and perhaps
+// expensive download every week.
+const (
+	readOnDisk = "5%"
+	readRemote = "1G"
+)
+
+// readBack is how much of a repository the weekly check reads back
+// (Repo.Check's subset), and that for people.
+func readBack(repo string) (subset, title string) {
+	if onLabDisk(repo) {
+		return readOnDisk, "a sample (5%)"
+	}
+	return readRemote, "a sample (up to 1 GB)"
+}
+
+// onLabDisk reports whether a repository is on a disk of the lab's: a path
+// on this server, or the store on a server of the lab's (another lab's is
+// reached through a port of its own on the controller).
+func onLabDisk(repo string) bool {
+	if isLocal(repo) {
+		return true
+	}
+	rest, ok := strings.CutPrefix(repo, "rest:")
+	if !ok {
+		return false
+	}
+	u, err := url.Parse(rest)
+	if err != nil {
+		return false
+	}
+	addr, err := netip.ParseAddr(u.Hostname())
+	return err == nil && (addr.IsLoopback() || trust.ServersRange.Contains(addr)) && u.Port() == strconv.Itoa(generate.StoragePort)
+}
+
+// clearLocks removes a repository's stale locks (Unlock), and says so in
+// the log. Failing to isn't an error: what needs the lock will say.
+func clearLocks(ctx context.Context, repo *Repo, log *activity.Log) {
+	if n, err := repo.Unlock(ctx); err != nil {
+		log.Printf("Couldn't clear old locks: %v", err)
+	} else if n == 1 {
+		log.Printf("Cleared an old lock left by a backup or a check that didn't finish")
+	} else if n > 1 {
+		log.Printf("Cleared %d old locks left by backups or checks that didn't finish", n)
 	}
 }
 
@@ -289,12 +378,27 @@ type Status struct {
 	Retry  *Retry
 	Last   *store.BackupRun
 	LastOK *store.BackupRun
-	Next   time.Time
+	// SinceOK are the services backed up by runs since LastOK, which
+	// didn't work for every service (LastOf reads both).
+	SinceOK map[string]store.ServiceBackup `json:",omitempty"`
+	Next    time.Time
 	// Copies are the extra copies somewhere else, with their own results.
 	Copies []CopyStatus
 	// Fenced says why backups stood down: this copy of the lab is out of
 	// date (fence.go). Nil normally.
 	Fenced *Fence
+}
+
+// LastOf is the newest main backup that has a service in it, ok false if
+// none does. One from before runs listed their services counts.
+func (st Status) LastOf(service string) (b store.ServiceBackup, ok bool) {
+	if b, ok := st.SinceOK[service]; ok {
+		return b, true
+	}
+	if r := st.LastOK; r != nil && (r.Services == nil || slices.Contains(r.Services, service)) {
+		return store.ServiceBackup{Started: r.Started, Finished: r.Finished}, true
+	}
+	return store.ServiceBackup{}, false
 }
 
 // For returns the results of the destination with a repository, main
@@ -336,6 +440,11 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	st.Repository = s.Deps.Repo.URL
 	if st.Last, st.LastOK, err = s.Store.LastBackup(ctx, st.Repository); err != nil {
 		return st, err
+	}
+	if st.Last != nil && !st.Last.OK {
+		if st.SinceOK, err = s.Store.ServiceBackupsSinceOK(ctx, st.Repository); err != nil {
+			return st, err
+		}
 	}
 	for _, c := range s.Deps.Copies {
 		cs := CopyStatus{Name: c.Name, Title: c.Title, Repository: c.Repo.URL, Retry: s.retryFor(c.Name)}

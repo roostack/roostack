@@ -74,7 +74,7 @@ type Server struct {
 // Roostack couldn't reach it: Needs attention says so once, and what's
 // asked of each server leaves it out.
 func (s Server) Unreached() bool {
-	return s.Status.LastErr != nil && strings.HasPrefix(s.Status.LastErr.Error(), "Roostack can't reach")
+	return errors.Is(s.Status.LastErr, node.ErrUnreachable)
 }
 
 // unreachableKey + server ID is when it was first seen not answering.
@@ -762,7 +762,7 @@ func (m *Manager) ServiceInfos(ctx context.Context) map[string]ServiceInfo {
 	nodes := m.allNodes()
 	type result struct {
 		details map[string]node.ServiceDetail
-		backup  *store.BackupRun
+		backups backup.Status
 	}
 	results := make([]result, len(nodes))
 	var wg sync.WaitGroup
@@ -775,7 +775,7 @@ func (m *Manager) ServiceInfos(ctx context.Context) map[string]ServiceInfo {
 			results[i].details = d
 			if b := n.Backups(); b != nil {
 				if st, err := b.Status(ctx); err == nil {
-					results[i].backup = st.LastOK
+					results[i].backups = st
 				}
 			}
 		})
@@ -785,8 +785,7 @@ func (m *Manager) ServiceInfos(ctx context.Context) map[string]ServiceInfo {
 	for i, n := range nodes {
 		for name, d := range results[i].details {
 			info := ServiceInfo{ServiceDetail: d, Server: n.Identity().Name, ServerID: n.Identity().ID}
-			// A backup from before runs listed their services counts.
-			if b := results[i].backup; b != nil && (b.Services == nil || slices.Contains(b.Services, name)) {
+			if b, ok := results[i].backups.LastOf(name); ok {
 				info.LastBackup = b.Finished
 			}
 			out[name] = info

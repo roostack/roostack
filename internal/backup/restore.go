@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"roostack.cloud/roostack/internal/activity"
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/kept"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/pkgspec"
 )
 
@@ -52,6 +54,10 @@ type Restorer struct {
 	Now         func() time.Time
 	// Log shows the restore's steps live in the UI (optional, per run).
 	Log *activity.Log
+	// Parked keeps the service from starting meanwhile, whatever else
+	// starts services, and is how a restore that's cut short is undone
+	// (RecoverRestores). Optional: LoadDumps needs none.
+	Parked *parked.Store
 	// DBWait is how long a database may take to answer before its dump is
 	// loaded (dbStartWait if 0).
 	DBWait time.Duration
@@ -109,24 +115,29 @@ func (r *Restorer) RestoreService(ctx context.Context, svc *generate.Output, sna
 		return nil, fmt.Errorf("%s has no backed-up data", svc.Service)
 	}
 	r.Log.Printf("Backup taken %s (%s)", snap.Time.Local().Format("2006-01-02 15:04"), snap.Short)
-	r.Log.Step("Stopping %s", svc.Service)
-	if err := r.Units.Stop(ctx, svc.Units...); err != nil {
-		return nil, fmt.Errorf("stopping %s: %w", svc.Service, err)
-	}
 	res := &RestoreResult{Snapshot: *snap, MovedAside: map[string]string{}}
 	at := r.Now()
-	suffix := kept.Suffix(kept.BeforeRestore, "", at)
-	r.Log.Step("Moving the current data aside (nothing will be deleted)")
+	var swaps []parked.Swap
 	for _, dir := range svc.Backup.KeptDirs() {
-		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		_, err := os.Stat(dir)
+		swaps = append(swaps, parked.Swap{Dir: dir, Aside: dir + kept.Suffix(kept.BeforeRestore, "", at), Had: err == nil,
+			Partial: dir + kept.Suffix(kept.FailedRestore, "", at)})
+	}
+	done, err := r.stop(ctx, svc, parked.Service{Kind: parked.Restore, Backup: snap.ID, Taken: snap.Time, Swaps: swaps})
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	r.Log.Step("Moving the current data aside (nothing will be deleted)")
+	for _, w := range swaps {
+		if !w.Had {
 			continue
 		}
-		aside := dir + suffix
-		if err := os.Rename(dir, aside); err != nil {
-			return nil, r.undo(ctx, svc, res, at, fmt.Errorf("moving %s aside: %w", dir, err))
+		if err := os.Rename(w.Dir, w.Aside); err != nil {
+			return nil, r.undo(ctx, svc, swaps, fmt.Errorf("moving %s aside: %w", w.Dir, err))
 		}
-		res.MovedAside[dir] = aside
-		r.Log.Printf("%s → %s", dir, aside)
+		res.MovedAside[w.Dir] = w.Aside
+		r.Log.Printf("%s → %s", w.Dir, w.Aside)
 	}
 
 	r.Log.Step("Restoring files from the backup")
@@ -140,7 +151,7 @@ func (r *Restorer) RestoreService(ctx context.Context, svc *generate.Output, sna
 		r.Log.Printf("%s", dir)
 		err := r.Repo.RestoreDir(ctx, snap.ID, dir)
 		if err != nil {
-			return nil, r.undo(ctx, svc, res, at, err)
+			return nil, r.undo(ctx, svc, swaps, err)
 		}
 	}
 
@@ -154,17 +165,99 @@ func (r *Restorer) RestoreService(ctx context.Context, svc *generate.Output, sna
 		// Its container needs the folder there to start, and will make an
 		// empty database in it.
 		if err := os.MkdirAll(step.DataDir, 0o750); err != nil {
-			return res, &DumpsError{Err: err}
+			return res, r.notLoaded(svc, res, err)
 		}
 	}
-	if err := r.LoadDumps(ctx, svc); err != nil {
-		return res, &DumpsError{Err: err}
+	if err = r.allowDatabases(ctx, svc); err == nil {
+		err = r.LoadDumps(ctx, svc)
+	}
+	if err != nil {
+		return res, r.notLoaded(svc, res, err)
+	}
+	if err := r.unpark(ctx, svc.Service); err != nil {
+		return res, err
 	}
 	r.Log.Step("Starting %s", svc.Service)
 	if err := r.start(ctx, svc.Units...); err != nil {
 		return res, fmt.Errorf("starting %s: %w", svc.Service, err)
 	}
 	return res, nil
+}
+
+// stop keeps a service from starting until its data is whole again
+// (parked), and stops it. done ends this process's claim on the work. If
+// it fails, the service may be stopped, and is started again.
+func (r *Restorer) stop(ctx context.Context, svc *generate.Output, p parked.Service) (done func(), err error) {
+	done = func() {}
+	if r.Parked != nil {
+		if done, err = r.Parked.Lock(svc.Service); err != nil {
+			return nil, err
+		}
+		p.Service, p.Units, p.Stage, p.Since, p.PID = svc.Service, svc.Units, parked.Placing, r.Now(), os.Getpid()
+		if err := r.Parked.Park(ctx, p); err != nil {
+			done()
+			return nil, fmt.Errorf("keeping %s stopped: %w", svc.Service, err)
+		}
+	}
+	r.Log.Step("Stopping %s", svc.Service)
+	if err := r.Units.Stop(ctx, svc.Units...); err != nil {
+		ctx := context.WithoutCancel(ctx)
+		if uerr := r.unpark(ctx, svc.Service); uerr == nil {
+			r.start(ctx, svc.Units...)
+		}
+		done()
+		return nil, fmt.Errorf("stopping %s: %w", svc.Service, err)
+	}
+	return done, nil
+}
+
+// unpark lets a service start again.
+func (r *Restorer) unpark(ctx context.Context, service string) error {
+	if r.Parked == nil {
+		return nil
+	}
+	return r.Parked.Clear(ctx, service)
+}
+
+// allowDatabases lets a stopped service's databases start, for loading them.
+func (r *Restorer) allowDatabases(ctx context.Context, svc *generate.Output) error {
+	var units []string
+	for _, step := range svc.Backup.Prepare {
+		if step.Container != "" {
+			units = append(units, step.Container+".service")
+		}
+	}
+	if r.Parked == nil || len(units) == 0 {
+		return nil
+	}
+	return r.Parked.Allow(ctx, svc.Service, units...)
+}
+
+// notLoaded is a restore whose databases didn't load. The service stays
+// stopped until the controller has taken that over (instance.Hold).
+func (r *Restorer) notLoaded(svc *generate.Output, res *RestoreResult, cause error) error {
+	if r.Parked != nil {
+		err := r.Parked.Update(svc.Service, func(p *parked.Service) {
+			p.Stage, p.Error, p.Kept = parked.NotLoaded, cause.Error(), nil
+			if k := res.firstKept(svc); k != "" {
+				p.Kept = []string{k}
+			}
+		})
+		if err != nil {
+			r.Log.Printf("%v", err)
+		}
+	}
+	return &DumpsError{Err: cause}
+}
+
+// firstKept is where the first of the service's folders went, for PutBack.
+func (res *RestoreResult) firstKept(svc *generate.Output) string {
+	for _, dir := range svc.Backup.Include {
+		if aside := res.MovedAside[dir]; aside != "" {
+			return aside
+		}
+	}
+	return ""
 }
 
 // ServiceSnapshot finds a backup of a service by ID, or its latest ("" or
@@ -189,44 +282,82 @@ func (r *Repo) ServiceSnapshot(ctx context.Context, service, id string) (*Snapsh
 	return nil, fmt.Errorf("no backup with ID %q", id)
 }
 
-// undo puts the original data back after a failed restore (set aside at
-// at) and starts the service again, as it was before. The error adds to
-// cause whether that worked, so nobody is told their data is back when it
-// isn't.
-func (r *Restorer) undo(ctx context.Context, svc *generate.Output, res *RestoreResult, at time.Time, cause error) error {
+// undo puts the original data back after a failed restore or put back, and
+// starts the service again, as it was before. The error adds to cause
+// whether that worked, so nobody is told their data is back when it isn't.
+// What had replaced it is moved out of the way rather than deleted: its
+// files may belong to container users that can't be removed from here.
+func (r *Restorer) undo(ctx context.Context, svc *generate.Output, swaps []parked.Swap, cause error) error {
+	// Even if the work was cancelled.
+	ctx = context.WithoutCancel(ctx)
 	r.Log.Step("Putting the current data back")
-	if err := r.rollback(res, at); err != nil {
+	if err := parked.SwapBack(swaps); err != nil {
 		r.Log.Printf("%v", err)
+		if r.Parked != nil {
+			perr := r.Parked.Update(svc.Service, func(p *parked.Service) { p.Stage, p.Error = parked.Stuck, err.Error() })
+			if perr != nil {
+				r.Log.Printf("%v", perr)
+			}
+		}
 		return fmt.Errorf("%w; putting your data back failed too, so %s stays stopped: %w", cause, svc.Service, err)
 	}
+	if err := r.unpark(ctx, svc.Service); err != nil {
+		return fmt.Errorf("%w; your data was put back unchanged, but %s can't start yet: %w", cause, svc.Service, err)
+	}
 	r.Log.Step("Starting %s again", svc.Service)
-	// Started even if the restore was cancelled: its data is back.
-	if err := r.start(context.WithoutCancel(ctx), svc.Units...); err != nil {
+	if err := r.start(ctx, svc.Units...); err != nil {
 		return fmt.Errorf("%w; your data was put back unchanged, but starting %s again failed: %w", cause, svc.Service, err)
 	}
 	return fmt.Errorf("%w; your data was put back unchanged", cause)
 }
 
-// rollback moves the original directories back after a failed restore.
-// A partial restore is moved out of the way rather than deleted: its files
-// may belong to container users that can't be removed from here. What
-// couldn't be put back stays in res.MovedAside, and the error says where.
-func (r *Restorer) rollback(res *RestoreResult, at time.Time) error {
-	var errs []error
-	for dir, aside := range res.MovedAside {
-		if _, err := os.Stat(dir); err == nil {
-			if err := os.Rename(dir, dir+kept.Suffix(kept.FailedRestore, "", at)); err != nil {
-				errs = append(errs, fmt.Errorf("the previous data is still at %s (moving the partial restore out of the way: %w)", aside, err))
-				continue
-			}
-		}
-		if err := os.Rename(aside, dir); err != nil {
-			errs = append(errs, fmt.Errorf("the previous data is still at %s (%w)", aside, err))
+// RecoverRestores puts right the restores and put backs of this server's
+// that ended with the process doing them (Roostack or the server
+// restarted, or a roostack restore was stopped): the service's data from
+// before goes back, whatever stage the work had reached, and the service
+// can start again at the next apply. The controller is told (parked.Undone).
+// It tries again one whose data couldn't go back, and reports whether any
+// service can start again now.
+func RecoverRestores(ctx context.Context, store parked.Store, units Units, log *slog.Logger) (undone bool) {
+	all, err := store.List()
+	if err != nil {
+		log.Error("reading which services are stopped for a restore", "err", err)
+		return false
+	}
+	for _, p := range all {
+		// A file that can't be read says nothing about whose it is.
+		if p.Lab || p.Stage == parked.Undone || p.Stage == parked.NotLoaded || p.Kind == "" {
 			continue
 		}
-		delete(res.MovedAside, dir)
+		done, err := store.Lock(p.Service)
+		if err != nil {
+			continue // a command is still at it (roostack restore)
+		}
+		// Its commands may have outlived it: restic, and Roostack's helper,
+		// in units of their own.
+		stop := slices.Clone(p.Units)
+		if p.PID != os.Getpid() {
+			stop = append(stop, fmt.Sprintf("roostack-restic-%d-*.service", p.PID), fmt.Sprintf("roostack-roostack-%d-*.service", p.PID))
+		}
+		err = units.Stop(ctx, stop...)
+		if err == nil {
+			err = parked.SwapBack(p.Swaps)
+		}
+		if err == nil {
+			err = store.Undo(ctx, p)
+		}
+		if err != nil {
+			log.Error("undoing a restore that was cut short", "service", p.Service, "err", err)
+			if serr := store.Update(p.Service, func(p *parked.Service) { p.Stage, p.Error = parked.Stuck, err.Error() }); serr != nil {
+				log.Error("recording that", "service", p.Service, "err", serr)
+			}
+		} else {
+			undone = true
+			log.Warn("a restore was cut short, so the data from before it is back", "service", p.Service)
+		}
+		done()
 	}
-	return errors.Join(errs...)
+	return undone
 }
 
 // LoadDumps puts each database back from its dump in the service's data
@@ -363,30 +494,39 @@ func (r *Restorer) PutBack(ctx context.Context, svc *generate.Output, path strin
 	}
 	suffix := strings.TrimPrefix(f.Path, f.Of)
 	now := kept.Suffix(kept.BeforePutBack, "", r.Now())
-	r.Log.Step("Stopping %s", svc.Service)
-	if err := r.Units.Stop(ctx, svc.Units...); err != nil {
-		return err
-	}
-	r.Log.Step("Putting the kept copy back (what's there now will be kept)")
 	whole := map[string]bool{}
+	var swaps []parked.Swap
 	for _, dir := range svc.Backup.KeptDirs() {
 		if _, err := os.Stat(dir + suffix); err != nil {
 			continue
 		}
 		whole[dir] = true
-		if _, err := os.Stat(dir); err == nil {
-			if err := os.Rename(dir, dir+now); err != nil {
-				return err
+		_, err := os.Stat(dir)
+		swaps = append(swaps, parked.Swap{Dir: dir, Aside: dir + now, Had: err == nil, From: dir + suffix})
+	}
+	done, err := r.stop(ctx, svc, parked.Service{Kind: parked.PutBack, Swaps: swaps})
+	if err != nil {
+		return err
+	}
+	defer done()
+	r.Log.Step("Putting the kept copy back (what's there now will be kept)")
+	for _, w := range swaps {
+		if w.Had {
+			if err := os.Rename(w.Dir, w.Aside); err != nil {
+				return r.undo(ctx, svc, swaps, err)
 			}
-			r.Log.Printf("%s → %s", dir, dir+now)
+			r.Log.Printf("%s → %s", w.Dir, w.Aside)
 		}
-		if err := os.Rename(dir+suffix, dir); err != nil {
-			return err
+		if err := os.Rename(w.From, w.Dir); err != nil {
+			return r.undo(ctx, svc, swaps, err)
 		}
-		r.Log.Printf("%s → %s", dir+suffix, dir)
+		r.Log.Printf("%s → %s", w.From, w.Dir)
 	}
 	if len(svc.Backup.Prepare) > 0 {
 		r.Log.Step("Putting the database back")
+	}
+	if err := r.allowDatabases(ctx, svc); err != nil {
+		return r.undo(ctx, svc, swaps, err)
 	}
 	err = r.loadDumps(ctx, svc, func(step generate.PrepareStep) bool {
 		if step.Type == pkgspec.DBSQLite {
@@ -398,6 +538,13 @@ func (r *Restorer) PutBack(ctx context.Context, svc *generate.Output, path strin
 		return whole[step.DataDir]
 	})
 	if err != nil {
+		// Its databases may be running, on the folders going back.
+		if serr := r.Units.Stop(context.WithoutCancel(ctx), svc.Units...); serr != nil {
+			return errors.Join(err, serr)
+		}
+		return r.undo(ctx, svc, swaps, err)
+	}
+	if err := r.unpark(ctx, svc.Service); err != nil {
 		return err
 	}
 	r.Log.Step("Starting %s", svc.Service)

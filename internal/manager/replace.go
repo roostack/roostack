@@ -3,12 +3,9 @@ package manager
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
-	"time"
 
 	"roostack.cloud/roostack/internal/activity"
-	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/destination"
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/state"
@@ -401,10 +398,12 @@ func (m *Manager) BackUpNow(ctx context.Context, id string) (*store.BackupRun, e
 	if n == nil || n.Backups() == nil {
 		return nil, fmt.Errorf("Roostack can't reach %s", m.nameOf(id))
 	}
-	b := n.Backups()
-	started := time.Now()
-	if err := b.RunNow(ctx); err != nil && !errors.Is(err, backup.ErrAlreadyQueued) {
+	run, err := backUpAndWait(ctx, n.Backups())
+	if err != nil {
 		return nil, err
 	}
-	return waitBackup(ctx, b, started)
+	if !run.OK {
+		return nil, fmt.Errorf("the backup didn't finish: %s", run.Error)
+	}
+	return run, nil
 }

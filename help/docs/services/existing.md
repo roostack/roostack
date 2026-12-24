@@ -43,7 +43,7 @@ change that, choose **Make public…** on its page.
 ## The lab's sign-in { #the-labs-sign-in }
 
 With this on, people will sign in to your lab before they see the service,
-then to the service itself if it has a login of its own. You can turn it on
+then to the service itself if it has a sign-in of its own. You can turn it on
 or off later on the service's page.
 
 Leave it off if you use the service's **phone or computer apps** with this
@@ -52,6 +52,15 @@ through the lab's sign-in. They'll still work with the service's address on
 your home network.
 
 ## Before you make it public { #public }
+
+**Check that it asks everyone for a password.** Visitors reach the service
+through your server, so to the service they all look like a device on your
+home network. Some services let home devices in without a password, or can be
+set to, and would then let in anyone on the internet too. Turn that off in
+the service's own settings first, or turn on [the lab's
+sign-in](#the-labs-sign-in). Without the lab's sign-in, you'll need to tick
+that you've checked before it can be public, and the same goes for turning
+the sign-in off while it is.
 
 [Making it public](public.md) lets anyone on the internet reach it. Roostack
 will block attackers as it does for any public service, but it **can't
@@ -68,7 +77,7 @@ Every visitor reaches the service through your server, so it will see your
 server's address instead of theirs. Roostack passes the visitor's own
 address along in a header called `X-Forwarded-For`, but most services only
 believe it from a proxy they've been told to trust. Without that, one that
-blocks addresses after failed logins could block your server, and so
+blocks addresses after failed sign-ins could block your server, and so
 everyone.
 
 ### Synology { #synology }

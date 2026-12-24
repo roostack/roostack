@@ -1,6 +1,7 @@
 package attention
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/osupdate"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/registry"
 	"roostack.cloud/roostack/internal/setup"
 	"roostack.cloud/roostack/internal/store"
@@ -34,6 +36,7 @@ type fakeManager struct {
 	advisories map[string][]*manager.ServiceAdvisory
 	roostack   []*manager.ServiceAdvisory
 	moving     []manager.MovingStorage
+	cutShorts  map[string]manager.CutShort
 }
 
 func (f *fakeManager) Servers() ([]manager.Server, error)                     { return f.servers, nil }
@@ -45,6 +48,7 @@ func (f *fakeManager) LostMainBackup(context.Context, string) (store.LostBackup,
 	return store.LostBackup{}, false
 }
 func (f *fakeManager) JunkReports(context.Context) []manager.JunkReport { return nil }
+func (f *fakeManager) WrongDates(context.Context) []manager.WrongDates  { return nil }
 func (f *fakeManager) PublicHosts() []string                            { return nil }
 func (f *fakeManager) PublicPauses() (manager.PublicPauses, error)      { return f.pauses, nil }
 func (f *fakeManager) Advisories(context.Context) map[string][]*manager.ServiceAdvisory {
@@ -60,6 +64,7 @@ func (f *fakeManager) RelayOn() bool { return false }
 func (f *fakeManager) Withdrawals(context.Context) map[string]*manager.Withdrawal {
 	return f.withdraw
 }
+func (f *fakeManager) CutShorts(context.Context) map[string]manager.CutShort     { return f.cutShorts }
 func (f *fakeManager) FailedMoves(context.Context) map[string]manager.FailedMove { return nil }
 func (f *fakeManager) AvailableUpdates(context.Context) map[string]*manager.Update {
 	return f.updates
@@ -125,11 +130,14 @@ func (f *fakeUpdates) HostChanges(context.Context) (osupdate.HostCheck, error) {
 }
 
 // fakeSetup has every step done, at home.
-type fakeSetup struct{ p setup.Progress }
+type fakeSetup struct {
+	p       setup.Progress
+	network string // instead of at home
+}
 
 func (f *fakeSetup) Progress(context.Context) (setup.Progress, error) { return f.p, nil }
 func (f *fakeSetup) Network(func() string) setup.NetworkChoice {
-	return setup.NetworkChoice{Saved: config.NetworkHome}
+	return setup.NetworkChoice{Saved: cmp.Or(f.network, config.NetworkHome)}
 }
 
 type fakeDNS struct{ st dnsrecords.Status }
@@ -175,8 +183,30 @@ func TestNothingNeedsAttention(t *testing.T) {
 		t.Errorf("owner: %+v", items)
 	}
 	items := lab.For(context.Background(), member())
-	if len(items) != 1 || items[0].Key != "two-factor" || items[0].Link != "/account/2fa" || items[0].Group != GroupProblems {
+	if len(items) != 1 || items[0].Key != "two-factor" || items[0].Link != "/account/two-factor" || items[0].Group != GroupProblems {
 		t.Errorf("member: %+v", items)
+	}
+}
+
+// With a passkey and no authenticator app, someone's password still signs
+// them in on its own, and they're told, unless they're an Admin who must use
+// two-factor because Roostack's pages are public.
+func TestTwoFactorWithPasskey(t *testing.T) {
+	lab, _, _ := newLab()
+	const alone = "Your password alone still signs you in"
+	m, a := member(), admin()
+	m.Passkeys, a.Passkeys, a.TOTPSecret = 1, 1, ""
+	for _, u := range []*store.User{m, a} {
+		if it := find(lab.For(context.Background(), u), "two-factor"); it == nil || !strings.HasPrefix(it.Text, alone) {
+			t.Errorf("%s, at home: %+v", u.Role, it)
+		}
+	}
+	lab.Setup = &fakeSetup{network: config.NetworkInternet}
+	if it := find(lab.For(context.Background(), m), "two-factor"); it == nil || !strings.HasPrefix(it.Text, alone) {
+		t.Errorf("a Member, with public pages: %+v", it)
+	}
+	if it := find(lab.For(context.Background(), a), "two-factor"); it != nil {
+		t.Errorf("an Admin asked for their passkey anyway: %+v", it)
 	}
 }
 
@@ -206,7 +236,7 @@ func TestBackupItems(t *testing.T) {
 		t.Errorf("tried again soon: not yet: %+v", it)
 	}
 	b.st.Retry = nil
-	if it := find(lab.For(ctx, owner()), "backup-failed:n-1"); it == nil || it.Text != "The last backup didn't finish: no space left on device" {
+	if it := find(lab.For(ctx, owner()), "backup-failed:n-1"); it == nil || it.Text != "The last backup had a problem: no space left on device" {
 		t.Errorf("failed: %+v", it)
 	}
 	b.st.Retry = &backup.Retry{Drive: true}
@@ -245,7 +275,7 @@ func TestServerItems(t *testing.T) {
 	fm.nodes = map[string]node.Node{}
 	items := lab.For(ctx, owner())
 
-	if it := find(items, "applying:n-1"); it == nil || it.Text != "Applying changes on nuc… Downloading a new service can take a few minutes." {
+	if it := find(items, "applying:n-1"); it == nil || it.Text != "Applying changes on nuc… A new service can take a few minutes to download." {
 		t.Errorf("applying, named among several: %+v", it)
 	}
 	if it := find(items, "unreachable:n-2"); it == nil || !strings.HasPrefix(it.Text, "Roostack hasn't reached pi since ") ||
@@ -425,7 +455,7 @@ func TestMovingStorage(t *testing.T) {
 	}
 	fm.moving = []manager.MovingStorage{{HostName: "Mum's lab", Moved: time.Now(), Endpoint: "198.51.100.4:51821"}}
 	it = find(lab.For(ctx, owner()), "moved-storage:Mum's lab")
-	if it == nil || it.Level != Info || !strings.Contains(it.Text, "on its new server now") || !strings.Contains(it.Text, "198.51.100.4:51821") {
+	if it == nil || it.Level != Info || !strings.Contains(it.Text, "have moved to its new server") || !strings.Contains(it.Text, "198.51.100.4:51821") {
 		t.Errorf("moved: %+v", it)
 	}
 }
@@ -452,5 +482,48 @@ func TestVPNNewSettings(t *testing.T) {
 	if it := find(lab.For(context.Background(), member()), "vpn-new-settings"); it == nil ||
 		it.Text != "Your device Laptop can't reach the lab's services through the VPN since the lab's address, or the way devices connect to it, changed. Give it new settings and add them to the device." {
 		t.Errorf("%+v", it)
+	}
+}
+
+// While email isn't set up, Owners are told once a backup has finished.
+func TestNoEmailItem(t *testing.T) {
+	ctx := context.Background()
+	lab, _, fn := newLab()
+	if find(lab.For(ctx, owner()), "no-email") != nil {
+		t.Error("said although email is set up or not wanted")
+	}
+	lab.NoEmail = true
+	if it := find(lab.For(ctx, owner()), "no-email"); it == nil || it.Level != Info || it.Link != "/settings/email" {
+		t.Errorf("for the Owner: %+v", it)
+	}
+	if find(lab.For(ctx, admin()), "no-email") != nil || find(lab.For(ctx, member()), "no-email") != nil {
+		t.Error("only Owners can set email up")
+	}
+	fn.backups.st.LastOK = nil
+	if find(lab.For(ctx, owner()), "no-email") != nil {
+		t.Error("said before the first backup has finished")
+	}
+}
+
+// A move or restore that a restart cut short is said, and is a problem
+// while its service can't start.
+func TestCutShort(t *testing.T) {
+	lab, fm, _ := newLab()
+	lab.Services = func(context.Context) ([]Service, error) {
+		return []Service{{Name: "immich", Title: "Immich"}, {Name: "forgejo", Title: "Forgejo"}}, nil
+	}
+	at := time.Date(2026, 12, 24, 3, 0, 0, 0, time.UTC)
+	fm.cutShorts = map[string]manager.CutShort{
+		"immich":  {Kind: parked.Move, ServerName: "nuc", At: at},
+		"forgejo": {Kind: parked.Restore, ServerName: "pi", At: at, Problem: "the disk is full"},
+	}
+	items := lab.For(context.Background(), owner())
+	if it := find(items, "cut-short:immich:2026-12-24T03:00:00Z"); it == nil || it.Level != Warning || it.Link != "/services/immich/move" ||
+		it.Text != "Moving Immich was interrupted, so Roostack left it on nuc as it was before: move it again if you still want to." {
+		t.Errorf("a move: %+v", it)
+	}
+	if it := find(items, "cut-short:forgejo:2026-12-24T03:00:00Z"); it == nil || it.Level != Problem ||
+		it.Text != "Forgejo is stopped on pi. Restoring Forgejo was interrupted, and Roostack couldn't start it again as it was: the disk is full. Roostack will try again every few minutes." {
+		t.Errorf("a stopped one: %+v", it)
 	}
 }

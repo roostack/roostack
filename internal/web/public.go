@@ -239,7 +239,7 @@ func (s *Server) publicSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	req := manager.PublicRequest{Route: ra.Route, Public: makePublic,
-		AcceptUnsafe: r.FormValue("accept_unsafe") == "on", OpenPaths: r.Form["open"]}
+		AcceptUnsafe: r.FormValue("accept_unsafe") == "on", AcceptSeenAsHome: r.FormValue("accept_seen_as_home") == "on", OpenPaths: r.Form["open"]}
 	if err := s.Manager.SetPublic(r.Context(), name, req); err != nil {
 		if msg, ok := usererr.Message(err); ok {
 			s.renderPublic(w, r, msg)
@@ -278,10 +278,9 @@ func (s *Server) publicCheckNew(w http.ResponseWriter, r *http.Request) {
 }
 
 // publicCheckVisit answers a check link, opened on a phone. Caddy passes
-// only this path on a public address to Roostack (caddy.CheckPattern);
-// the visitor's address is in X-Forwarded-For, which Caddy sets itself
-// (it trusts no proxies in front of it). The page is plain text-like HTML,
-// since the address's other paths (styles too) go to the service.
+// only this path on a public address to Roostack (caddy.CheckPattern). The
+// page is plain text-like HTML, since the address's other paths (styles
+// too) go to the service.
 func (s *Server) publicCheckVisit(w http.ResponseWriter, r *http.Request) {
 	host, _, err := net.SplitHostPort(r.Host)
 	if err != nil {
@@ -289,8 +288,7 @@ func (s *Server) publicCheckVisit(w http.ResponseWriter, r *http.Request) {
 	}
 	result := public.VisitUnknown
 	if s.Checks != nil && fromLoopback(r) {
-		fwd := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
-		result, err = s.Checks.Visit(r.PathValue("token"), host, strings.TrimSpace(fwd[len(fwd)-1]))
+		result, err = s.Checks.Visit(r.PathValue("token"), host, visitorAddr(r))
 		if err != nil {
 			s.Log.Error("recording an outside check", "err", err)
 		}

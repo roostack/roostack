@@ -5,7 +5,8 @@
 #
 # It does only what the manual steps in Roostack's help do ("Install
 # Roostack"), and downloads nothing else:
-#   1. checks this is Debian 13 on amd64 or arm64;
+#   1. checks this is Debian 13 on amd64 or arm64, and asks before going on
+#      if the computer is already doing something else;
 #   2. fetches Roostack's release key and checks it against the SHA-256
 #      written below, before anything trusts it;
 #   3. adds Roostack's package source, signed by that key only;
@@ -14,6 +15,9 @@
 #      a service needing more memory for a moment slows down rather than
 #      being killed (SPEC.md §6.1, "Memory").
 # Safe to run again: each step writes the same files.
+#
+# ROOSTACK_EXISTING=yes answers step 1's question, which is otherwise asked
+# on the terminal (without one, the installer stops).
 #
 # For testing, ROOSTACK_REPO is another repository to use (plain HTTP is
 # allowed for it), with ROOSTACK_KEY_SHA256 its key's SHA-256 and
@@ -58,6 +62,7 @@ main() {
     *) fail "it runs on amd64 and arm64 computers, and this one is $arch." ;;
     esac
     command -v curl >/dev/null || fail "curl is missing. Install it with: apt install curl"
+    check_existing
 
     # 2. The release key, checked before it goes where apt trusts it. The
     # whole file is checked, so nothing can be added to it either.
@@ -107,6 +112,45 @@ SOURCES
 
     # 5. A swap file, if there's no swap at all.
     offer_swap
+}
+
+# check_existing asks before installing on a computer that's already doing
+# something else: Proxmox, Docker, or a web or file server. Where Roostack
+# is installed, those ports are its own, so it looks for nothing.
+check_existing() {
+    case $(dpkg-query -W -f='${db:Status-Status}' roostack 2>/dev/null) in
+    "" | not-installed | config-files) ;;
+    *) return 0 ;;
+    esac
+    found=
+    ! command -v pveversion >/dev/null || found="$found
+  - Proxmox VE"
+    ! command -v docker >/dev/null || found="$found
+  - Docker"
+    # The port is what follows the local address's last colon.
+    listening=$(ss -tlnH 2>/dev/null | awk '{ n = split($4, a, ":"); print a[n] }')
+    for port in 80 443 445 2049; do
+        ! echo "$listening" | grep -qx "$port" || found="$found
+  - a program listening on TCP port $port"
+    done
+    [ -n "$found" ] || return 0
+    printf 'This computer is already in use. The installer found:%s\n' "$found"
+    echo "Roostack will look after the whole computer, and once it's set up it will close the ports it doesn't use itself, so what's running now may stop working."
+    [ "${ROOSTACK_EXISTING:-}" != yes ] || return 0
+    if ! (: </dev/tty) 2>/dev/null; then
+        echo "Nothing was changed. To install Roostack anyway, run:" >&2
+        echo "  curl -fsSL https://dl.roostack.cloud/install.sh | sudo ROOSTACK_EXISTING=yes sh" >&2
+        exit 1
+    fi
+    printf 'Install Roostack anyway? [y/N] '
+    read -r answer </dev/tty || answer=n
+    case "$answer" in
+    [Yy]*) ;;
+    *)
+        echo "Nothing was changed."
+        exit 1
+        ;;
+    esac
 }
 
 # offer_swap makes /swapfile, as big as the server's memory between 1 and

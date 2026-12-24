@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,8 +25,8 @@ func TestPlanSafeFromRansomware(t *testing.T) {
 	fm.copies = []manager.BackupCopy{{Ref: "provider:1", Title: "Wasabi", Repository: "s3:https://s3.wasabisys.com/b/roostack/l/n"}}
 	_, body := h.get("/backups")
 	for _, want := range []string{`pill-warn plan-warn">` + safe,
-		"its backups here could be deleted too. Keep another backup it can&#39;t delete",
-		"it has the account&#39;s key. To protect them, turn on versioning",
+		"they could delete its backups here. Keep another backup they can&#39;t delete",
+		"they could delete its backups here. Turn on versioning",
 		"A backup safe from ransomware (optional)", "<strong>1 safe from ransomware.</strong>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("deletable plan missing %q", want)
@@ -146,7 +145,7 @@ func TestPlanB2KeyHelp(t *testing.T) {
 	fm.backupAccess = map[string]manager.Access{"provider:1": {B2: true, CanDelete: true}}
 	_, body := h.get("/backups")
 	const command = "b2 key create roostack listBuckets,listFiles,readFiles,writeFiles,deleteFiles,writeKeys,deleteKeys,listKeys"
-	for _, want := range []string{"it uses the account&#39;s key because the key Roostack was given can&#39;t make a key for each server", `href="/backups?key=provider:1#plan-key-3"`,
+	for _, want := range []string{"Give Roostack a Backblaze key that can make keys", `href="/backups?key=provider:1#plan-key-3"`,
 		">Change the key<", command, "b2 account authorize", "give them to Roostack\n  with Change the key",
 		"Then delete the old key under App Keys", "Suggested: give Roostack a Backblaze key that can make keys (see Backblaze)"} {
 		if !strings.Contains(body, want) {
@@ -206,77 +205,27 @@ func TestPlanLostMainBackup(t *testing.T) {
 	}
 }
 
-// A backup at storage that keeps old versions can be put back as it was
-// at a time, under Manage: checked first, then confirmed (SPEC.md §10.10).
-func TestPlanRollback(t *testing.T) {
+// A backup at storage that keeps old versions says how safe it is there,
+// and leads to the help on bringing back what was hidden (SPEC.md §10.10).
+func TestPlanVersioned(t *testing.T) {
 	h, fm := loggedIn(t, auth.RoleOwner)
 	fm.destination = "drive:usb1"
 	fm.copies = []manager.BackupCopy{{Ref: "provider:1", Title: "Wasabi", Repository: "s3:https://s3.wasabisys.com/b/roostack/l/n"}}
-	_, body := h.get("/backups")
-	if strings.Contains(body, "Bring back what was hidden") {
+	const link = "backups/taken-over"
+	if _, body := h.get("/backups"); strings.Contains(body, link) {
 		t.Error("not where old versions aren't kept")
 	}
 	fm.backupAccess = map[string]manager.Access{"provider:1": {HidesOnly: true, KeepsHidden: 7, Versioned: true}}
-	_, body = h.get("/backups")
-	for _, want := range []string{"Bring back what was hidden or changed…", `action="/backups/plan/rollback"`, `type="date" name="before_date"`, `type="time" name="before_time"`,
-		"The bucket keeps old versions, and the account's key can't erase them",
+	_, body := h.get("/backups")
+	for _, want := range []string{"The bucket keeps old versions, and the account's key can't erase them", link,
 		"In the bucket&#39;s lifecycle rules, keep old versions for at least 30 days"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("plan missing %q", want)
 		}
 	}
-	if strings.Contains(body, `id="plan-rollback-3" open`) || strings.Contains(body, `name="step" value="run"`) {
-		t.Error("closed, and nothing to confirm before a check")
-	}
-
-	h.post("/backups/plan/rollback", url.Values{"destination": {"provider:1"}, "before_date": {"2026-10-16"}, "before_time": {"09:00"}, "step": {"check"}}, h.srv.URL)
-	if len(fm.rollbacks) != 1 || fm.rollbacks[0] != "check n-0123456789 provider:1 2026-10-16T09:00" {
-		t.Fatalf("rollbacks = %v", fm.rollbacks)
-	}
-	// Checked: what it changes, and a confirmation for that time.
-	before := time.Date(2026, 10, 16, 9, 0, 0, 0, time.Local)
-	fm.rollbackPlan = &manager.RollbackPlan{Before: before, Changed: 3,
-		Summary: []string{"1 backup (a snapshot) hidden since then comes back."}}
-	_, body = h.get("/backups?rollback=provider:1")
-	for _, want := range []string{`id="plan-manage-3" open`, `id="plan-rollback-3" open`, `value="2026-10-16"`, `value="09:00"`, `name="before" value="2026-10-16T09:00"`, ">Go back to this time<",
-		"Going back to 16 October 09:00:", "<li>1 backup (a snapshot) hidden since then comes back.</li>", "Go back to 16 October 09:00",
-		"Go back to 16 October 09:00 in these backups? 1 backup (a snapshot) hidden since then comes back. Nothing will be erased",
-		`name="step" value="run"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("checked plan missing %q", want)
-		}
-	}
-	h.post("/backups/plan/rollback", url.Values{"destination": {"provider:1"}, "before": {"2026-10-16T09:00"}, "step": {"run"}}, h.srv.URL)
-	if len(fm.rollbacks) != 2 || fm.rollbacks[1] != "run n-0123456789 provider:1 2026-10-16T09:00" {
-		t.Errorf("rollbacks = %v", fm.rollbacks)
-	}
-	// History names the server in a sentence without a capital.
-	if logs, _ := h.store.RecentAudit(context.Background(), 1); len(logs) != 1 ||
-		!strings.HasPrefix(logs[0].Detail, "rolled this server's backups at provider:1 back to ") {
-		t.Errorf("audit = %+v", logs)
-	}
-
-	// Refused: said on the page; a time that isn't one; another place.
-	fm.rollbackErr = &usererr.Error{Msg: "Choose a time that has passed."}
-	if _, body = h.post("/backups/plan/rollback", url.Values{"destination": {"provider:1"}, "before": {"2030-01-01T00:00"}}, h.srv.URL); !strings.Contains(body, "Choose a time that has passed.") {
-		t.Error("a refusal is shown")
-	}
-	if _, body = h.post("/backups/plan/rollback", url.Values{"destination": {"provider:1"}, "before": {"yesterday"}}, h.srv.URL); !strings.Contains(body, "Choose the date and time to go back to.") {
-		t.Error("a time that isn't one")
-	}
-	if code, _ := h.post("/backups/plan/rollback", url.Values{"destination": {"provider:2"}, "before": {"2026-10-16T09:00"}}, h.srv.URL); code != http.StatusNotFound {
-		t.Errorf("another place: %d", code)
-	}
-	// Only Owners.
-	ha, _ := loggedIn(t, auth.RoleAdmin)
-	if code, _ := ha.post("/backups/plan/rollback", url.Values{"destination": {"provider:1"}, "before": {"2026-10-16T09:00"}}, ha.srv.URL); code != http.StatusForbidden {
-		t.Errorf("an admin: %d", code)
-	}
-
 	// Versions kept, but the key can erase them: the card says so.
 	fm.backupAccess = map[string]manager.Access{"provider:1": {CanDelete: true, Versioned: true}}
-	if _, body = h.get("/backups"); !strings.Contains(body, "the bucket keeps old versions, but the account&#39;s key") ||
-		!strings.Contains(body, "Bring back what was hidden") {
+	if _, body = h.get("/backups"); !strings.Contains(body, "the bucket keeps old versions, but the account&#39;s key") {
 		t.Error("versioned, with a key that can erase")
 	}
 }

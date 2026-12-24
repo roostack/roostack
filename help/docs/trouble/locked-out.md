@@ -13,8 +13,8 @@ to the server (over SSH, or with a keyboard and screen plugged in), then:
 sudo roostack user reset-password <your username>
 ```
 
-It will print a temporary password. Log in with it, and Roostack will ask
-you to choose a new one. You'll be logged out everywhere else.
+It will print a temporary password. Sign in with it, and Roostack will ask
+you to choose a new one. You'll be signed out everywhere else.
 
 ## You lost your phone (two-factor)
 
@@ -32,14 +32,19 @@ That will also remove your passkeys.
 sudo roostack user reset-2fa <your username>
 ```
 
-Log in with your password, and set two-factor up again with your new phone.
+Sign in with your password, and set two-factor up again with your new phone.
+
+**If the server that ran your lab is gone too**, such as after a fire or a
+theft, and you have another server, you can run the lab from that one with
+only your recovery key: see [If nobody can sign
+in](../servers/gone.md#nobody-can-sign-in).
 
 ## The sign-in page won't open
 
 If your lab uses [single sign-on](../services/single-sign-on.md),
 Roostack's pages send you to the lab's sign-in page. If that page can't be
 reached, add `/login?here` to Roostack's address (`https://roost.` and your
-lab's address) for Roostack's own login page, or use the
+lab's address) for Roostack's own sign-in page, or use the
 [SSH tunnel](../start/first-run.md).
 
 ## "Too many wrong two-factor codes"
@@ -56,11 +61,11 @@ it once you're back in (**Account → Change password**).
 
 To get in sooner, `sudo roostack user reset-2fa <your username>` will turn
 two-factor off for your account (and end the wait). Set it up again
-straight after logging in.
+straight after signing in.
 
 ??? note "For technical users"
 
-    The count is per account, not per login, so logging in again doesn't
+    The count is per account, not per sign-in, so signing in again doesn't
     give more tries. It's kept in the database (`totp_failures` and
     `totp_failed_at` in `users`), so a restart doesn't clear it. Codes
     entered on the **Show recovery key** page count too. Each lock is in
@@ -74,7 +79,7 @@ SSH, plug a keyboard and screen into it and log in there (on a cloud
 server, use your provider's web console). Your password works there even
 with SSH set to keys only: that only changes SSH.
 
-Lost your SSH key, with SSH set to keys only? Log in to Roostack and choose
+Lost your SSH key, with SSH set to keys only? Sign in to Roostack and choose
 **With a key or a password** under **Settings → Remote access**, or, on
 the server itself, remove `/etc/ssh/sshd_config.d/10-roostack.conf` and
 run `sudo systemctl reload ssh`. Then [set up a new

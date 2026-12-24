@@ -2,7 +2,7 @@
 
 A list for the maintainer to review before Roostack marks options "untested" in its pages. Nothing has been labelled or changed yet.
 
-"Tried for real" means used against the real thing on a dev VM or a real account, as recorded in `docs/ASSUMPTIONS.md` (cited by its IDs, such as N8), `TASKS-DONE.md`, `SPEC.md`, or a package's commit. No Go test runs against a live service: every provider, S3, and Cloud test uses a fake (`dnstest`, `b2test`, `s3fake`, `cloudtest`), so a passing test suite says nothing about these.
+"Tried for real" means used against the real thing on a dev VM or a real account, as recorded in `docs/ASSUMPTIONS.md` (cited by its IDs, such as N8), `TASKS-DONE.md` (since deleted, in git's history), `SPEC.md`, or a package's commit. No Go test runs against a live service: every provider, S3, and Cloud test uses a fake (`dnstest`, `b2test`, `s3fake`, `cloudtest`), so a passing test suite says nothing about these.
 
 Since 2026-10-13 the dev VMs have run on an Apple Silicon Mac, so almost everything newer has only run on **arm64**. There's no physical hardware in the testing at all (W8).
 
@@ -18,13 +18,13 @@ These are candidates for the label.
 - **The relay with your own domain** at any provider but Cloudflare: fakes only.
 
 ### Backups
-- **S3 providers people add themselves:** Wasabi, AWS, MinIO, and Cloudflare R2 (including R2's `auto` region). The check that a bucket is safe from ransomware, and rolling back on a versioned bucket, have only been tested against a fake (N8). Backblaze B2 is the only one tried for real (N2–N9), and on amd64 only.
+- **S3 providers people add themselves:** Wasabi, AWS, MinIO, and Cloudflare R2 (including R2's `auto` region). The check that a bucket is safe from ransomware has only been tested against a fake (N8), and the help's steps for bringing back hidden backups with rclone haven't been tried at all. Backblaze B2 is the only one tried for real (N2–N9), and on amd64 only.
 - **Drives that aren't ext4:** exFAT, FAT, NTFS, XFS, Btrfs, and F2FS are all offered when a drive is used as it is, but none has been tried (M2).
 - **A network share** (an already-mounted NAS) as the place for backups: never run (S7).
 - **A second internal disk:** the same code as a USB drive, but there's no record of one being tried.
 
 ### Restoring a whole lab
-- **From Roostack Cloud:** it found the backups, then stopped before restoring (TASKS-DONE, 2026-10-13).
+- **From Roostack Cloud:** it found the backups, then stopped before restoring (2026-10-13).
 - **From an S3 or B2 bucket**, or **from a restic address:** never run to the end. A whole-lab restore has only been done from a folder and from a USB drive (O13).
 
 ### Making a service public

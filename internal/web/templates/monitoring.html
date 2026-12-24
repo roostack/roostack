@@ -148,7 +148,7 @@
       <dt>Services</dt><dd>Every minute, {{or .CheckedFrom "this server"}} (the lab's controller) asks each service's address
         through its own Caddy, which serves every address in the lab, using the address's name, so DNS and your router
         don't come into it. Up means it connected, the certificate is valid for the name, and an answer came within 10
-        seconds with a status below 500 (a login page or "sign in first" counts as up), unless the service's package says
+        seconds with a status below 500 (a sign-in page or "sign in first" counts as up), unless the service's package says
         otherwise.</dd>
       <dt>Servers</dt><dd>Each of the lab's other servers must accept a connection on the lab network (port 8471).</dd>
       <dt>Problems</dt><dd>Three failed checks in a row (so one slow answer emails nobody), shown under "needs attention" and

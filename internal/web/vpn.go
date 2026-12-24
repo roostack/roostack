@@ -36,6 +36,9 @@ import (
 type VPNManager interface {
 	VPN() config.VPN
 	SetVPN(v config.VPN) error
+	// VPNHomeNetwork: devices may reach the home network, which the Owner
+	// allows and the lab has (config.Lab.VPNHomeNetwork).
+	VPNHomeNetwork() bool
 	// VPNChanged applies a change to the devices, or to who may use what.
 	VPNChanged(reason string)
 	VPNWay(ctx context.Context) manager.VPNWay
@@ -102,9 +105,11 @@ type deviceForm struct {
 	// What this person may choose: Roostack's pages (Owners and Admins),
 	// SSH (Owners), and what the Owner allows.
 	CanPages, CanSSH, CanHome, CanInternet bool
-	// NeedCode: they have two-factor, so it's asked for again.
-	NeedCode bool
-	// Passkey offers their passkey instead of the code (passkeys.go).
+	// NeedCode: they have an authenticator app, so its code is asked for
+	// again; NeedPassword: they have only a passkey, so their password is
+	// asked for if they don't use it.
+	NeedCode, NeedPassword bool
+	// Passkey offers their passkey instead of either (passkeys.go).
 	Passkey bool
 }
 
@@ -199,10 +204,11 @@ func (s *Server) acctDevicesPage(w http.ResponseWriter, r *http.Request, a *acct
 }
 
 // newDeviceForm is the form's choices for a.
-func (s *Server) newDeviceForm(a *acct) *deviceForm {
+func (s *Server) newDeviceForm(r *http.Request, a *acct) *deviceForm {
 	v := s.VPN.VPN()
 	return &deviceForm{CanPages: a.User.Role == auth.RoleOwner || a.User.Role == auth.RoleAdmin,
-		CanSSH: a.User.Role == auth.RoleOwner, CanHome: v.HomeNetwork, CanInternet: v.Internet, NeedCode: a.User.TOTPSecret != ""}
+		CanSSH: a.User.Role == auth.RoleOwner, CanHome: s.VPN.VPNHomeNetwork(), CanInternet: v.Internet, NeedCode: a.User.TOTPSecret != "",
+		NeedPassword: a.User.TOTPSecret == "" && a.User.Passkeys > 0, Passkey: s.passkeyOffered(r, a.User)}
 }
 
 // acctDeviceAdd shows the form to add a device.
@@ -222,13 +228,14 @@ func (s *Server) acctDeviceAdd(w http.ResponseWriter, r *http.Request, a *acct) 
 		s.renderAcct(w, r, a, http.StatusOK, v)
 		return
 	}
-	v.Title, v.Devices.Form = "Add a device", s.newDeviceForm(a)
+	v.Title, v.Devices.Form = "Add a device", s.newDeviceForm(r, a)
 	s.renderAcct(w, r, a, http.StatusOK, v)
 }
 
 // readDeviceForm reads and checks the form, keeping what a may choose,
-// then (if the rest is fine and ready says nothing's wrong) the two-factor
-// code, which is used up once it's right.
+// then (if the rest is fine and ready says nothing's wrong) that it's them:
+// the two-factor code, which is used up once it's right, or a passkey, or
+// their password if a passkey is all they have.
 func (s *Server) readDeviceForm(w http.ResponseWriter, r *http.Request, a *acct, f *deviceForm, ready func() string) string {
 	f.Name = strings.Join(strings.Fields(r.FormValue("name")), " ")
 	// What the Owner doesn't allow isn't on the form: a device that had
@@ -248,6 +255,10 @@ func (s *Server) readDeviceForm(w http.ResponseWriter, r *http.Request, a *acct,
 		return "The name can be at most 60 characters."
 	}
 	if msg := ready(); msg != "" {
+		return msg
+	}
+	if f.NeedPassword {
+		_, msg := s.confirmOwn(w, r, a.User)
 		return msg
 	}
 	if f.NeedCode && hasPasskeyAnswer(r) {
@@ -276,7 +287,7 @@ func (s *Server) acctDeviceSubmit(w http.ResponseWriter, r *http.Request, a *acc
 		http.NotFound(w, r)
 		return
 	}
-	f := s.newDeviceForm(a)
+	f := s.newDeviceForm(r, a)
 	if msg := s.readDeviceForm(w, r, a, f, func() string { return s.vpnNotReady(r.Context()) }); msg != "" {
 		s.renderDeviceForm(w, r, a, "Add a device", f, msg)
 		return
@@ -308,7 +319,7 @@ func (s *Server) acctDeviceChange(w http.ResponseWriter, r *http.Request, a *acc
 	if !ok {
 		return
 	}
-	f := s.newDeviceForm(a)
+	f := s.newDeviceForm(r, a)
 	f.ID, f.Name, f.Home, f.Internet, f.Pages, f.SSH = d.ID, d.Name, d.Home, d.Internet, d.Pages, d.SSH
 	s.renderDeviceForm(w, r, a, "Change "+d.Name, f, "")
 }
@@ -321,7 +332,7 @@ func (s *Server) acctDeviceChangeSubmit(w http.ResponseWriter, r *http.Request, 
 	if !ok {
 		return
 	}
-	f := s.newDeviceForm(a)
+	f := s.newDeviceForm(r, a)
 	f.ID, f.Home, f.Internet = d.ID, d.Home, d.Internet
 	ready := func() string {
 		if f.Home != d.Home || f.Internet != d.Internet || r.FormValue("new") != "" {
@@ -405,7 +416,6 @@ func (s *Server) renderDeviceForm(w http.ResponseWriter, r *http.Request, a *acc
 		s.serverError(w, err)
 		return
 	}
-	f.Passkey = f.NeedCode && s.passkeyOffered(r, a.User)
 	v.Title, v.Devices.Form, v.Error = title, f, msg
 	status := http.StatusOK
 	if msg != "" {
@@ -673,7 +683,12 @@ func (s *Server) settingsVPNSubmit(w http.ResponseWriter, r *http.Request) {
 	if r.Form.Has("server") {
 		v.Server = r.FormValue("server")
 	}
-	v.HomeNetwork, v.Internet = r.FormValue("home") != "", r.FormValue("internet") != ""
+	v.Internet = r.FormValue("internet") != ""
+	// Not on the form while the lab is on the internet: the choice is kept
+	// for when it's at home again.
+	if !s.onInternet() {
+		v.HomeNetwork = r.FormValue("home") != ""
+	}
 	problem := ""
 	switch limit := strings.TrimSpace(r.FormValue("limit")); {
 	case limit == "":

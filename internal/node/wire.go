@@ -192,7 +192,7 @@ func Encode(lab config.Lab, a Assignment, version int64) (WireAssignment, error)
 // Decode turns a wire assignment back into one, checking every file.
 func Decode(w WireAssignment) (Assignment, error) {
 	a := Assignment{Lab: w.Lab, Secrets: w.Secrets, SetUp: w.SetUp, Storage: w.Storage, Guests: w.Guests, GuestAddr: w.GuestAddr,
-		Links: w.Links, Successors: w.Successors, Edge: w.Edge, PortForwards: w.PortForwards, Tunnels: w.Tunnels, Libraries: w.Libraries, People: w.People, Relay: w.Relay, Glances: w.Glances, Reason: w.Reason}
+		Links: w.Links, Successors: w.Successors, Edge: w.Edge, PortForwards: w.PortForwards, Tunnels: w.Tunnels, Libraries: w.Libraries, People: w.People, Relay: w.Relay, Glances: w.Glances, Reason: w.Reason, Version: w.Version}
 	dec := func(ws WireService) (state.Service, error) {
 		p, err := pkgspec.Parse(ws.Package)
 		if err != nil {
@@ -244,12 +244,18 @@ type WireStatus struct {
 	LastRun  time.Time `json:"last_run"`
 	LastErr  string    `json:"last_err,omitempty"`
 	Finished bool      `json:"finished"`
+	// ServiceErrs and ServerErr are LastErr by whose it is (ApplyStatus),
+	// from 2026-12-23.
+	ServiceErrs map[string]string `json:"service_errs,omitempty"`
+	ServerErr   string            `json:"server_err,omitempty"`
 	// Doing and Waiting are the changes it's applying, and the ones
 	// waiting for that to finish (ApplyStatus).
 	Doing   []Change `json:"doing,omitempty"`
 	Waiting []Change `json:"waiting,omitempty"`
-	// Version is the assignment the node has.
+	// Version is the assignment the node has, and Applied the one its last
+	// apply read as it began (ApplyStatus), from 2026-12-24.
 	Version int64 `json:"version"`
+	Applied int64 `json:"applied,omitempty"`
 	// Which maintenance jobs and settings the node has.
 	Backups  bool `json:"backups"`
 	Restores bool `json:"restores"`
@@ -259,6 +265,12 @@ type WireStatus struct {
 	Imports bool `json:"imports,omitempty"`
 	// Kept: it has the kept-copies routes (keptwire.go), from 2026-10-23.
 	Kept bool `json:"kept,omitempty"`
+	// Syncs: it can compare a copy of a service's data with the original
+	// (DataSyncer), from 2026-12-24.
+	Syncs bool `json:"syncs,omitempty"`
+	// Parks: it can keep a service stopped for a move or a restore
+	// (Parker), from 2026-12-24.
+	Parks bool `json:"parks,omitempty"`
 	// Addrs are its home-network addresses, and Links when each of its
 	// direct links last connected (Unix time, 0 never), by the other
 	// server's public key (SPEC.md §10.10).
@@ -285,9 +297,12 @@ type WireStatus struct {
 }
 
 func (w WireStatus) apply() ApplyStatus {
-	st := ApplyStatus{Running: w.Running, LastRun: w.LastRun, Finished: w.Finished, Doing: w.Doing, Waiting: w.Waiting}
+	st := ApplyStatus{Running: w.Running, LastRun: w.LastRun, Finished: w.Finished, Doing: w.Doing, Waiting: w.Waiting, ServiceErrs: w.ServiceErrs, Applied: w.Applied}
 	if w.LastErr != "" {
 		st.LastErr = errors.New(w.LastErr)
+	}
+	if w.ServerErr != "" {
+		st.ServerErr = errors.New(w.ServerErr)
 	}
 	return st
 }

@@ -567,9 +567,12 @@ func (s *Service) ClaimName(ctx context.Context, name string) error {
 		err = s.UseName(ctx, claim)
 	}
 	// Claimed but not used, with the earlier name kept: give the new one
-	// back, so the earlier one is the lab's at Cloud again.
+	// back, so the earlier one is the lab's at Cloud again. Not when it
+	// claimed the name it already uses (a retry, or new credentials): that's
+	// its working address, and the one kept, if any, is from a switch before.
+	again := claimed && claim.Name == earlier
 	var gaveBack error
-	if err != nil && claimed && claim.Kept != nil {
+	if err != nil && claimed && claim.Kept != nil && !again {
 		gaveBack = s.giveBack(ctx, claim.Name)
 	}
 	s.mu.Lock()
@@ -581,7 +584,7 @@ func (s *Service) ClaimName(ctx context.Context, name string) error {
 		if errors.As(err, &e) {
 			s.addrErr = e.Message
 		}
-		if s.st.Address == claim.Name {
+		if s.st.Address == claim.Name && !again {
 			s.st.Address = ""
 			if claim.Kept != nil {
 				s.st.Address, s.st.Kept = earlier, nil

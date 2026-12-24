@@ -284,7 +284,7 @@ func TestSSOProgress(t *testing.T) {
 	ctx := context.Background()
 
 	// Roostack's first apply since it started only learns how things are.
-	n.noteSSOApplied(ctx, n.assignment)
+	n.noteSSOApplied(ctx, n.assignment, nil)
 	if st := n.ssoStatus(ctx, "photos"); st.Applying || !st.Applied.IsZero() || st.Due {
 		t.Fatalf("off from the start: %+v", st)
 	}
@@ -304,7 +304,7 @@ func TestSSOProgress(t *testing.T) {
 
 	// Applied: when, restarts counted from then, and its sso hook due.
 	before := time.Now()
-	n.noteSSOApplied(ctx, n.assignment)
+	n.noteSSOApplied(ctx, n.assignment, nil)
 	st := n.ssoStatus(ctx, "photos")
 	if st.Applying || st.Applied.Before(before) || st.Restarts != 0 || !st.Due {
 		t.Fatalf("applied: %+v", st)
@@ -316,7 +316,7 @@ func TestSSOProgress(t *testing.T) {
 
 	// Another apply that changes nothing keeps when it changed.
 	applied := st.Applied
-	n.noteSSOApplied(ctx, n.assignment)
+	n.noteSSOApplied(ctx, n.assignment, nil)
 	if st := n.ssoStatus(ctx, "photos"); !st.Applied.Equal(applied) || st.Restarts != 3 {
 		t.Errorf("an apply that changed nothing: %+v", st)
 	}

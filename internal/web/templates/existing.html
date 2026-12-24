@@ -19,8 +19,8 @@
 <section class="card span-7">
   {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
   <form method="post" action="{{if .Name}}/services/{{.Name}}/existing{{else}}/catalog/existing{{end}}" id="existing-form"
-    data-sub="{{.Form.Subdomain}}" data-named="{{if .Name}}yes{{end}}"
-    x-data="{ sub: $el.dataset.sub, own: $el.dataset.named === 'yes' || $el.dataset.sub !== '',
+    data-sub="{{.Form.Subdomain}}" data-named="{{if .Name}}yes{{end}}" data-public="{{if .Form.Public}}yes{{end}}" data-sso="{{if .Form.SSO}}yes{{end}}"
+    x-data="{ sub: $el.dataset.sub, own: $el.dataset.named === 'yes' || $el.dataset.sub !== '', open: $el.dataset.public === 'yes', wall: $el.dataset.sso === 'yes',
       titleChanged(t) { if (!this.own) this.sub = t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '') } }">
     <h2 class="form-section">The existing service</h2>
     <label>Its address on your home network
@@ -50,14 +50,18 @@
     {{if .Internet}}
     {{/* On a lab on the internet, private means only through an SSH tunnel
          (SPEC.md §6.12). Not ticked for them: Roostack can't update it. */}}
-    <label class="check"><input type="checkbox" name="public"{{if .Form.Public}} checked{{end}}>
+    <label class="check"><input type="checkbox" name="public" x-on:change="open = $el.checked"{{if .Form.Public}} checked{{end}}>
       <span>Anyone on the internet can reach it<small>CrowdSec will block attackers, but Roostack can't update it, so keep it up to date yourself.
         Otherwise it will only be reachable through an SSH tunnel, which is for technical users.</small></span></label>
+    {{notice "warn" (printf "If you make it public, every visitor will look to it like a device on your home network. If it lets home devices in without a password, anyone on the internet will get in too, so turn that off in it first%s." (or (and .SSOOffered ", or ask for the lab's sign-in below") ""))}}
+    {{/* Shown without scripts too, where the server says when it's needed. */}}
+    <label class="check" x-show="open && !wall"><input type="checkbox" name="accept_seen_as_home" x-bind:required="open && !wall"{{if .Form.AcceptSeenAsHome}} checked{{end}}>
+      <span>I've checked what it lets people do without a password</span></label>
     {{if not .SharingAsked}}{{template "sharing-question" .}}{{end}}
     {{end}}
     {{if .SSOOffered}}
-    <label class="check"><input type="checkbox" class="switch" role="switch" name="sso"{{if .Form.SSO}} checked{{end}}>
-      <span>Ask for the lab's sign-in first<small>People will sign in to your lab, then to the service if it has a login of its own.
+    <label class="check"><input type="checkbox" class="switch" role="switch" name="sso" x-on:change="wall = $el.checked"{{if .Form.SSO}} checked{{end}}>
+      <span>Ask for the lab's sign-in first<small>People will sign in to your lab, then to the service if it has a sign-in of its own.
         Leave it off if you use the service's phone or computer apps with this address: they can't get through the lab's sign-in.</small></span></label>
     {{end}}
     {{end}}

@@ -16,14 +16,10 @@ const OriginSetup = "setup"
 // doesn't apply to them: they last until they expire.
 const OriginSignIn = "sign-in"
 
-// CreateSessionRemember stores a session (only a hash of its token); remember: "keep me signed in"
-// (no sign-out for inactivity).
-func (s *Store) CreateSessionRemember(ctx context.Context, tokenHash string, userID int64, expires time.Time, remember bool) error {
-	return s.CreateSessionAt(ctx, "", tokenHash, userID, expires, remember)
-}
-
-// CreateSessionAt stores a session signed in at origin ("" or
-// OriginSetup), where alone it works.
+// CreateSessionAt stores a session (only a hash of its token) signed in at
+// origin ("" for Roostack's own pages, OriginSetup, or OriginSignIn),
+// where alone it works; remember is "keep me signed in" (no sign-out for
+// inactivity).
 func (s *Store) CreateSessionAt(ctx context.Context, origin, tokenHash string, userID int64, expires time.Time, remember bool) error {
 	now := time.Now().Unix()
 	_, err := s.db.ExecContext(ctx,
@@ -55,14 +51,9 @@ func (s *Store) SessionSignIn(ctx context.Context, tokenHash string) (string, er
 	return signIn.String, err
 }
 
-// SessionInfo is a session's user, when it was last used, and whether it's
-// "keep me signed in", for a session of Roostack's own pages.
-func (s *Store) SessionInfo(ctx context.Context, tokenHash string) (u *User, lastSeen time.Time, remember bool, err error) {
-	return s.SessionInfoAt(ctx, "", tokenHash)
-}
-
-// SessionInfoAt is SessionInfo for a session signed in at origin: one
-// from anywhere else isn't found.
+// SessionInfoAt is a session's user, when it was last used, and whether
+// it's "keep me signed in", for one signed in at origin (CreateSessionAt):
+// one from anywhere else isn't found.
 func (s *Store) SessionInfoAt(ctx context.Context, origin, tokenHash string) (u *User, lastSeen time.Time, remember bool, err error) {
 	var seen int64
 	row := s.db.QueryRowContext(ctx, `SELECT `+userColumns+`, s.last_seen, s.remember

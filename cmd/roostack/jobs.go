@@ -17,6 +17,7 @@ import (
 	"roostack.cloud/roostack/internal/maintenance"
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/osupdate"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
@@ -47,12 +48,20 @@ type serverJobs struct {
 	backups  *backup.Service
 	restores *backup.Restores // nil until backups are set up
 	updates  *osupdate.Service
+
+	// parked are the services stopped for a move or a restore, and
+	// restored applies again once one that was cut short is undone.
+	parked   parked.Store
+	restored func()
 }
 
 // start makes this server's maintenance jobs and runs them until ctx
 // ends. The nightly schedule also queues the services' scheduled tasks
 // (SPEC.md §8.1).
 func (j *serverJobs) start(ctx context.Context) (node.Maintenance, error) {
+	units := systemd.New()
+	j.parked = parked.New(j.lab.Paths, units.DaemonReload)
+	backup.RecoverRestores(ctx, j.parked, units, j.log)
 	j.newCoordinator()
 	if err := j.newBackups(ctx); err != nil {
 		return node.Maintenance{}, err
@@ -108,8 +117,12 @@ func (j *serverJobs) newBackups(ctx context.Context) error {
 	}
 	j.backups = svc
 	j.coord.Resume = func(name string) (maintenance.Job, bool) {
-		if name == backup.JobName && svc.Configured() {
+		switch {
+		case !svc.Configured():
+		case name == backup.JobName:
 			return svc.Job(), true
+		case name == backup.MaintenanceJobName:
+			return svc.MaintenanceJob(), true
 		}
 		return maintenance.Job{}, false
 	}
@@ -138,9 +151,9 @@ func (j *serverJobs) newBackups(ctx context.Context) error {
 		}
 		return dumpDB(ctx, path)
 	}
-	j.restores = &backup.Restores{Coord: j.coord, Repo: repo, Activity: j.acts,
+	j.restores = &backup.Restores{Coord: j.coord, Repo: repo, Activity: j.acts, Ended: j.restored,
 		Restorer: &backup.Restorer{Repo: repo, Units: systemd.New(), Launch: userLaunch,
-			RoostackBin: svc.Deps.Preparer.RoostackBin, Now: time.Now},
+			RoostackBin: svc.Deps.Preparer.RoostackBin, Now: time.Now, Parked: &j.parked},
 		Lookup: func(name string) (*generate.Output, string, error) { return lookupService(j.services, name) },
 	}
 	return nil
@@ -206,6 +219,13 @@ func (j *serverJobs) run(ctx context.Context) {
 	// restart; notice it.
 	updates.CheckReboot()
 	go sleep.Every(ctx, 30*time.Minute, func() { updates.CheckReboot() })
+	// A roostack restore that was stopped halfway, or a service whose data
+	// couldn't go back.
+	go sleep.Every(ctx, 5*time.Minute, func() {
+		if backup.RecoverRestores(ctx, j.parked, systemd.New(), j.log) && j.restored != nil {
+			j.restored()
+		}
+	})
 	// Failed backups are tried again (backup/retry.go).
 	go svc.WatchRetries(ctx)
 	go j.catchUp(ctx)

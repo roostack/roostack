@@ -152,7 +152,7 @@ network, and to the [lab's VPN](../settings/vpn.md) devices you let
 reach the service.
 
 The Owner can let one in from anywhere instead, under **Who can connect**:
-for an app with its own key or login, such as RustDesk's server, which
+for an app with its own key or sign-in, such as RustDesk's server, which
 refuses clients without its key. The page will then say the address to
 connect to from outside, and what that needs:
 
@@ -233,6 +233,14 @@ had and say so on the page and under **Needs attention**. It won't try that
 version again by itself; **Try again** will. The app may already have
 changed its data for the new version: if the service isn't working as it
 did, the Owner can put back the backup taken just before the update.
+Settings you change while an update is running will be kept either way.
+
+If the service's own backup doesn't work, Roostack won't update it, and the
+page will say why. Once you've put that right, choose **Try again**.
+**Update anyway…** is there too, for when you'd rather not wait: it will ask
+first, saying when the last good backup was, because there may be no way back
+if the new version changes the service's data. It's for that one update, and
+automatic updates never do it.
 
 Without backups set up, you can still update, but there's no copy of the
 service's data to go back to.
@@ -396,7 +404,7 @@ one: see [Move a service](../servers/move.md).
     Podman's address on the server (in `10.89.0.0/16`) rather than the
     visitor's, unless the container has `client_addresses: true` and keeps
     each client's own. Then an app that trusts nearby or private addresses
-    more, such as letting them in without a login, will trust everyone on
+    more, such as letting them in without signing in, will trust everyone on
     the internet, and one that blocks an address after wrong passwords will
     block every visitor at once. So a package says whether its app trusts
     nearby addresses on each port (`trusts_local`), and a port whose app

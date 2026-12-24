@@ -1,12 +1,10 @@
 package web
 
 import (
-	"errors"
 	"net/http"
 	"sync"
 	"time"
 
-	"roostack.cloud/roostack/authkit"
 	"roostack.cloud/roostack/internal/attention"
 )
 
@@ -72,21 +70,22 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, action string, a
 	u := currentUser(r)
 	if hasPasskeyAnswer(r) {
 		if !s.checkPasskeyOf(w, r, u, ceremonyConfirm) {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			again(http.StatusBadRequest, "The passkey didn't work, or you cancelled it. Try again, or use your password and code.")
 			return false
 		}
 		return true
 	}
-	ok, err := authkit.VerifyPassword(u.PasswordHash, r.FormValue("password"))
-	if errors.Is(err, authkit.ErrBusy) {
-		again(http.StatusServiceUnavailable, busyMessage)
-		return false
-	}
+	pw, err := s.checkPassword(u, r.FormValue("password"))
 	if err != nil {
 		s.serverError(w, err)
 		return false
 	}
+	if pw == passwordBusy {
+		again(http.StatusServiceUnavailable, busyMessage)
+		return false
+	}
+	ok := pw == passwordOK
 	if ok && u.TOTPSecret != "" {
 		// Wrong codes count against the account here as at login.
 		res, until, err := s.checkCode(r.Context(), u.ID, r.FormValue("code"))
@@ -99,11 +98,17 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, action string, a
 			again(http.StatusTooManyRequests, lockedMessage(until))
 			return false
 		}
-		ok = res == codeOK
+		if res == codeUsed {
+			// The right code, so not a wrong try (codeUsed).
+			again(http.StatusBadRequest, codeMessage(res, until))
+			return false
+		}
+		if ok = res == codeOK; !ok {
+			time.Sleep(s.failedLoginDelay)
+		}
 	}
 	if !ok {
-		s.Log.Warn("wrong password or code", "for", action, "user", u.Username, "remote", r.RemoteAddr)
-		time.Sleep(failedLoginDelay)
+		s.Log.Warn("wrong password or code", "for", action, "user", u.Username, "remote", visitorAddr(r))
 		s.stepUps.mu.Lock()
 		s.stepUps.byUser[u.ID]++
 		tooMany := s.stepUps.byUser[u.ID] >= maxStepUpFailures
@@ -112,7 +117,7 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, action string, a
 		}
 		s.stepUps.mu.Unlock()
 		if tooMany {
-			s.Store.Audit(r.Context(), u, action, "too many wrong passwords or codes: logged out")
+			s.Store.Audit(r.Context(), u, action, "too many wrong passwords or codes: signed out")
 			s.endSession(w, r)
 			redirect(w, r, "/login")
 			return false

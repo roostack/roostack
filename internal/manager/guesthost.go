@@ -57,12 +57,6 @@ func (x *Guests) GuestUsage(ctx context.Context, user string) (int64, error) {
 	return h.GuestUsage(ctx, user)
 }
 
-// HostsGuests reports whether this server (the controller) hosts other
-// labs' backups itself.
-func (x *Guests) HostsGuests(ctx context.Context) bool {
-	return x.GuestServer(ctx) == x.core.labConfig().NodeID
-}
-
 // SetGuestServer moves storage for others to another server. Only while
 // no other lab stores anything (moving their backups isn't supported).
 func (x *Guests) SetGuestServer(ctx context.Context, id string) error {

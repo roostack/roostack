@@ -21,7 +21,7 @@ func TestUsersPage(t *testing.T) {
 	h.setSetup(&fakeSetup{p: setup.Progress{TimezoneDone: true, SSHDone: true, DomainDone: true, BackupLater: true}})
 	ctx := context.Background()
 
-	if _, body := h.get("/settings"); !strings.Contains(body, `href="/settings/people"`) || !strings.Contains(body, "1 person can log in") {
+	if _, body := h.get("/settings"); !strings.Contains(body, `href="/settings/people"`) || !strings.Contains(body, "1 person can sign in") {
 		t.Error("settings should link to People")
 	}
 
@@ -33,7 +33,7 @@ func TestUsersPage(t *testing.T) {
 	}
 	code, body := h.post("/users", url.Values{"username": {"dad"}, "role": {"admin"}}, h.srv.URL)
 	m := regexp.MustCompile(`<code class="secret">([^<]+)</code>`).FindStringSubmatch(body)
-	if code != http.StatusOK || m == nil || !strings.Contains(body, "dad can now log in") {
+	if code != http.StatusOK || m == nil || !strings.Contains(body, "dad can now sign in") {
 		t.Fatalf("add: %d", code)
 	}
 	dad, _ := h.store.UserByUsername(ctx, "dad")

@@ -115,7 +115,7 @@ func (lab *Lab) cloudStanding(l *List) {
 	if at := lab.Cloud.RelayPaused(); !at.IsZero() {
 		l.add(Item{Key: "cloud-relay-paused", Level: Info,
 			Text: "Public access is paused at Roostack Cloud's relay, since " + words.When(at) + ", from Roostack Cloud's website. " +
-				"Visitors coming through the relay are getting a connection error, and everything is working at home as usual.",
+				"Visitors coming through the relay are getting a connection error." + stillAtHome("Everything", lab.onInternet()),
 			Link: "/settings/public#way-in", LinkText: "Public access"})
 	}
 }
@@ -134,8 +134,8 @@ func (lab *Lab) cloudRefused(l *List) {
 		host := strings.Join(c.Hosts, " and ")
 		switch c.State {
 		case cloudapi.NameOwnPackage:
-			item.Text = c.Title + " is staying private: Roostack Cloud only allows public access through free roost.ac names for services from the registry, and " +
-				c.Title + " is from one of your own packages. Roostack will make " + host + " public by itself once your account is approved, or you can use your own domain."
+			item.Text = c.Title + "  is staying private. On free roost.ac names, Roostack Cloud only allows public access for services from the registry, and  " +
+				c.Title + " is from one of your own packages. Roostack will make " + host + " public once your account is approved, or you can use your own domain."
 		case cloudapi.NameNeedsApproval:
 			item.Text = c.Title + " is staying private: Roostack Cloud only allows public access for it through roost.ac for approved accounts. " +
 				"Roostack will make " + host + " public by itself once your account is approved."

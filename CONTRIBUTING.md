@@ -4,7 +4,7 @@ Thanks for wanting to help. Roostack lets people self-host services (photos, pas
 
 This guide covers building, testing, and running Roostack on Linux and on a Mac, the dev VM, the generated files, the conventions, and which documents to update. AI agents working on the project also read [CLAUDE.md](CLAUDE.md), which adds what's specific to them.
 
-Roostack is in early development: nothing is released, and only fresh installs are supported.
+Roostack is in early development. Its 0.x versions are released, and existing labs update themselves (a new minor version once the Owner accepts it), so a change to the store, `lab.yaml`, service files, or on-disk paths must work on a lab upgraded from the last release.
 
 ## Where to start reading
 
@@ -14,15 +14,15 @@ The documents are large, so read them in this order and stop when you have what 
 2. [ARCHITECTURE.md](ARCHITECTURE.md): the two processes, how desired state becomes running services, and the packages by layer. "Life of an install" and "Life of a backup run" follow one action through the code file by file and are the quickest way into it.
 3. This guide's [conventions](#conventions).
 4. The package you're changing: every package has a doc comment, and `internal/manager`'s maps its files to features.
-5. [SPEC.md](SPEC.md), for the area you're working on: its contents list at the top takes you there. It records every decision, why it was made, and what was considered instead.
+5. [SPEC.md](SPEC.md), for the area you're working on: its contents list at the top takes you there. It says how each part works now, why, and what was considered instead.
 6. [docs/DESIGN.md](docs/DESIGN.md), before changing a page: the design system's tokens, components, and rules.
-7. [TASKS.md](TASKS.md): what's next ([TASKS-DONE.md](TASKS-DONE.md) has what's finished).
+7. [TASKS.md](TASKS.md): what's next.
 
 [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) lists what the code assumes about real hosts and which of those have been checked on a VM. [PLAN.md](PLAN.md) is the original brief.
 
 ## Before you start
 
-For anything bigger than a small fix, please [open an issue](https://github.com/roostack/roostack/issues/new/choose) first so that we can agree the approach before you spend time on it. Roostack's behaviour, its wording, and its security trade-offs are decided with the maintainer and recorded in SPEC.md, and some of what looks missing has been decided against for a reason that's written there.
+For anything bigger than a small fix, please [open an issue](https://github.com/roostack/roostack/issues/new/choose) first so that we can agree the approach before you spend time on it. Roostack's behaviour, its wording, and its security trade-offs are decided with the maintainer and explained in SPEC.md, and some of what looks missing has been decided against for a reason that's written there.
 
 New dependencies are chosen together too: please ask before adding a Go module, vendored JavaScript, or a system package. The UI uses only what's vendored in `internal/web/static` (htmx and Alpine.js), and icons are drawn in `internal/web/icons.go`.
 
@@ -148,30 +148,30 @@ Two checks ask the outside world, so they don't run with the tests: `make check-
 
 ### Writing
 
-This covers the UI, the help, the docs and comments.
-
-- British English (colour, licence), in short, plain sentences. No jargon for people running Roostack, but the exact detail one click away ("Details", "Manage", "Tell me more").
-- Say what happened and what to do next, and name things the same way everywhere (the backup plan: "main backup", "backup 3", "extra backup").
-- For what Roostack does, use the future for what will happen ("Roostack will keep the service stopped until you choose") and the present continuous for what's happening now ("Immich is starting again on server-1"), not the present simple ("Immich starts again"). States, past results, and instructions are fine as they are ("Immich is stopped", "its restore didn't finish", "Choose what to do"). Habits and standing facts stay in the present simple ("Every minute, Roostack checks…"). Join short statements where a person would, rather than stringing them together, and use commas where grammar needs them, not for a pause, with the Oxford comma in a list of three or more. CLAUDE.md's "Writing" section has more examples, and [docs/wording-examples.md](docs/wording-examples.md) has all the approved ones. [docs/word-choices.md](docs/word-choices.md) lists the words to use over vaguer ones, such as "restore" rather than "come back".
-- In the project's own documents, "the maintainer" is the person who runs the project; "the Owner" is the top role in a lab.
+[docs/WRITING.md](docs/WRITING.md) has the rules for the UI, the help, error messages, emails, and the docs, with a list of words to use and examples. In short: British English in plain sentences, the future for what will happen, the present continuous for what's happening now, and words that say what actually happens to people's data.
 
 ## Which documents to update
 
-Docs are part of the change, in the same commit. Write them for someone new to the project: plain sentences, a date on each decision (`Locked (2026-09-28)`), the reason, and what was considered instead.
+Docs are part of the change, in the same commit. Most changes need the help, SPEC.md, or ARCHITECTURE.md, and many need none. Write them for someone new to the project, in plain sentences.
+
+- **SPEC.md says how it works now and why.** Replace the old text rather than adding to it, and keep what was considered instead to a line. It still has a lot of history in it: tidy a section when you're changing it, not otherwise. Never renumber a section, because the code cites the numbers.
+- **Who chose what, and when, goes in the commit message.** So does how it used to work: git keeps the history.
+- **A plan is for building from.** Once it's built, move what's still true into SPEC.md, then delete the plan or move it to [docs/archive](docs/archive/README.md).
 
 | File | Holds | Update when |
 |---|---|---|
-| [SPEC.md](SPEC.md) | Every decision, with its reasons and what was rejected. Sections say **Locked**, **Open**, or **as built (date)** | You make or change a decision, or build something a section describes |
-| [TASKS.md](TASKS.md) | What's next, by phase; [TASKS-DONE.md](TASKS-DONE.md) has what's finished | You finish something (move it to TASKS-DONE.md) or find follow-up work (add it so that it isn't lost) |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Processes, data flow, packages, generated names | Packages or processes change |
-| [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) | What the code assumes about real hosts, ✅ once checked on a VM | You rely on or check how a host behaves |
-| [docs/DESIGN.md](docs/DESIGN.md) | The design system: tokens, components, rules | The UI gains a component or a token |
 | [help/](help/) | The help site, for people running Roostack | What people see or do changes |
+| [SPEC.md](SPEC.md) | How each part works now, why, and what was rejected | You make or change a decision, or build something a section describes |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Processes, data flow, packages, generated names | Packages or processes change |
+| [TASKS.md](TASKS.md) | What's next, by phase | You finish something (delete it) or find follow-up work (add it so that it isn't lost) |
+| [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) | What was tested on a VM, by ID, ✅ once it passed. The code cites the IDs, so never reuse or change one | You test how a host behaves: a short row with the result, not the story |
+| [docs/DESIGN.md](docs/DESIGN.md) | The design system: tokens, components, rules | The UI gains a component or a token |
+| [docs/WRITING.md](docs/WRITING.md) | How to write what people read | The maintainer decides a rule or a word |
 | [PLAN.md](PLAN.md) | The original brief | Rarely: the maintainer owns it |
 
 ## Commits and pull requests
 
-- Commit a finished, tested piece of work with a message that says what changed and why: a subject of 72 characters at most, then a wrapped body. Don't commit half-done work.
+- Commit a finished, tested piece of work with a message that says what changed and why (and who made a decision, and when): a subject of 72 characters at most, then a wrapped body. Don't commit half-done work.
 - A pull request says what changed, how you checked it, and anything you couldn't check. CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `make vet`, staticcheck, the whole suite with restic, the help site's strict build, a check that the files Python generates are up to date, shellcheck, actionlint, and govulncheck on every pull request.
 
 ## Licence

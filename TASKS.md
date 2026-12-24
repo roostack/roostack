@@ -1,6 +1,6 @@
 # Roostack Tasks
 
-What's still to do, by phase. Finished items are in [TASKS-DONE.md](TASKS-DONE.md) under the same headings, moved there on 2026-10-22; move them across as you finish them. A finished item stays here while something under it is still open, so the open work keeps its context.
+What's still to do, by phase. Delete an item once it's finished, as git has the history, but keep it while something under it is still open, so the open work keeps its context.
 
 ## Phase 0: Requirements & Decisions ✅
 
@@ -98,7 +98,7 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
 - [x] Seams (SPEC §10.7), then the two-VM prototype and labs of several servers
 - [ ] Multi-machine follow-ups
   - [ ] Backups across machines (SPEC.md §10.10)
-    - [ ] Try the S3 bucket check and rollback on a real AWS, Wasabi or MinIO bucket with a key that can't delete old versions (ASSUMPTIONS N8)
+    - [ ] Try the S3 bucket check, and the help's steps for bringing back hidden backups with rclone (on Backblaze too), on a real AWS, Wasabi or MinIO bucket with a key that can't delete old versions (ASSUMPTIONS N8)
     - [ ] Scoped keys per server where an S3 provider can make them (AWS, MinIO, Wasabi session policies, as Cloud does), so a server can't reach the others' folders
   - [ ] Move other labs' backups when the offering server changes
   - [x] Move a service between machines (SPEC.md §10.10, as built 2026-09-28)
@@ -180,7 +180,7 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
 
 Packages go to the registry (`roostack/services`), each checked with `roostack validate` and tried on a lab (install, a backup, a restore, removal) before it's committed.
 
-- [x] **Existing services** (SPEC §8.6, docs/EXISTING-SERVICES-PLAN.md): web addresses for what's already running at home, for 0.3. Built 2026-12-23
+- [x] **Existing services** (SPEC §8.6, docs/archive/EXISTING-SERVICES-PLAN.md): web addresses for what's already running at home, for 0.3. Built 2026-12-23
 - [ ] Needs Roostack support, a session each: Frigate (and Viseron), Pi-hole, Home Assistant
 - [ ] Cal.diy: heavy, and its README says personal, non-production use; decide with the Owner
 - [ ] **Before go-live: every placeholder logo replaced** with the project's own, once its terms allow it or the project agrees (each package's file says why it has a placeholder)
@@ -244,7 +244,7 @@ Changes to the lab ↔ Cloud contract (`cloudapi`) made with Roostack Cloud's si
 
 Every page the two review rounds changed, in Roostack and Roostack Cloud, at 1280 px and 375 px, light and dark (the list is in the session's report). Fixed: phone-width overflow (Needs attention, the link code under "Setting up …", the disk key, long buttons, the page header, copy boxes), wording (the junk items and page, the restore page, the rollback check), and Cloud's login wording and console layout. Not fixed here:
 
-- [ ] Checked only through the web tests' fakes, not on a real lab (they need Backblaze, a versioned S3 bucket or a second server): the plan's delete notices, the rollback check and confirmation, Change the key, the lost main backup after a server left, the Servers page after removing a server, the junk page with reports, the restore page with several labs in Roostack Cloud, the two-factor prompt for Admins on a public UI, the install page on a lab on the internet, the SSH passwords warning (VM2's sshd already refused passwords)
+- [ ] Checked only through the web tests' fakes, not on a real lab (they need Backblaze, a versioned S3 bucket or a second server): the plan's delete notices, Change the key, the lost main backup after a server left, the Servers page after removing a server, the junk page with reports, the restore page with several labs in Roostack Cloud, the two-factor prompt for Admins on a public UI, the install page on a lab on the internet, the SSH passwords warning (VM2's sshd already refused passwords)
 
 ## Forms (the Owner, 2026-10-19: "a lot of forms within Roostack are long lists of inputs")
 
@@ -331,7 +331,7 @@ The review of both repositories is [docs/QUALITY-REVIEW-2026-10-21.md](docs/QUAL
   - [ ] Remove the kept-copy routes from before 2026-10-23 (`/v1/kept`, `/v1/kept/put-back`, `/v1/kept/remove`, `GET /v1/restores/{service}/kept`, `POST /v1/restores/{service}/kept/remove`), the controller's fallback to them (`node/keptwire.go`) and `WireStatus.Kept`'s check, once no server in a lab can be from before then (the release after the first one has them)
   - [x] D11: a move (directly or through a backup), a restore and a gone server's restore are one procedure, `manager.transferJob` (`transfer.go`), in place of the 8- and 9-parameter functions; each keeps its own ending when the databases don't load (P3). One step now matches across them: a move through a backup clears what an earlier attempt left in the staging folders first, as a restore did (2026-10-23)
   - [x] T2, T8 and T9, Roostack's tests: `backup`'s restic tests run in parallel, each on a copy of one repository made once (`restictest.Init`, since `restic init` takes about 3 s), and so do `manager`'s and `labrestore`'s slow tests; the timings tests shortened by changing package variables are fields that each test sets on its own value (`Manager.waits`, `JobDeps.ReachTimeout`, `Repo.JunkRecheck`, `Local.buildPoll`), and the reconciler's settle is 100 ms in its test. `restictest.Bin` finds restic (and fails, rather than skips, when `ROOSTACK_RESTIC_BIN` won't run), `storetest.Open` opens a test's store, `b2test` is the one fake Backblaze, `nodetest.Base` the base of other packages' fake servers, and the hand-written wait loops use `testwait.For`. On a Mac under load, `go test ./...` went from 256 s to 109 s (`backup` 224 s to 61 s, `manager` 246 s to 65 s), and the full suite in VM 6 from 9 min 33 s to 4 min 32 s (2026-10-23)
-- [x] Wave 4 (the maintainer, 2026-10-22): wording across both repositories, merged by 2026-10-23. The sample (`docs/wording-examples.md`), then 4a (templates), 4b (Go-built text, logs, errors, the CLI), 4c (help), 4d (editor and `pkgspec`), 4e (Cloud's website, console and emails), 4f (Cloud's site and status page) and 4g (the project documents in both repositories); each batch's before-and-after list is in the shared notes (`w4a-changes.md` to `w4g-changes.md`)
+- [x] Wave 4 (the maintainer, 2026-10-22): wording across both repositories, merged by 2026-10-23. The sample (now in `docs/WRITING.md`), then 4a (templates), 4b (Go-built text, logs, errors, the CLI), 4c (help), 4d (editor and `pkgspec`), 4e (Cloud's website, console and emails), 4f (Cloud's site and status page) and 4g (the project documents in both repositories); each batch's before-and-after list is in the shared notes (`w4a-changes.md` to `w4g-changes.md`)
   - [x] Out-of-date facts 4g found (fixed after it, 2026-10-23, in SPEC, ASSUMPTIONS, IMMICH-IMPORT, MIGRATION-PLAN and Cloud's ARCHITECTURE, DESIGN and RUNBOOK-DEPLOY; photoimport's unused dry run removed too): SPEC §6.9 says a whole-lab restore "comes with the installer" (it's on the first-run page); MIGRATION-PLAN's header says "Decided, not built" (SPEC §8.4 records it built on 2026-10-21); IMMICH-IMPORT §10 and §13 still list the dry run, dropped while building; ASSUMPTIONS M4 and D2 contradict what's built; Cloud's RUNBOOK-DEPLOY says nothing has run on the server (it has, on test, 2026-10-17); three plans in Cloud's DESIGN have since happened (the DNS move to Cloudflare; passkeys, twice)
   - [ ] Documents 4g didn't cover: TASKS.md, ARM64-PLAN.md, SECURITY.md, the READMEs in subfolders, and Cloud's `docs/BACKUP-STORAGE.md`
   - [x] S8 step 2: `startApplyLocked(reason)` in place of the `applyReason` field; one runtime copy of `lab.yaml` (`Manager.labNow`, swapped by `saveLab` after `UpdateLab` saves) in place of `public`, `noStops` and `statusPage`; `hiddenCache`, `switching`, `rollbackChecks` and `remoteConfigMu` are fields, not package-level; one `checkSecret` for install and retry; the server-naming helpers in `servers.go`; `Manager`'s fields grouped by feature (2026-10-23). Every activity line, user error, audit line, attention item, email and page the suite produces is the same as before
@@ -481,7 +481,7 @@ Waited for the code-quality review to finish (the maintainer, 2026-10-22); the m
   - [ ] Caddy's own Go heap is 5 MB (so `GOMEMLIMIT` wouldn't help); most of its group is Podman's pasta, 29 MB, and on the Linode pasta and rootlessport came to about 65 MB. Whether Caddy could use the host's network instead: later (the maintainer, 2026-11-21).
   - [ ] Measure on the Linode once released.
 - [ ] Measure on the Linode once released: Home's first view after a quiet spell, Roostack's swap, and `memory.events` (`low` on `roostack.service`, `high` on `roostack-services.slice`)
-- [ ] Later, if needed (docs/MEMORY-PLAN.md E, G): systemd-oomd on the services' slice; disk weights
+- [ ] Later, if needed (docs/archive/MEMORY-PLAN.md E, G): systemd-oomd on the services' slice; disk weights
 
 ## Email through Roostack Cloud, and services' email (SPEC §6.13; proposed 2026-11-23)
 

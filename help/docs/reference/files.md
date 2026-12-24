@@ -40,6 +40,7 @@ Owned by the `roostack` user, and readable only by it (and root).
 | `labnet/` | This server's certificate for the lab's network, and `membership.json` (its role and address) |
 | `wireguard-keys.json` | A copy of the lab network's WireGuard keys, for backups |
 | `maintenance-journal.json` | The maintenance job running now, so an interrupted backup resumes after a restart |
+| `parked/` | A file for each service that's stopped while its data is [moved](../servers/move.md) or [restored](../backups/restore.md), saying how far that is. Nothing starts the service while it's there. Deleted when it's done, and not backed up |
 | `db-dump/` | The consistent copy of `roostack.db` taken before each backup |
 | `home/` | The `roostack` user's home folder: containers, images, and generated units (below) |
 

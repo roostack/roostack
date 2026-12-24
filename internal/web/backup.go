@@ -89,6 +89,6 @@ func (s *Server) keepThisCopySubmit(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.Store.Audit(r.Context(), currentUser(r), "backup", "kept this copy of the lab after it was restored elsewhere")
+	s.Store.Audit(r.Context(), currentUser(r), "backup", "kept this copy of the lab after it was restored on another server")
 	redirect(w, r, "/backups")
 }

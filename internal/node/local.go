@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -187,6 +188,10 @@ type Assignment struct {
 	Glances string
 	// Reason says why it was sent, for the apply's log.
 	Reason string
+	// Version increases with every new assignment (ApplyStatus.Applied): a
+	// Remote gives its server's, and Local gives its own to one without.
+	// Applying the same assignment again keeps it.
+	Version int64
 	// CaddyFirst: the change is to web addresses and mustn't wait behind
 	// an apply that's running, such as a download (a pause of public
 	// access, SPEC.md §6.16). The server running Caddy writes Caddy's
@@ -216,11 +221,35 @@ type ApplyStatus struct {
 	LastRun  time.Time
 	LastErr  error
 	Finished bool // at least one apply has finished
+	// ServiceErrs are the services with a unit that didn't download or
+	// start in the last apply, each with why, and ServerErr is what else
+	// went wrong in it. LastErr has all of it. A server on an older
+	// Roostack gives only LastErr (ErrFor).
+	ServiceErrs map[string]string
+	ServerErr   error
+	// Newest is the version of the newest assignment the server was given,
+	// known without asking it, and Applied of the one its last apply read
+	// as it began (Assignment.Version), 0 from an older Roostack: once
+	// Applied reaches it, a change is applied, or LastErr says why not.
+	Newest, Applied int64
 	// Doing are the changes the running apply is making, and Waiting the
 	// ones that arrived since, oldest first: they'll apply together once
 	// it has finished, so people can see why a change they made hasn't
 	// happened yet.
 	Doing, Waiting []Change
+}
+
+// ErrFor is what went wrong for a service in the last apply: its own error
+// or the server's, and not another service's. A server that doesn't say
+// whose an error is may mean any of them.
+func (st ApplyStatus) ErrFor(service string) error {
+	if len(st.ServiceErrs) == 0 {
+		return st.LastErr
+	}
+	if why, ok := st.ServiceErrs[service]; ok {
+		return errors.New(why)
+	}
+	return st.ServerErr
 }
 
 // Change is a change sent to a server: why (Assignment.Reason), and
@@ -451,6 +480,15 @@ func (n *Local) Apply(a Assignment) {
 	for k, v := range a.Secrets {
 		n.userSecrets[k] = v
 	}
+	switch newest := n.assignment; {
+	case a.Version == 0:
+		a.Version = newest.Version + 1
+	case a.Version < newest.Version:
+		// The same assignment again (Reapply), overtaken by a newer one.
+		newest.Reason, newest.CaddyFirst = a.Reason, a.CaddyFirst
+		newest.Secrets, newest.SetUp = a.Secrets, a.SetUp
+		a = newest
+	}
 	old := n.assignment.Services
 	// All of it but what's for this apply alone, so that a field added
 	// later can't be left out (the tunnels were, at first).
@@ -626,6 +664,7 @@ func (n *Local) Status() ApplyStatus {
 	defer n.mu.Unlock()
 	st := n.status
 	st.Doing, st.Waiting = slices.Clone(st.Doing), slices.Clone(st.Waiting)
+	st.Newest = n.assignment.Version
 	return st
 }
 
@@ -644,12 +683,20 @@ func (n *Local) Wait() {
 func (n *Local) applyLoop(done chan struct{}) {
 	defer close(done)
 	for {
-		err := n.applyOnce(context.Background())
+		n.mu.Lock()
+		a, doing := n.assignment, slices.Clone(n.status.Doing)
+		n.mu.Unlock()
+		down, server := n.applyOnce(context.Background(), a, doing)
+		err := allErrs(down, server)
 		n.mu.Lock()
 		n.status.LastRun, n.status.LastErr, n.status.Finished = time.Now(), err, true
+		n.status.ServiceErrs, n.status.ServerErr = serviceErrs(down), server
+		n.status.Applied = a.Version
 		if err != nil {
 			n.Log.Error("applying changes", "err", err)
-		} else {
+		}
+		if server == nil {
+			// Not for a service that didn't start (didntStart).
 			defer n.startInstallHooks() // after unlocking
 		}
 		if !n.again {
@@ -663,17 +710,52 @@ func (n *Local) applyLoop(done chan struct{}) {
 	}
 }
 
-func (n *Local) applyOnce(ctx context.Context) (err error) {
+// allErrs is everything that went wrong in an apply: what stopped it or
+// is the server's own, then the services' units that didn't start.
+func allErrs(down reconcile.NotStarted, server error) error {
+	if len(down) == 0 {
+		return server
+	}
+	if server == nil {
+		return down
+	}
+	return errors.Join(server, down)
+}
+
+// serviceErrs are down's errors by service.
+func serviceErrs(down reconcile.NotStarted) map[string]string {
+	if len(down) == 0 {
+		return nil
+	}
+	out := map[string]string{}
+	for _, u := range down {
+		if out[u.Service] != "" {
+			out[u.Service] += "\n"
+		}
+		out[u.Service] += u.Err.Error()
+	}
+	return out
+}
+
+// didntStart reports whether a unit of the service didn't start in the
+// last apply, so its hooks can't run yet.
+func (n *Local) didntStart(service string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.status.ServiceErrs[service] != ""
+}
+
+// applyOnce applies an assignment, for the changes in doing. A service
+// whose unit didn't download or start is in down, and the rest is applied
+// without it; server is any other error, one of Roostack's own units not
+// starting included.
+func (n *Local) applyOnce(ctx context.Context, a Assignment, doing []Change) (down reconcile.NotStarted, server error) {
 	// Every apply has a log saying why it ran and what it did; one that
 	// changed nothing (as at most startups) is routine: shown as the
 	// latest, not kept as history (SPEC.md §6.14).
-	n.mu.Lock()
-	a := n.assignment
-	doing := slices.Clone(n.status.Doing)
-	n.mu.Unlock()
 	gen := n.caddyGen.Load()
 	act := n.Activity.Start(activity.Apply, "Applying changes")
-	defer func() { act.Finish(err) }()
+	defer func() { act.Finish(allErrs(down, server)) }()
 	if len(doing) == 0 {
 		doing = []Change{{Reason: startedReason}}
 	}
@@ -682,17 +764,24 @@ func (n *Local) applyOnce(ctx context.Context) (err error) {
 	}
 	desired, err := state.Desired(n.lab(a), n.withInstallValues(ctx, a.Services), a.Proxied...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, why := range n.checkForwarders(a.Services, &desired) {
 		act.Printf("%s", why)
 		n.Log.Warn("not passing visitors on to an existing service", "why", why)
 	}
 	if err := n.addStorage(&desired, a.Storage); err != nil {
-		return err
+		return nil, err
 	}
 	if err := n.addGuestStorage(&desired, a); err != nil {
-		return err
+		return nil, err
+	}
+	stopped, err := n.leaveParked(ctx, a.Services, &desired)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range slices.Sorted(maps.Keys(stopped)) {
+		act.Printf("%s is stopped for a move or a restore, so it's being left out.", name)
 	}
 	// Media libraries, and services' views of them, before services start.
 	n.applyLibraries(ctx, act, a, desired)
@@ -710,8 +799,9 @@ func (n *Local) applyOnce(ctx context.Context) (err error) {
 	r.Unfinished = n.unfinishedUnits()
 	plan, err := r.Plan(ctx, desired)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	leaveOut(plan, n.Lab.Paths.QuadletDir(), stopped)
 	if plan.Empty() {
 		act.Step("Nothing to change")
 		act.Routine()
@@ -730,17 +820,51 @@ func (n *Local) applyOnce(ctx context.Context) (err error) {
 	n.planInstalls(a.Services, desired, plan, downloading)
 	r.Progress = n.installEvent
 	if err := r.Apply(ctx, plan); err != nil {
-		// Caddy didn't start because its image didn't download: say so,
-		// rather than systemd's "a dependency job failed", which stays in
-		// the log.
-		if why := n.caddyImageFailed(ctx, n.lab(a).Paths.CaddyImageLog()); caddyHere && why != "" {
-			act.Printf("%v", err)
-			err = errors.New(why)
+		var units reconcile.NotStarted
+		if !errors.As(err, &units) {
+			n.failInstalls(err)
+			return nil, err
 		}
-		n.failInstalls(err)
-		return err
+		var own []error
+		for _, u := range units {
+			if u.Service != "" {
+				down = append(down, u)
+				continue
+			}
+			// Caddy didn't start because its image didn't download: say so,
+			// rather than systemd's "a dependency job failed", which stays in
+			// the log.
+			if u.Unit == generate.CaddyUnit+".service" {
+				if why := n.caddyImageFailed(ctx, n.lab(a).Paths.CaddyImageLog()); caddyHere && why != "" {
+					u.Err = errors.New(why)
+				}
+			}
+			own = append(own, u.Err)
+		}
+		server = errors.Join(own...)
 	}
+	n.failServices(serviceErrs(down))
 	n.installsApplied()
+	if err := n.forgetParked(ctx, a.Services); err != nil {
+		n.Log.Warn("forgetting services stopped for a move", "err", err)
+	}
+	if err := n.finishApply(ctx, act, a, desired, plan, downloading, down); err != nil {
+		return down, errors.Join(server, err)
+	}
+	if server == nil {
+		n.noteSSOApplied(ctx, a, serviceErrs(down))
+		n.noteStatusPage(a)
+	}
+	if server == nil && len(down) == 0 {
+		act.Step("All changes applied")
+	}
+	return down, server
+}
+
+// finishApply does the rest of an apply once its units have started, all
+// but the services' in down: secrets, the lab's VPN, the relay's tunnel,
+// the firewall, DNS, and the links to other servers.
+func (n *Local) finishApply(ctx context.Context, act *activity.Log, a Assignment, desired reconcile.Desired, plan *reconcile.Plan, downloading bool, down reconcile.NotStarted) error {
 	n.waitForConfigs(plan.ConfigsWaiting)
 	for _, left := range plan.ConfigsLeft {
 		act.Printf("Config file left as it is: %s", left)
@@ -769,7 +893,10 @@ func (n *Local) applyOnce(ctx context.Context) (err error) {
 		delete(n.userSecrets, name)
 		n.mu.Unlock()
 	}
-	n.removeOldEnvSecrets(ctx, act, a.Services, desired)
+	// A service that didn't start may still run as it was, with them.
+	if len(down) == 0 {
+		n.removeOldEnvSecrets(ctx, act, a.Services, desired)
+	}
 
 	// The firewall follows the services, e.g. a package port just turned on.
 	roles := firewall.Roles{Store: a.Storage != nil, ProxyPorts: a.ProxyPorts, GuestAddr: a.GuestAddr, Guests: a.Guests,
@@ -847,12 +974,9 @@ func (n *Local) applyOnce(ctx context.Context) (err error) {
 			return fmt.Errorf("setting up direct links: %w", err)
 		}
 	}
-	n.noteSSOApplied(ctx, a)
-	n.noteStatusPage(a)
 	// When each image was last named, so that one an update replaced is
 	// kept a week for going back (images.go).
 	n.noteImagesInUse(ctx)
-	act.Step("All changes applied")
 	return nil
 }
 

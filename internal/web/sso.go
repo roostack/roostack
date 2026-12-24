@@ -45,6 +45,9 @@ type ssoCard struct {
 	// OwnSignIn: a wall in front of an app that keeps its own sign-in, so
 	// it isn't single sign-on and isn't called that.
 	OwnSignIn bool
+	// SeenAsHome: a public existing service, which takes every visitor for a
+	// device on the home network (SPEC.md §8.6).
+	SeenAsHome bool
 	// Required: the app has no sign-in of its own, so it can't be turned off.
 	Required bool
 	Note     string
@@ -176,6 +179,11 @@ func (s *Server) ssoCardFor(r *http.Request, name string, p *pkgspec.Package) *s
 	for _, cl := range s.SSO.SSOClients() {
 		if cl.ID == name {
 			c.On, c.Redirects = true, cl.RedirectURIs
+			// Not from the client, which is cached: SetSSO needs the tick
+			// as soon as it's public.
+			if info := s.Manager.ExistingService(name); info != nil {
+				c.SeenAsHome = info.Public
+			}
 		}
 	}
 	// The sign-in page is public while any service using it is, or
@@ -254,7 +262,7 @@ func (s *Server) ssoSubmit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err := s.SSO.SetSSO(r.Context(), name, on)
+	err := s.SSO.SetSSO(r.Context(), name, on, r.FormValue("accept_seen_as_home") == "on")
 	if msg, ok := usererr.Message(err); ok {
 		s.renderServiceWith(w, r, map[string]any{"SSOError": msg}, true)
 		return

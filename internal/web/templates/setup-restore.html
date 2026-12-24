@@ -13,7 +13,7 @@
   </div>
   {{else}}
   <p class="hint">Roostack is putting your services' files, settings, and accounts back, and will then restart as your lab. Keep this page open:
-    it will move on to the login page when it's done. Large backups can take a while.</p>
+    it will move on to the sign-in page when it's done. Large backups can take a while.</p>
   <div hx-get="/setup/restore/progress" hx-trigger="every 2s" hx-swap="innerHTML">{{template "restore-progress" .}}</div>
   {{end}}
   {{else}}
@@ -154,7 +154,7 @@
 {{define "restore-next"}}
 <div class="notice" role="status">
   <p><strong>This setup page will close as Roostack restarts as your lab.</strong>
-    {{if .Address}}In a minute or two, open your lab at <a href="{{.Address}}">{{.Address}}</a> and log in with your account
+    {{if .Address}}In a minute or two, open your lab at <a href="{{.Address}}">{{.Address}}</a> and sign in with your account
     from the lab.{{else}}Your lab has no address that opens from here, so continue through an SSH connection from your
     computer.{{end}}</p>
   <p>{{if .Address}}If it doesn't open from here, connect through SSH from your computer instead: run{{else}}Run{{end}}

@@ -137,90 +137,79 @@ func TestFixes(t *testing.T) {
 	}
 }
 
-// TestDigest: the digest lists what needs a decision, one entry per
-// problem with a line for each package, and collapses what the registry's
-// newest version has fixed since and what's in images' base systems,
-// libraries inside images that aren't serious, keeping those that are
-// critical or being used in attacks listed.
+// TestDigest: the digest lists only what needs a decision, one entry per
+// problem with a line for each package, the most urgent first, and gives
+// back what's still waiting. What the registry's newest version has fixed,
+// what an advisory covers, a library's or a base system's problem, and what
+// was found before a maintainer closed the issue have left it.
 func TestDigest(t *testing.T) {
 	now := time.Date(2026, 11, 23, 8, 0, 0, 0, time.UTC)
 	repo, err := ReadRepo(testRepo(t)) // Vaultwarden 1.34.3 and 1.34.4, Forgejo 15.0.9
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo.BOMs["vaultwarden 1.34.4-roostack.1"] = []string{"pkg:npm/fast-xml-parser@5.8.0", "pkg:deb/ubuntu/python3.12@3.12.3"}
+	repo.Advisories = map[string][]string{"2026-0001": {"GHSA-publ-publ-publ", "CVE-2026-55555"}}
+	repo.Exploited = map[string]bool{}
 	old, newest := "1.34.3-roostack.1", "1.34.4-roostack.1"
-	pending := []Finding{
-		// Fixed since: 1.34.4 is outside its range.
-		{ID: "GHSA-fixd-fixd-fixd", Package: "vaultwarden", Title: "Vaultwarden: fixed since", Ranges: []string{"< 1.34.4"}, Affected: []string{old}, Severity: "low", Weak: "w"},
-		// Still affected.
-		{ID: "GHSA-open-open-open", Package: "vaultwarden", Title: "Vaultwarden: still there", Ranges: []string{"<= 1.34.4"},
-			Affected: []string{old, newest}, Severity: "high", Signals: Signals{EPSS: 0.01}, Weak: "it isn't critical"},
-		// A library the newest image no longer has (found before the
-		// package URL was kept: read from the source).
-		{ID: "GHSA-gone-gone-gone", Package: "vaultwarden", Title: "Vaultwarden: gone from the image", Source: "OSV, for pkg:npm/node-forge@1.4.0 in its image",
-			Affected: []string{old}, FixedUpstream: "node-forge 1.4.1", Severity: "high", Weak: "w"},
-		// A base system's package, low: in the background.
-		{ID: "UBUNTU-CVE-2026-1", Package: "vaultwarden", Title: "Vaultwarden: python", Purl: "pkg:deb/ubuntu/python3.12@3.12.3",
-			Affected: []string{newest}, FixedUpstream: "python3.12 3.12.4", Severity: "low", Weak: "w"},
-		// The same, critical: listed.
-		{ID: "UBUNTU-CVE-2026-2", Package: "vaultwarden", Title: "Vaultwarden: python, badly", Purl: "pkg:deb/ubuntu/python3.12@3.12.3",
-			Affected: []string{newest}, Severity: "critical", Weak: "it was published before the watcher's window"},
-		// One problem in two packages, being used in attacks: one entry,
-		// a line each.
-		{ID: "GHSA-474x-hrwr-fgx4", Package: "vaultwarden", Title: "Vaultwarden: fast-xml-parser: quadratic CPU", Purl: "pkg:npm/fast-xml-parser@5.8.0",
-			Affected: []string{newest}, FixedUpstream: "fast-xml-parser 5.8.1", Severity: "low", Signals: Signals{EPSS: 0.002, Exploited: true}, Source: "OSV", Weak: "it isn't critical"},
-		{ID: "GHSA-474x-hrwr-fgx4", Package: "forgejo", Title: "Forgejo: fast-xml-parser: quadratic CPU", Purl: "pkg:npm/fast-xml-parser@5.8.0",
-			Affected: []string{"15.0.9-roostack.1"}, FixedUpstream: "fast-xml-parser 5.8.1", Severity: "low", Signals: Signals{Exploited: true}, Source: "OSV", Weak: "it isn't critical"},
-		// The same problem and package twice: one line, every version.
-		{ID: "GHSA-open-open-open", Package: "vaultwarden", Title: "Vaultwarden: still there", Ranges: []string{"<= 1.34.4"},
-			Affected: []string{old}, Severity: "high", Weak: "it isn't critical"},
+	own := func(id, title, severity string, affected ...string) Finding {
+		return Finding{ID: id, Package: "vaultwarden", Title: "Vaultwarden: " + title, Source: "GitHub", Ranges: []string{"<= 1.34.4"}, Affected: affected,
+			Severity: severity, Weak: "it isn't critical", Found: now}
 	}
-	md := Digest(pending, repo, now)
-	main, rest, _ := strings.Cut(md, "<details>")
-	if !strings.Contains(main, "3 problems need a decision") || strings.Count(main, "- **[") != 3 {
-		t.Errorf("the main list:\n%s", main)
+	fixed := own("GHSA-fixd-fixd-fixd", "fixed since", "high", old)
+	fixed.Ranges = []string{"< 1.34.4"}
+	open := own("GHSA-open-open-open", "still there", "high", old, newest)
+	open.EPSS = 0.01
+	critical := own("GHSA-crit-crit-crit", "versions unknown", "critical")
+	critical.Ranges, critical.Unclear = nil, true
+	attacked := own("GHSA-474x-hrwr-fgx4", "being used", "high", newest)
+	attacked.Exploited = true
+	attackedToo := attacked
+	attackedToo.Package, attackedToo.Affected, attackedToo.Ranges = "forgejo", []string{"15.0.9-roostack.1"}, nil
+	base := own("UBUNTU-CVE-2026-2", "python, badly", "critical", newest)
+	base.Purl = "pkg:deb/ubuntu/python3.12@3.12.3"
+	// From a state before the package URL was kept.
+	library := own("GHSA-libr-libr-libr", "a library", "critical", newest)
+	library.Source = "OSV, for pkg:npm/node-forge@1.4.0 in its image"
+	pending := []Finding{fixed, open, critical, attacked, attackedToo, base, library,
+		own("GHSA-publ-publ-publ", "published", "high", newest), own("GHSA-smal-smal-smal", "small", "low", newest)}
+
+	md, keep := Digest(pending, repo, now, time.Time{})
+	if len(keep) != 4 || !strings.Contains(md, "3 problems need a decision") || strings.Count(md, "- **[") != 3 {
+		t.Errorf("listed %d:\n%s", len(keep), md)
 	}
-	// Being used in attacks first, then critical, then by EPSS.
-	if i, j, k := strings.Index(main, "GHSA-474x"), strings.Index(main, "UBUNTU-CVE-2026-2"), strings.Index(main, "GHSA-open"); !(i < j && j < k) {
-		t.Errorf("order:\n%s", main)
+	if i, j, k := strings.Index(md, "GHSA-474x"), strings.Index(md, "GHSA-crit"), strings.Index(md, "GHSA-open"); !(0 <= i && i < j && j < k) {
+		t.Errorf("order:\n%s", md)
 	}
 	for _, want := range []string{
-		"**[GHSA-474x-hrwr-fgx4]()** fast-xml-parser: quadratic CPU\n  - `vaultwarden` `1.34.4-roostack.1` (the newest), from OSV.",
-		"  - `forgejo` `15.0.9-roostack.1` (the newest), from OSV",
+		"**[GHSA-474x-hrwr-fgx4]()** being used\n  - `vaultwarden` `1.34.4-roostack.1` (the newest), from GitHub.",
+		"  - `forgejo` `15.0.9-roostack.1` (the newest), from GitHub",
 		"`vaultwarden` `1.34.4-roostack.1` (the newest) and 1 older version",
 	} {
-		if !strings.Contains(main, want) {
-			t.Errorf("the main list lacks %q:\n%s", want, main)
+		if !strings.Contains(md, want) {
+			t.Errorf("the digest lacks %q:\n%s", want, md)
 		}
 	}
-	if strings.Count(main, "GHSA-open-open-open") != 1 {
-		t.Errorf("a problem listed twice:\n%s", main)
+
+	// An advisory that says it isn't being used in attacks doesn't decide
+	// one that is.
+	now5 := own("GHSA-publ-publ-publ", "published", "high", newest)
+	now5.Exploited = true
+	if _, keep := Digest([]Finding{now5}, repo, now, time.Time{}); len(keep) != 1 {
+		t.Error("its advisory doesn't say it's being used in attacks")
 	}
-	fixed, background, _ := strings.Cut(rest, "<details>")
-	if !strings.Contains(fixed, "2 problems already fixed in the registry's newest version") || !strings.Contains(fixed, "GHSA-fixd-fixd-fixd") ||
-		!strings.Contains(fixed, "GHSA-gone-gone-gone") || !strings.Contains(fixed, "`vaultwarden` (newest `1.34.4-roostack.1`)") {
-		t.Errorf("the fixed part:\n%s", fixed)
+	repo.Exploited["2026-0001"] = true
+	if _, keep := Digest([]Finding{now5}, repo, now, time.Time{}); len(keep) != 0 {
+		t.Error("its advisory says it's being used in attacks")
 	}
-	if !strings.Contains(background, "1 problem in the background") || !strings.Contains(background, "UBUNTU-CVE-2026-1") || strings.Count(md, "</details>") != 2 {
-		t.Errorf("the background:\n%s", background)
+
+	// The issue closed: what it listed is decided, and what's found later
+	// isn't.
+	later := own("GHSA-late-late-late", "found later", "high", newest)
+	later.Found = now.Add(2 * time.Hour)
+	if _, keep := Digest([]Finding{open, later}, repo, now, now.Add(time.Hour)); len(keep) != 1 || keep[0].ID != later.ID {
+		t.Errorf("after the issue was closed: %+v", keep)
 	}
-	// A match from before 2026-11-19 naming another package's library (its
-	// affected version's bill of materials doesn't have it) isn't taken as
-	// fixed, though the newest image doesn't have it either.
-	repo.BOMs["vaultwarden "+old] = []string{"pkg:npm/node-forge@1.3.0"}
-	misnamed := Finding{ID: "GHSA-mis-named", Package: "vaultwarden", Title: "Vaultwarden: misnamed", Source: "OSV, for pkg:npm/node-forge@1.4.0 in its image",
-		Affected: []string{old}, Severity: "critical", Weak: "w"}
-	if md := Digest([]Finding{misnamed}, repo, now); !strings.Contains(md, "1 problem needs a decision") {
-		t.Errorf("a misnamed library taken as fixed:\n%s", md)
-	}
-	delete(repo.BOMs, "vaultwarden "+old)
-	// Nothing open.
-	if md := Digest(pending[:1], repo, now); !strings.Contains(md, "None needs a decision this week.") {
-		t.Errorf("nothing open:\n%s", md)
-	}
-	// Without the registry, everything is listed.
-	if md := Digest(pending[:1], nil, now); !strings.Contains(md, "1 problem needs a decision") {
-		t.Errorf("without the registry:\n%s", md)
+	if md, keep := Digest([]Finding{fixed, base}, repo, now, time.Time{}); md != "" || len(keep) != 0 {
+		t.Errorf("nothing to decide:\n%s", md)
 	}
 }

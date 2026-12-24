@@ -41,6 +41,17 @@ type ExistingRequest struct {
 	// SSO asks for the lab's sign-in first. Public makes it public from
 	// the start. ChangeExisting leaves both as they are: its page has them.
 	SSO, Public bool
+	// AcceptSeenAsHome is PublicRequest's, for one that's public from the
+	// start.
+	AcceptSeenAsHome bool
+}
+
+// seenAsHome refuses to let the internet reach an existing service without
+// the lab's sign-in until the Owner confirms they've checked it: it sees
+// every visitor at its server's home address, so what it lets devices at
+// home do without a password, anyone could (SPEC.md §8.6).
+func seenAsHome(title string) error {
+	return usererr.New("Tick the box to confirm you've checked what %s lets people do without a password.", title)
 }
 
 // ExistingServer is a server an existing service could be reached through.
@@ -188,6 +199,9 @@ func (m *Manager) AddExisting(ctx context.Context, req ExistingRequest) (string,
 	in := &instance.Instance{Package: p.Name, Title: title, Host: host, Version: p.Version, Updates: instance.UpdatesNotify,
 		Existing: e, SSO: req.SSO && m.ssoAtInstall(p, host), Routes: map[string]instance.RouteOverride{}}
 	route := instance.RouteOverride{Subdomain: sub}
+	if req.Public && !in.SSO && !req.AcceptSeenAsHome {
+		return "", seenAsHome(title)
+	}
 	if req.Public {
 		route.Exposure = pkgspec.ExposurePublic
 	}
@@ -333,7 +347,12 @@ func (m *Manager) prepareExistingMove(ctx context.Context, name, to string) (fun
 	if _, err := m.checkExisting(ctx, to, *in.Existing); err != nil {
 		return nil, err
 	}
+	done, err := m.begin(name, p.Title, "being moved to "+m.nameOf(to))
+	if err != nil {
+		return nil, err
+	}
 	return func(ctx context.Context) (err error) {
+		defer done()
 		act := m.Activity.Start(activity.Move, fmt.Sprintf("Moving %s to %s", p.Title, m.nameOf(to)))
 		defer func() { act.Finish(err) }()
 		act.Step("Having %s pass visitors on to %s", m.nameOf(to), in.Existing.HostPort())
@@ -341,7 +360,7 @@ func (m *Manager) prepareExistingMove(ctx context.Context, name, to string) (fun
 		if err := m.switchHost(name, to); err != nil {
 			return err
 		}
-		return m.waitApplied(ctx, m.node(to), since)
+		return m.waitApplied(ctx, m.node(to), name, since)
 	}, nil
 }
 

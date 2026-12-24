@@ -112,7 +112,7 @@ func TestAddExisting(t *testing.T) {
 func TestChangeExisting(t *testing.T) {
 	m, _, _ := setUpExisting(t)
 	ctx := context.Background()
-	req := ExistingRequest{Title: "NAS", Address: "http://192.168.1.20", Subdomain: "nas", Host: homeID, Public: true}
+	req := ExistingRequest{Title: "NAS", Address: "http://192.168.1.20", Subdomain: "nas", Host: homeID, Public: true, AcceptSeenAsHome: true}
 	id, err := m.AddExisting(ctx, req)
 	if err != nil {
 		t.Fatal(err)
@@ -148,6 +148,44 @@ func TestChangeExisting(t *testing.T) {
 	if m.ExistingService(id) != nil {
 		t.Error("it's still there after removing it")
 	}
+}
+
+// An existing service takes every visitor for a device at home, so letting
+// the internet reach it without the lab's sign-in needs the Owner's tick,
+// whichever way it comes about.
+func TestExistingPublicNeedsTick(t *testing.T) {
+	m, _, _ := setUpExisting(t)
+	ctx := context.Background()
+	refused := func(what string, err error) {
+		t.Helper()
+		if msg, ok := usererr.Message(err); !ok || !strings.Contains(msg, "checked what NAS lets people do") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	ok := func(what string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		m.Wait()
+	}
+	req := ExistingRequest{Title: "NAS", Address: "http://192.168.1.20", Subdomain: "nas", Host: homeID, Public: true}
+	_, err := m.AddExisting(ctx, req)
+	refused("added public", err)
+	req.SSO = true
+	id, err := m.AddExisting(ctx, req)
+	ok("added public behind the sign-in", err)
+
+	refused("the sign-in turned off while public", m.SetSSO(ctx, id, false, false))
+	ok("the same, ticked", m.SetSSO(ctx, id, false, true))
+	ok("made private", m.SetPublic(ctx, id, PublicRequest{Route: "web"}))
+	refused("made public", m.SetPublic(ctx, id, PublicRequest{Route: "web", Public: true}))
+	if m.ExistingService(id).Public {
+		t.Error("it's public, though it was refused")
+	}
+	ok("the sign-in on again", m.SetSSO(ctx, id, true, false))
+	ok("the sign-in turned off while private", m.SetSSO(ctx, id, false, false))
+	ok("made public, ticked", m.SetPublic(ctx, id, PublicRequest{Route: "web", Public: true, AcceptSeenAsHome: true}))
 }
 
 func TestExistingID(t *testing.T) {

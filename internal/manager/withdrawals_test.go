@@ -24,15 +24,16 @@ import (
 // stopBackups is a server's backups, for the last backup before a stopped
 // service's databases on the package's own images stop.
 type stopBackups struct {
-	mu     sync.Mutex
-	lastOK *store.BackupRun
-	runs   int
+	mu      sync.Mutex
+	lastOK  *store.BackupRun
+	sinceOK map[string]store.ServiceBackup
+	runs    int
 }
 
 func (b *stopBackups) Status(context.Context) (backup.Status, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return backup.Status{Configured: true, LastOK: b.lastOK}, nil
+	return backup.Status{Configured: true, LastOK: b.lastOK, SinceOK: b.sinceOK}, nil
 }
 func (b *stopBackups) RunNow(context.Context) error {
 	b.mu.Lock()
@@ -127,8 +128,9 @@ func TestRegistryStop(t *testing.T) {
 
 	// Once a backup that started after the stop has finished, the database
 	// on Immich's own image stops; Roostack's Redis keeps running.
+	// It counts though it failed for another service.
 	backups.mu.Lock()
-	backups.lastOK = &store.BackupRun{Started: time.Now().Add(time.Second), Finished: time.Now().Add(time.Minute), OK: true}
+	backups.sinceOK = map[string]store.ServiceBackup{"immich": {Started: time.Now().Add(time.Second), Finished: time.Now().Add(time.Minute)}}
 	backups.mu.Unlock()
 	testwait.For(t, 10*time.Second, func() bool {
 		m.Wait()

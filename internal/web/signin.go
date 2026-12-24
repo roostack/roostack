@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -45,7 +44,7 @@ const (
 type SSOServices interface {
 	// SSOAvailable says whether a service can have it, and if not why.
 	SSOAvailable(name string) (bool, string)
-	SetSSO(ctx context.Context, name string, on bool) error
+	SetSSO(ctx context.Context, name string, on, acceptSeenAsHome bool) error
 	SSOClients() []sso.Client
 	// SSOOff is the title of an installed service whose package takes
 	// single sign-on but which has it off ("" otherwise): an app may keep
@@ -394,48 +393,15 @@ func (s *Server) signInSubmit(w http.ResponseWriter, r *http.Request) {
 	again := func(status int, msg string) {
 		s.renderSignIn(w, r, status, signInView{State: "sign-in", Next: next, Error: msg, Username: name, Remember: remember})
 	}
-	if wait := s.passwordTries.wait(name, time.Now()); wait > 0 {
-		again(http.StatusTooManyRequests, slowedMessage(wait))
-		return
-	}
-	u, err := s.Store.UserByUsername(ctx, name)
-	if errors.Is(err, store.ErrNotFound) && strings.Contains(name, "@") {
-		u, err = s.Store.UserByEmail(ctx, name)
-	}
-	ok, known := false, err == nil
-	switch {
-	case err == nil:
-		ok, err = authkit.VerifyPassword(u.PasswordHash, r.FormValue("password"))
-	case errors.Is(err, store.ErrNotFound):
-		err = authkit.VerifyNoAccount(r.FormValue("password"))
-	default:
+	u, status, msg, err := s.checkLogin(r, atSignIn, name)
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if errors.Is(err, authkit.ErrBusy) {
-		again(http.StatusServiceUnavailable, busyMessage)
+	if u == nil {
+		again(status, msg)
 		return
 	}
-	if err != nil && known {
-		s.Log.Error("verify password", "user", u.Username, "err", err)
-	}
-	if !ok {
-		who := "an unknown username"
-		if known {
-			who = u.Username
-		}
-		s.Log.Warn("failed sign-in", "user", who, "remote", r.RemoteAddr)
-		s.Store.Audit(ctx, nil, "failed sign-in", who+" on the sign-in page from "+r.RemoteAddr)
-		var acct *store.User
-		if known {
-			acct = u
-		}
-		s.wrongPassword(r, name, acct)
-		time.Sleep(failedLoginDelay)
-		again(http.StatusUnauthorized, "Wrong username or password.")
-		return
-	}
-	s.passwordTries.clear(name)
 	blocked := ""
 	switch {
 	case u.MustChangePassword:
@@ -483,7 +449,7 @@ func (s *Server) signInPasskey(w http.ResponseWriter, r *http.Request) {
 	remember := r.FormValue("remember") == "on"
 	u, ok := s.finishPasskeyLogin(w, r)
 	if !ok {
-		time.Sleep(failedLoginDelay)
+		time.Sleep(s.failedLoginDelay)
 		s.renderSignIn(w, r, http.StatusUnauthorized, signInView{State: "sign-in", Next: next, Error: passkeyFailed, Remember: remember})
 		return
 	}
@@ -553,7 +519,7 @@ func (s *Server) signInCode(w http.ResponseWriter, r *http.Request) {
 	again := signInView{State: "code", Next: next, Code: u.TOTPSecret != "", Passkey: u.Passkeys > 0}
 	if hasPasskeyAnswer(r) {
 		if !s.checkPasskeyOf(w, r, u, ceremonySecond) {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			again.Error = passkeyFailed
 			s.renderSignIn(w, r, http.StatusUnauthorized, again)
 			return
@@ -566,7 +532,7 @@ func (s *Server) signInCode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if res != codeOK {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			if res == codeLocked {
 				s.pending.delete(key)
 				s.renderSignIn(w, r, http.StatusTooManyRequests, signInView{State: "sign-in", Next: next, Error: lockedMessage(until)})
@@ -610,6 +576,8 @@ func (s *Server) startSignIn(w http.ResponseWriter, r *http.Request, u *store.Us
 		s.serverError(w, err)
 		return
 	}
+	// No email about a new browser: Roostack's own pages send that.
+	s.rememberDevice(w, r, u, store.SignInDevice)
 	s.Store.Audit(r.Context(), u, "signed in", strings.TrimSpace("on the sign-in page for services "+how))
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }

@@ -43,7 +43,7 @@ its DNS to a supported provider (Cloudflare's is free): the registrar's
 own help explains how to change a domain's *nameservers*.
 
 **Then, in Roostack:** choose **Your own domain**, enter the domain, your
-email address, and a login (an API token or key) for its DNS provider. The
+email address, and an API token or key for its DNS provider. The
 page shows what each provider needs and where to get it.
 
 ## The address on its own
@@ -57,14 +57,14 @@ Nothing from Roostack
     else there will keep working. This is the default for your own domain.
 
 Your account
-:   It will go to `my.smith.family`, where everyone signs in and finds their
+:   `my.smith.family`, where everyone signs in and finds their
     services. This is the default for a roost.ac address.
 
 A service
-:   It will go to one of your lab's services, such as a blog.
+:   One of your lab's services, such as a blog.
 
 Another address
-:   It will go to any web address, such as a website you have elsewhere.
+:   Any web address, such as a website you have elsewhere.
 
 A simple page
 :   A page in your lab's look (its name and logo, from **Settings → Name
@@ -105,8 +105,8 @@ certificate for your whole domain and renews it by itself.
 
 To get it, Roostack proves to the certificate company that the domain is
 yours, by briefly adding a record at your DNS provider. That's why it asks
-for a **login (an API token or key) for your DNS provider**. It checks the
-login works before saving it.
+for an **API token or key for your DNS provider**. It checks that it
+works before saving it.
 
 ## Supported DNS providers
 
@@ -165,13 +165,13 @@ changes records it created itself.
 **Settings → Where it is and DNS** shows whether devices at home can reach
 your services, and fixes are suggested when they can't:
 
-The record exists, but your home network's DNS won't return it
+The record exists, but your home network is blocking it
 :   Usually your router's **DNS rebinding protection**, which blocks
     answers that point at home addresses. Allow your domain in the router's
     settings (often called *rebind protection* or *private domain
     exceptions*).
 
-Your home network's DNS answers with another address
+Something on your home network is sending your address somewhere else
 :   Something on your network overrides your domain, such as Pi-hole,
     AdGuard, or a router setting. Point it at your server there, or remove
     the override.
@@ -358,16 +358,16 @@ early. Otherwise it will end by itself after 30 days.
 set under the old domain will keep being updated with your home's
 addresses, as the new domain's are. A service you make private will lose its old record too. When
 the old address stops, Roostack will delete those records using the old DNS
-provider's login it kept, and then delete that login. It will delete only
+provider's access details it kept, and then delete those. It will delete only
 the records it set, and only those nobody has changed since: one you've
 changed is yours.
 
-If the old provider refuses (you deleted the old login's API key, say),
+If the old provider refuses (you deleted the old API key, say),
 **Settings → Your lab's address** will list the records still there, with
 what the provider said, and Home will say so too. Roostack will keep the
-login and try again every hour. To finish it yourself, delete the records
+access details and try again every hour. To finish it yourself, delete the records
 at the old DNS provider, then choose **I've deleted them**, and Roostack
-will stop trying and delete the login.
+will stop trying and delete the access details.
 
 Only one old address is kept: if you change the address again within the
 30 days, the address before will stop at once, and Roostack will delete its

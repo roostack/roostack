@@ -67,7 +67,7 @@ Nothing to set up: Roostack checks by itself
 
 - **each service's address**, as a browser would ask it. It's up if it
   answers within 10 seconds, with a valid certificate and without an error.
-  A login page counts as up.
+  A sign-in page counts as up.
 - **each of the lab's other servers**, over the lab's own network.
 - **the lab's address**: that devices at home find your server at it.
 

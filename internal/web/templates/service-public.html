@@ -145,17 +145,22 @@
   <p>{{if .Internet}}Right now it's only reachable through an SSH tunnel, which is for technical users
     (<a href="/help/services/public/#private-on-a-cloud-server" target="_blank" rel="noopener">how{{template "new-window"}}</a>).
     {{- else}}Right now only devices on your home network (or VPN) can open it.{{end}}</p>
-  <p>Making it public will let <strong>anyone on the internet</strong> reach it: its login page and anything it shares without a login.
+  <p>Making it public will let <strong>anyone on the internet</strong> reach it: its sign-in page and anything it shares without signing in.
     {{template "public-ui" .}} Use strong passwords (and two-factor authentication, if {{.Package.Title}} has it).</p>
   {{with .Limit}}{{if .Registry}}{{notice "info" (printf "Roostack Cloud only allows public access for %s through roost.ac for approved accounts, so if yours isn't approved, this address will stay private after you make it public, and Roostack will make it public by itself once it's approved." .Title)}}
   {{else}}{{notice "info" (printf "Roostack Cloud only allows public access through free roost.ac names for services from the registry, and %s %s, so if your account isn't approved, this address will stay private after you make it public, and Roostack will make it public by itself once it's approved." .Title (or (and $.Existing "isn't one") "is from one of your own packages"))}}{{end}}{{end}}
-  {{if .Existing}}{{notice "warn" (printf "Roostack can't update %s, so keep it up to date yourself: a security problem in it could be used by anyone on the internet until its maker's update is installed.%s" .Package.Title (or (and (not .Walled) " Asking for the lab's sign-in first will keep strangers out.") ""))}}{{end}}
+  {{if .Existing}}{{notice "warn" (printf "Roostack can't update %s, so keep it up to date yourself: a security problem in it could be used by anyone on the internet until its maker's update is installed." .Package.Title)}}
+  {{if not .Walled}}{{notice "warn" (printf "To %s, every visitor will look like a device on your home network. If it lets home devices in without a password, anyone on the internet will get in too, so turn that off in %s first. Asking for the lab's sign-in first will keep strangers out." .Package.Title .Package.Title)}}{{end}}{{end}}
   <form method="post" action="/services/{{$.Name}}/public/{{.Route.Route}}">
     <input type="hidden" name="public" value="on">
     {{with .Route.Unsafe}}
     {{notice "error" (printf "%s's package says this address isn't safe to make public: %s" $.Package.Title .)}}
     <label class="check"><input type="checkbox" name="accept_unsafe" required>
       <span>I understand, and want to make it public anyway</span></label>
+    {{end}}
+    {{if and .Existing (not .Walled)}}
+    <label class="check"><input type="checkbox" name="accept_seen_as_home" required>
+      <span>{{seenAsHomeTick .Package.Title}}</span></label>
     {{end}}
     {{with .Route.PrivatePaths}}
     <h2>Parts kept private</h2>

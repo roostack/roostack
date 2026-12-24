@@ -4,7 +4,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -46,11 +45,7 @@ type pendingLogin struct {
 // (passwordTries) and tells the lab's Owners when an account (u, nil for
 // none) has had passwordWarnTries in a day.
 func (s *Server) wrongPassword(r *http.Request, username string, u *store.User) {
-	addr, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		addr = r.RemoteAddr
-	}
-	day, addrs := s.passwordTries.fail(username, addr, time.Now())
+	day, addrs := s.passwordTries.fail(username, visitorAddr(r), time.Now())
 	if day > 0 && u != nil {
 		s.Store.Audit(r.Context(), u, attention.AuditPasswordGuesses, fmt.Sprintf("%d times today, from %d %s", day, addrs,
 			map[bool]string{true: "address", false: "addresses"}[addrs == 1]))
@@ -84,46 +79,16 @@ func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	username := strings.TrimSpace(r.FormValue("username"))
-	if wait := s.passwordTries.wait(username, time.Now()); wait > 0 {
-		w.WriteHeader(http.StatusTooManyRequests)
-		s.renderLogin(w, r, map[string]any{"Error": slowedMessage(wait), "Username": username, "Next": localNext(r.FormValue("next"))})
-		return
-	}
-	u, err := s.Store.UserByUsername(r.Context(), username)
-	ok, known := false, err == nil
-	switch {
-	case err == nil:
-		ok, err = authkit.VerifyPassword(u.PasswordHash, r.FormValue("password"))
-	case errors.Is(err, store.ErrNotFound):
-		err = authkit.VerifyNoAccount(r.FormValue("password"))
-	default:
+	u, status, msg, err := s.checkLogin(r, atPages, username)
+	if err != nil {
 		s.serverError(w, err)
 		return
 	}
-	if errors.Is(err, authkit.ErrBusy) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-		s.renderLogin(w, r, map[string]any{"Error": busyMessage, "Username": username, "Next": localNext(r.FormValue("next"))})
+	if u == nil {
+		w.WriteHeader(status)
+		s.renderLogin(w, r, map[string]any{"Error": msg, "Username": username, "Next": localNext(r.FormValue("next"))})
 		return
 	}
-	if err != nil && known {
-		s.Log.Error("verify password", "user", username, "err", err)
-	}
-	if !ok {
-		// What was typed isn't logged or audited unless it's an account's
-		// name: people type passwords into the wrong box.
-		who := "an unknown username"
-		if known {
-			who = u.Username
-		}
-		s.Log.Warn("failed login", "user", who, "remote", r.RemoteAddr)
-		s.Store.Audit(r.Context(), nil, "failed login", who+" from "+r.RemoteAddr)
-		s.wrongPassword(r, username, u)
-		time.Sleep(failedLoginDelay)
-		w.WriteHeader(http.StatusUnauthorized)
-		s.renderLogin(w, r, map[string]any{"Error": "Wrong username or password.", "Username": username, "Next": localNext(r.FormValue("next"))})
-		return
-	}
-	s.passwordTries.clear(username)
 	if s.secondStep(u, s.twoFactorRequired(u)) {
 		// Say so now rather than after a code that can't work.
 		if until := authkit.TOTPLockedUntil(u.TOTPFailures, u.TOTPFailedAt); u.TOTPSecret != "" && u.Passkeys == 0 && time.Now().Before(until) {
@@ -138,7 +103,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.Store.Audit(r.Context(), u, "login", "")
+	s.Store.Audit(r.Context(), u, "signed in", "to Roostack")
 	s.noteDevice(w, r, u)
 	redirect(w, r, localNext(r.FormValue("next")))
 }
@@ -183,12 +148,12 @@ func (s *Server) secondStepView(r *http.Request, u *store.User, msg string) map[
 func (s *Server) loginPasskeyOptions(w http.ResponseWriter, r *http.Request) {
 	c, err := r.Cookie(pendingCookie)
 	if err != nil {
-		passkeyBeginError(w, http.StatusBadRequest, "That took too long. Please log in again.")
+		passkeyBeginError(w, http.StatusBadRequest, "That took too long. Please sign in again.")
 		return
 	}
 	p, ok := s.pending.get(originOf(r) + authkit.HashToken(c.Value))
 	if !ok {
-		passkeyBeginError(w, http.StatusBadRequest, "That took too long. Please log in again.")
+		passkeyBeginError(w, http.StatusBadRequest, "That took too long. Please sign in again.")
 		return
 	}
 	u, err := s.Store.UserByID(r.Context(), p.userID)
@@ -204,7 +169,7 @@ func (s *Server) loginPasskey(w http.ResponseWriter, r *http.Request) {
 	next := localNext(r.FormValue("next"))
 	u, ok := s.finishPasskeyLogin(w, r)
 	if !ok {
-		time.Sleep(failedLoginDelay)
+		time.Sleep(s.failedLoginDelay)
 		w.WriteHeader(http.StatusUnauthorized)
 		s.renderLogin(w, r, map[string]any{"Error": passkeyFailed, "Next": next})
 		return
@@ -213,7 +178,7 @@ func (s *Server) loginPasskey(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.Store.Audit(r.Context(), u, "login", "with a passkey")
+	s.Store.Audit(r.Context(), u, "signed in", "to Roostack with a passkey")
 	s.noteDevice(w, r, u)
 	redirect(w, r, next)
 }
@@ -227,7 +192,7 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 	key := originOf(r) + authkit.HashToken(c.Value)
 	p, ok := s.pending.get(key)
 	if !ok {
-		s.renderLogin(w, r, map[string]any{"Error": "That took too long. Please log in again."})
+		s.renderLogin(w, r, map[string]any{"Error": "That took too long. Please sign in again."})
 		return
 	}
 
@@ -239,7 +204,7 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 	how := "with two-factor code"
 	if hasPasskeyAnswer(r) {
 		if !s.checkPasskeyOf(w, r, u, ceremonySecond) {
-			time.Sleep(failedLoginDelay)
+			time.Sleep(s.failedLoginDelay)
 			w.WriteHeader(http.StatusUnauthorized)
 			s.render(w, "totp", s.secondStepView(r, u, passkeyFailed))
 			return
@@ -252,10 +217,10 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if res != codeOK {
-			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", r.RemoteAddr)
-			time.Sleep(failedLoginDelay)
+			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", visitorAddr(r))
+			time.Sleep(s.failedLoginDelay)
 			if res == codeLocked {
-				s.Store.Audit(r.Context(), u, attention.AuditLocked, "at login")
+				s.Store.Audit(r.Context(), u, attention.AuditLocked, "while signing in")
 				s.pending.delete(key)
 				w.WriteHeader(http.StatusTooManyRequests)
 				s.renderLogin(w, r, map[string]any{"Error": lockedMessage(until)})
@@ -273,7 +238,7 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.Store.Audit(r.Context(), u, "login", how)
+	s.Store.Audit(r.Context(), u, "signed in", "to Roostack "+how)
 	s.noteDevice(w, r, u)
 	redirect(w, r, p.next)
 }
@@ -340,49 +305,93 @@ func isHTTPS(r *http.Request) bool {
 }
 
 // deviceCookie marks a browser someone has logged in from, so a login
-// from a new one can be a security email.
+// from a new one can be a security email, and wrong passwords from
+// elsewhere don't hold this one up (passwordTries). The sign-in page has
+// one of its own, as its address is another.
 const deviceCookie = "roostack_device"
 
-// noteDevice remembers the browser u just logged in from; a new one, for
-// someone who has logged in before, is audited (and so emailed).
-func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u *store.User) {
-	if fromSetupListener(r) {
-		return // no cookie that outlives the setup pages (SPEC.md §6.3.2)
-	}
-	token := ""
+// deviceHash is how a browser's mark is stored: at is "" on Roostack's own
+// pages, or store.SignInDevice on the sign-in page.
+func deviceHash(at, token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return at + hex.EncodeToString(sum[:])
+}
+
+// deviceToken is the mark r's browser has, or "".
+func deviceToken(r *http.Request) string {
 	if c, err := r.Cookie(deviceCookie); err == nil && len(c.Value) == 32 {
-		token = c.Value
-	} else {
+		return c.Value
+	}
+	return ""
+}
+
+// knownDevice says whether u has logged in from r's browser before, there
+// (at, as for deviceHash).
+func (s *Server) knownDevice(r *http.Request, u *store.User, at string) bool {
+	token := deviceToken(r)
+	if token == "" {
+		return false
+	}
+	known, err := s.Store.HasDevice(r.Context(), u.ID, deviceHash(at, token))
+	if err != nil {
+		s.Log.Error("looking for a known device", "err", err)
+	}
+	return known
+}
+
+// rememberDevice marks the browser u just logged in from. It reports
+// whether that's another browser for someone who has logged in before.
+func (s *Server) rememberDevice(w http.ResponseWriter, r *http.Request, u *store.User, at string) bool {
+	token := deviceToken(r)
+	if token == "" {
 		b := make([]byte, 16)
 		rand.Read(b)
 		token = hex.EncodeToString(b)
 	}
-	sum := sha256.Sum256([]byte(token))
-	isNew, hadOthers, err := s.Store.KnownDevice(r.Context(), u.ID, hex.EncodeToString(sum[:]), time.Now())
+	isNew, hadOthers, err := s.Store.KnownDevice(r.Context(), u.ID, deviceHash(at, token), time.Now())
 	if err != nil {
 		s.Log.Error("remembering a device", "err", err)
-		return
+		return false
 	}
 	http.SetCookie(w, &http.Cookie{Name: deviceCookie, Value: token, Path: "/", MaxAge: 400 * 24 * 3600,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)})
-	if isNew && hadOthers {
+	return isNew && hadOthers
+}
+
+// noteDevice remembers the browser u just logged in to Roostack's pages
+// from; a new one, for someone who has logged in before, is audited (and so
+// emailed).
+func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u *store.User) {
+	if fromSetupListener(r) {
+		return // no cookie that outlives the setup pages (SPEC.md §6.3.2)
+	}
+	if s.rememberDevice(w, r, u, "") {
 		s.Store.Audit(r.Context(), u, attention.AuditNewDevice, deviceDescription(r))
 	}
+}
+
+// visitorAddr is the address a request came from. Caddy passes requests on
+// from this server's own address and puts the visitor's last in
+// X-Forwarded-For (it trusts no proxies in front of it), so the header
+// counts only on a request from this server.
+func visitorAddr(r *http.Request) string {
+	if fromLoopback(r) {
+		fwd := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		if ip := strings.TrimSpace(fwd[len(fwd)-1]); ip != "" {
+			return ip
+		}
+	}
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return ip
 }
 
 // deviceDescription says where a login came from: the address, and the
 // browser and system as the browser names them.
 func deviceDescription(r *http.Request) string {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
-	if fromLoopback(r) {
-		if fwd := strings.Split(r.Header.Get("X-Forwarded-For"), ","); fwd[0] != "" {
-			ip = strings.TrimSpace(fwd[len(fwd)-1])
-		}
-	}
-	return "from " + ip + ", " + deviceName(r.UserAgent())
+	return "from " + visitorAddr(r) + ", " + deviceName(r.UserAgent())
 }
 
 // deviceName is the browser and system as a browser names them, shortened:

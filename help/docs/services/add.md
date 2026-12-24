@@ -36,11 +36,12 @@ come, with the full log under **Details**.
 The home page and **Services** will show which step it's on, and its
 address will become a link once it's running.
 
-On a brand-new server, the first install may also wait for Roostack's web
-proxy to finish building (once only, a few minutes). If a step takes much
-longer than usual, the page will say so and whether it's still moving.
+On a brand-new server, the first install may also wait a few minutes while
+Roostack downloads its web server, which happens once. If a step takes much
+longer than usual, the page will say so, and whether it's still making
+progress.
 
-## Official and community services
+## Official, less tested, and community services
 
 Every service in the list, except [your own](#your-own), comes from
 Roostack's service registry, where each package is reviewed before it's
@@ -50,6 +51,10 @@ after its package:
 Official
 :   Looked after by the Roostack project, which tries it on a real lab
     (install, backup, restore, update, remove) for each Roostack release.
+
+Less tested
+:   Looked after by the Roostack project too, and reviewed in the same way,
+    but not tried in full for each Roostack release.
 
 Community
 :   Written and kept up to date by its author. Roostack's maintainers
@@ -212,7 +217,7 @@ leave empty will stay as you typed them before.
 
 Once it's running, open its address from the service's page (or the home
 page). The first visit may take a few seconds while its secure certificate
-is ready.
+is ready. To use it from an app, see [Use it on your phone](phone.md).
 
 ??? note "For technical users"
 

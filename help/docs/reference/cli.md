@@ -34,7 +34,7 @@ root.
 
 When you're locked out, these are the way back in. `add` and
 `reset-password` print a **temporary password**, which must be changed at
-the next login.
+the next sign-in.
 
 ```bash
 roostack user add <name> [-role owner|admin|member]   # add someone
@@ -128,8 +128,8 @@ the new package versions for the registry's maintainers to review.
 sudo roostack node join <code> [-name <name>]
 ```
 
-Joins this server to a lab, with a join code from the lab's **Settings →
-Servers**. See [Add a server](../servers/add.md).
+Joins this server to a lab, with a join code from the lab's **Servers**
+page. See [Add a server](../servers/add.md).
 
 ## Drives
 

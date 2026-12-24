@@ -10,7 +10,7 @@
   <form id="passkey-second" method="post" action="/login/totp" hidden></form>
   {{if .Code}}<p class="or" data-passkey-shown hidden><span>or</span></p>{{end}}
   {{else if and .NoPasskeyHere (not .Code)}}
-  <p>Passkeys only work at the lab's address, <code>{{.UIHost}}</code>, and you have no authenticator app, so you can't log in here.
+  <p>Passkeys only work at the lab's address, <code>{{.UIHost}}</code>, and you have no authenticator app, so you can't sign in here.
     <a href="/help/trouble/locked-out/" target="_blank" rel="noopener">Getting back in{{template "new-window"}}</a>.</p>
   {{end}}
   {{if .Code}}

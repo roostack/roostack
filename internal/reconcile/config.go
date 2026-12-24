@@ -73,8 +73,8 @@ func (r *Reconciler) planConfig(ctx context.Context, plan *Plan, f generate.Conf
 	}
 	plan.Configs = append(plan.Configs, f)
 	for _, q := range f.Restarts {
-		if _, ok := haveQuadlets[q]; ok && !slices.Contains(plan.RestartUnits, unitFor(q)) {
-			plan.RestartUnits = append(plan.RestartUnits, unitFor(q))
+		if _, ok := haveQuadlets[q]; ok && !slices.Contains(plan.RestartUnits, UnitFor(q)) {
+			plan.RestartUnits = append(plan.RestartUnits, UnitFor(q))
 		}
 	}
 	return nil

@@ -1,6 +1,6 @@
 # Web addresses for existing services at home (plan, 2026-12-22)
 
-The design, approved by the maintainer on 2026-12-23 and built the same day (SPEC §8.6 has it as built). They chose the name "existing service" over "device": it's something already running that Roostack didn't install, and may be a device's own pages, one of several services on a NAS, or a container on another computer. "Device" is kept for the physical thing. Mock-ups: [docs/mockups/existing-services/](mockups/existing-services/README.md).
+The design, approved by the maintainer on 2026-12-23 and built the same day (SPEC §8.6 has it as built). They chose the name "existing service" over "device": it's something already running that Roostack didn't install, and may be a device's own pages, one of several services on a NAS, or a container on another computer. "Device" is kept for the physical thing. Mock-ups: [docs/mockups/existing-services/](../mockups/existing-services/README.md).
 
 ## Why
 

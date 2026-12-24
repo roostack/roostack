@@ -20,6 +20,7 @@ import (
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/fsutil"
 	"roostack.cloud/roostack/internal/generate"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/podman"
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
@@ -310,7 +311,9 @@ func backupRestore(ctx context.Context, lab config.Lab, repo *backup.Repo, launc
 	if err != nil {
 		return err
 	}
-	r := &backup.Restorer{Repo: repo, Units: systemd.New(), Launch: launch, RoostackBin: roostackBin, Now: time.Now}
+	units := systemd.New()
+	store := parked.New(lab.Paths, units.DaemonReload)
+	r := &backup.Restorer{Repo: repo, Units: units, Launch: launch, RoostackBin: roostackBin, Now: time.Now, Parked: &store}
 	fmt.Printf("Restoring %s...\n", svc.Title())
 	res, err := r.RestoreService(ctx, out, snapshot)
 	if res != nil {

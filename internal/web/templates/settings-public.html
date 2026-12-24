@@ -38,8 +38,8 @@
 {{/* What's paused (SPEC.md §6.16), each to open again. */}}
 <section class="card section" id="paused">
   <div class="card-head"><h2>Paused now</h2><a class="button outline-danger small" href="/pause">{{icon "pause"}}Pause public access…</a></div>
-  <p class="hint">{{if .Closed}}Visitors from the internet can't connect at all{{else}}Visitors from the internet are seeing a page saying these are closed
-    for a while{{end}}, and everything is working at home as usual.</p>
+  <p class="hint">{{if .Closed}}Visitors from the internet can't connect at all{{else}}Visitors from the internet are seeing a page saying these are closed{{end}}.{{if not $.Internet}}
+    Everything still works at home.{{end}}</p>
   <ul class="rows pauses">
     {{with .Closed}}<li class="row-split"><span><strong>Closed completely</strong><br><small class="hint">Since {{when .Since}}{{with .By}} by {{.}}{{else}} from
       the server's command line{{end}}{{with .Advisory}}, for security advisory {{.}}: Roostack will open it again by itself once it's updated past it{{end}}</small></span>
@@ -68,15 +68,15 @@
   {{if eq .Saved "advisories"}}{{notice "ok" "Saved."}}{{end}}
   <form method="post" action="/settings/public/advisories" class="advisory-policy">
     <label class="check"><input type="radio" name="advisories" value="tell"{{if eq .AdvisoryPolicy "tell"}} checked{{end}}>
-      <span>Tell me<small>Roostack will show it on Home and email the Owners, and won't pause anything by itself.</small></span></label>
+      <span>Tell me<small>You'll see it on Home, and the Owners will get an email. Nothing will be paused.</small></span></label>
     <label class="check"><input type="radio" name="advisories" value="exploited"{{if eq .AdvisoryPolicy "exploited"}} checked{{end}}>
-      <span>Pause it when it's being used in attacks {{badge "Recommended"}}<small>Roostack will pause public access to a service the registry says
-        has a critical problem that's being used in attacks now, until it's updated, and tell you about anything else.</small></span></label>
+      <span>Pause it when it's being used in attacks {{badge "Recommended"}}<small>Public access to a service
+        with a critical problem that's being used in attacks will be paused until it's updated. You'll be told about anything else.</small></span></label>
     <label class="check"><input type="radio" name="advisories" value="critical"{{if eq .AdvisoryPolicy "critical"}} checked{{end}}>
-      <span>Pause it for any critical problem<small>Roostack will pause public access for every critical problem, whether or not it's being
+      <span>Pause it for any critical problem<small>Public access will be paused for every critical problem, whether or not it's being
         used in attacks yet.</small></span></label>
-    <p class="hint">Critical means anyone on the internet could use it without signing in. Services from your own packages will never be paused
-      by Roostack: if one might be affected, Roostack will tell you.</p>
+    <p class="hint">Critical means anyone on the internet could use it without signing in. Roostack will never pause services from your
+      own packages, but it will tell you if one might be affected.</p>
     <button type="submit">Save</button>
   </form>
 </section>
@@ -110,7 +110,7 @@
   {{end}}{{end}}
   {{with .RelayPaused}}<div class="notice notice-warn" role="status" id="relay-paused"><p><strong>Public access was paused at Roostack Cloud's relay {{when .}}</strong>,
     from Roostack Cloud's website. The relay's edges are closing connections for this lab's addresses, so visitors from the internet are
-    getting a connection error rather than a page, and everything is working at home as usual. It will stay paused until you open it again,
+    getting a connection error rather than a page.{{if not $.Internet}} Everything still works at home.{{end}} It will stay paused until you open it again,
     here or in Roostack Cloud.</p>
     <form method="post" action="/settings/public/relay-resume#way-in">{{confirmSubmit "Open public access through Roostack Cloud's relay again? Visitors from the internet will reach every public service that nothing else pauses within about 20 seconds." "Open it again" ""}}</form></div>
   {{end}}
@@ -207,7 +207,7 @@
       <option value="1">a day</option><option value="7">a week</option><option value="14" selected>two weeks</option><option value="30">a month</option>
     </select>
     <button type="submit" class="secondary">Let everyone in</button>
-    <p class="hint">Roostack will put the limit back by itself afterwards so that it isn't left open by mistake.</p>
+    <p class="hint">The limit will be put back automatically afterwards.</p>
   </form>
   {{end}}
   <details>

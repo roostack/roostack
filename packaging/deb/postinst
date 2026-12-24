@@ -13,7 +13,12 @@ if [ "$1" = triggered ]; then
     fi
     exit 0
 fi
-[ "$1" = configure ] || exit 0
+# abort-remove: Roostack was to be removed, which stopped everything
+# (prerm), but dpkg is keeping it after all.
+case "$1" in
+configure | abort-remove) ;;
+*) exit 0 ;;
+esac
 
 # System users get no subordinate IDs by default; rootless podman needs them
 # (docs/ASSUMPTIONS.md B1). --add-subids-for-system has useradd pick a free
@@ -25,7 +30,8 @@ fi
 for g in render video; do
     if getent group "$g" >/dev/null; then usermod -aG "$g" roostack; fi
 done
-# Start the roostack user's systemd manager at boot (docs/ASSUMPTIONS.md A1).
+# Start the roostack user's systemd manager now and at boot, and so the
+# services, which removing Roostack stopped (docs/ASSUMPTIONS.md A1).
 loginctl enable-linger roostack
 uid=$(id -u roostack)
 
@@ -82,6 +88,11 @@ cat > "/etc/systemd/system/user@$uid.service.d/roostack-memory.conf" <<CONF
 MemoryLow=96M
 CONF
 
+# Roostack's package source, which removing Roostack turned off (postrm).
+if [ -f /etc/apt/sources.list.d/roostack.sources ]; then
+    sed -i '/^# Turned off until Roostack is installed again\.$/,/^Enabled: no$/d' /etc/apt/sources.list.d/roostack.sources
+fi
+
 systemctl daemon-reload
 # zswap now rather than at the next boot (/usr/lib/tmpfiles.d/
 # roostack-zswap.conf; SPEC.md §6.1, "Memory").
@@ -97,7 +108,7 @@ systemctl restart roostack-agent.service
 systemctl restart roostack.service
 
 # A fresh install: show how to open the setup page once dpkg is done.
-if [ -z "$2" ]; then
+if [ "$1" = configure ] && [ -z "$2" ]; then
     touch /run/roostack-installed
     dpkg-trigger --no-await roostack-installed || /usr/share/roostack/installed-message
 fi

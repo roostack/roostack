@@ -61,7 +61,7 @@ func (s *Server) withExisting(ctx context.Context, services []ServiceView) {
 // existingForm is the form's values.
 type existingForm struct {
 	Title, Address, Subdomain, Host string
-	SSO, Public                     bool
+	SSO, Public, AcceptSeenAsHome   bool
 }
 
 func (s *Server) existingAddPage(w http.ResponseWriter, r *http.Request) {
@@ -105,11 +105,11 @@ func (s *Server) renderExisting(w http.ResponseWriter, r *http.Request, f existi
 // existingFormOf reads the form.
 func existingFormOf(r *http.Request) existingForm {
 	return existingForm{Title: r.FormValue("title"), Address: r.FormValue("address"), Subdomain: r.FormValue("subdomain"), Host: r.FormValue("host"),
-		SSO: r.FormValue("sso") == "on", Public: r.FormValue("public") == "on"}
+		SSO: r.FormValue("sso") == "on", Public: r.FormValue("public") == "on", AcceptSeenAsHome: r.FormValue("accept_seen_as_home") == "on"}
 }
 
 func (f existingForm) request() manager.ExistingRequest {
-	return manager.ExistingRequest{Title: f.Title, Address: f.Address, Subdomain: f.Subdomain, Host: f.Host, SSO: f.SSO, Public: f.Public}
+	return manager.ExistingRequest{Title: f.Title, Address: f.Address, Subdomain: f.Subdomain, Host: f.Host, SSO: f.SSO, Public: f.Public, AcceptSeenAsHome: f.AcceptSeenAsHome}
 }
 
 func (s *Server) existingAddSubmit(w http.ResponseWriter, r *http.Request) {

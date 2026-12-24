@@ -33,10 +33,15 @@ type fakeVPN struct {
 	seen    map[string]time.Time
 	// relay: devices connect through Roostack Cloud's relay, here.
 	relay string
+	// internet: the lab is on the internet.
+	internet bool
 }
 
-func (f *fakeVPN) VPN() config.VPN                                   { return f.v }
-func (f *fakeVPN) SetVPN(v config.VPN) error                         { f.v = v; return nil }
+func (f *fakeVPN) VPN() config.VPN           { return f.v }
+func (f *fakeVPN) SetVPN(v config.VPN) error { f.v = v; return nil }
+func (f *fakeVPN) VPNHomeNetwork() bool {
+	return config.Lab{VPN: f.v, Network: map[bool]string{true: config.NetworkInternet}[f.internet]}.VPNHomeNetwork()
+}
 func (f *fakeVPN) VPNChanged(reason string)                          { f.changes = append(f.changes, reason) }
 func (f *fakeVPN) DeviceDNS(context.Context, int64, []string) string { return f.dns }
 func (f *fakeVPN) VPNWay(context.Context) manager.VPNWay {
@@ -418,5 +423,30 @@ func TestDNSCheck(t *testing.T) {
 	}
 	if code, _ := h.get("/account/dns-check?t=../x"); code != http.StatusBadRequest {
 		t.Errorf("a made-up token: %d", code)
+	}
+}
+
+// On a lab on the internet, the home network isn't offered to the Owner or
+// for a device, and what the Owner chose at home is kept.
+func TestVPNHomeNetworkOnInternet(t *testing.T) {
+	h, _ := loggedIn(t, auth.RoleOwner)
+	fv := &fakeVPN{key: "c2VydmVyLWtleS1zZXJ2ZXIta2V5LXNlcnZlci1rZXk=", v: config.VPN{On: true, HomeNetwork: true}}
+	h.server.VPN = fv
+	pages := []string{"/settings/vpn", "/account/devices/add"}
+	for _, p := range pages {
+		if _, body := h.get(p); !strings.Contains(body, `name="home"`) {
+			t.Errorf("%s at home doesn't offer the home network", p)
+		}
+	}
+	fv.internet = true
+	h.setSetup(&fakeSetup{p: allDone, network: config.NetworkInternet})
+	for _, p := range pages {
+		if _, body := h.get(p); strings.Contains(body, `name="home"`) {
+			t.Errorf("%s on the internet offers the home network", p)
+		}
+	}
+	h.post("/settings/vpn", url.Values{"on": {"yes"}, "limit": {"5"}}, h.srv.URL)
+	if !fv.v.HomeNetwork || fv.v.MaxDevices != 5 {
+		t.Errorf("saved %+v", fv.v)
 	}
 }

@@ -1,6 +1,6 @@
 # Existing services: mock-ups (2026-12-22)
 
-For [docs/EXISTING-SERVICES-PLAN.md](../../EXISTING-SERVICES-PLAN.md), before building. They use the real stylesheets, so open them through a web server at the repo root:
+For [docs/archive/EXISTING-SERVICES-PLAN.md](../../archive/EXISTING-SERVICES-PLAN.md), before building. They use the real stylesheets, so open them through a web server at the repo root:
 
 ```sh
 python3 -m http.server 8791 --bind 127.0.0.1

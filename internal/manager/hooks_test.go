@@ -374,7 +374,7 @@ func TestSSOHook(t *testing.T) {
 	}
 	m.Wait()
 	local(m).WaitHooks()
-	if err := m.SetSSO(ctx, "forgejo", true); err != nil {
+	if err := m.SetSSO(ctx, "forgejo", true, false); err != nil {
 		t.Fatal(err)
 	}
 	m.Wait()
@@ -412,7 +412,7 @@ func TestSSOHook(t *testing.T) {
 		t.Errorf("ran again: %d", n)
 	}
 
-	if err := m.SetSSO(ctx, "forgejo", false); err != nil {
+	if err := m.SetSSO(ctx, "forgejo", false, false); err != nil {
 		t.Fatal(err)
 	}
 	m.Wait()
@@ -441,7 +441,7 @@ func TestSSOHookFailsThenRetry(t *testing.T) {
 	m.Wait()
 	local(m).WaitHooks()
 	failing = true
-	m.SetSSO(ctx, "forgejo", true)
+	m.SetSSO(ctx, "forgejo", true, false)
 	m.Wait()
 	local(m).WaitHooks()
 	st := local(m).InstallStatus(ctx, "forgejo")

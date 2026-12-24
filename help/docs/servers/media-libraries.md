@@ -45,7 +45,7 @@ Under **Where is it?** on the same page, choose **Network share**:
 4. Give it a name, tick the services, then **Check and add the share**.
 
 Roostack will first mount the share for a moment to check it and tell you
-if the NAS refused the login, has no such share, or didn't answer; nothing
+if the NAS refused the username and password, has no such share, or didn't answer; nothing
 will be saved until it works. The password will be kept on that server
 only, in a file only the system can read, and Roostack's pages will never
 show it again.
@@ -113,5 +113,5 @@ the files will stay where they are.
 | A library | `/mnt/roostack-library/<name>`, read-only |
 | A drive used for libraries | `/mnt/roostack-media-<drive>`, read-only, in `/etc/fstab` by its UUID |
 | What a service can read | `/mnt/roostack-library-views/<service>`, mounted into the service |
-| A share's login (SMB) | `/etc/roostack/shares/<name>.cred`, readable by root only |
+| A share's username and password (SMB) | `/etc/roostack/shares/<name>.cred`, readable by root only |
 | A share | a line in `/etc/fstab` marked `# Added by Roostack: media library <name> (a share)` |

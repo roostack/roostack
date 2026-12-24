@@ -308,7 +308,7 @@ func TestCheckClaim(t *testing.T) {
 	bad := claim
 	bad.Credentials = maps.Clone(claim.Credentials)
 	bad.Credentials[cloudapi.CredPassword] = "wrong"
-	if err := s.checkClaim(ctx, bad); err == nil || !strings.Contains(err.Error(), "refused the name's login") {
+	if err := s.checkClaim(ctx, bad); err == nil || !strings.Contains(err.Error(), "refused the name's username and password") {
 		t.Errorf("a refused login: %v", err)
 	}
 	// A public name: its value has to show in DNS.
@@ -410,6 +410,33 @@ func TestClaimKeepsEarlier(t *testing.T) {
 	s.UseName = func(context.Context, cloudapi.NameClaim) error { return useErr }
 	if err := s.ClaimName(ctx, "greens"); err == nil || s.st.Kept != nil || len(f.Released) != n || s.Status().Address != "" {
 		t.Errorf("an older Cloud: %v %+v %v %q", err, s.st.Kept, f.Released, s.Status().Address)
+	}
+}
+
+// TestClaimAgainFails: claiming the name in use again (a retry, or for new
+// credentials) and failing to use it never gives the working address back,
+// nor forgets the name kept from the switch before.
+func TestClaimAgainFails(t *testing.T) {
+	ctx := context.Background()
+	f, s, _ := fakeCloud(t)
+	var useErr error
+	s.UseName = func(context.Context, cloudapi.NameClaim) error { return useErr }
+	link(t, f, s, "")
+	for _, name := range []string{"smiths", "jones"} {
+		if err := s.ClaimName(ctx, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	useErr = errors.New("couldn't restart")
+	if err := s.ClaimName(ctx, "jones"); err == nil {
+		t.Fatal("no error")
+	}
+	if k := s.st.Kept; s.Status().Address != "jones.roost.test" || k == nil || k.Name != "smiths.roost.test" ||
+		len(f.Released) != 0 || s.st.GiveBack != "" {
+		t.Errorf("address %q, kept %+v, released %v, give back %q", s.Status().Address, k, f.Released, s.st.GiveBack)
+	}
+	if s.Status().AddressError == "" {
+		t.Error("the failure isn't shown")
 	}
 }
 
