@@ -1,0 +1,3 @@
+# Searches skip these: finished plans, out of date and long (docs/archive/README.md).
+# To search them too: rg --no-ignore
+docs/archive/

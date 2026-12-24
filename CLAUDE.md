@@ -10,8 +10,9 @@ Stack: Go (module `roostack.cloud/roostack`, Go 1.26), Debian 13, rootless Podma
 
 ## Documents: read before, update with every change
 
-CONTRIBUTING.md's table says which document holds what and when to update it; its reading order is the way in. SPEC.md says how Roostack works now and why, so replace old text rather than adding to it, and never renumber its sections. Two more rules for agents:
+CONTRIBUTING.md's table says which document holds what and when to update it; its reading order is the way in. SPEC.md says how Roostack works now and why, so replace old text rather than adding to it, and never renumber its sections. Three more rules for agents:
 
+- **Don't read [docs/archive](docs/archive/README.md)** unless the task is about why something was decided and SPEC.md doesn't say. It's long and out of date. Searches with ripgrep skip it (`.ignore`).
 - [PLAN.md](PLAN.md) is the user's: change it only when they ask.
 - `NOTES.local.md` is the user's own notes: never edit or commit it.
 
