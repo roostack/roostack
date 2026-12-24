@@ -1,6 +1,6 @@
 # Home Assistant (plan, 2026-12-25)
 
-A design for the maintainer to decide on. Nothing is built. Mock-ups: [docs/mockups/home-assistant/](mockups/home-assistant/README.md).
+The maintainer chose every recommendation below on 2026-12-25, so stage 1 comes next. Nothing in this plan is built yet. Mock-ups: [docs/mockups/home-assistant/](mockups/home-assistant/README.md).
 
 ## Recommendation
 
@@ -60,9 +60,13 @@ What the policy does prevent is a service reaching **the server's own loopback**
 | Address in the lab | A second network card that only the server can use: QEMU listens on a loopback port and passes connections in. Caddy, DNS, certificates, and monitoring see an ordinary port, as for an existing service, and it doesn't matter if the router changes Home Assistant's address |
 | Reaching services on the same server | Macvtap stops a virtual machine and its server reaching each other, so Home Assistant couldn't use Frigate or an MQTT broker in Roostack. A small extra network device on the server and one route fix it |
 | USB radios | The agent hands one stick, known by its maker, model, and serial number, to `roostack-vm`. QEMU passes it in |
-| Backups | Each night, Home Assistant pauses its database, QEMU starts a copy of the disk, and Home Assistant continues. restic backs the copy up, so a restore brings back everything: apps, history, and the radio's network. It needs free space for a second copy of the disk for a few minutes |
+| Backups | Each night, Home Assistant holds its database writes, QEMU starts a copy of the disk, and the hold is released. restic backs the copy up, so a restore brings back everything: apps, history, and the radio's network. It needs free space for a second copy of the disk for a few minutes |
 | Updates | Home Assistant updates itself from its own pages. QEMU is updated by Debian, and the virtual machine will need a restart to use the new version |
 | ARM | Home Assistant publishes an image and Debian has the packages. Not tested |
+
+**Why a cable is needed.** The virtual machine appears on the home network as a second computer sharing the server's network card. A Wi-Fi access point normally accepts traffic only from the device that joined it, so it would reject the virtual machine's. Home Assistant could sit behind the server's own address instead: its pages, cloud integrations, and devices added by address should mostly work, but automatic discovery wouldn't, and HomeKit, Matter, and devices that need to contact Home Assistant would be unreliable or broken. That would seem to work and then fail in confusing ways, so Roostack won't offer it.
+
+**What a backup holds up.** Home Assistant won't be stopped. Home Assistant OS has a mode for backups made from outside: when QEMU's guest agent asks for a freeze, Home Assistant holds its database writes and the system holds all disk writes. Roostack will release both as soon as QEMU has started the copy, which will finish while Home Assistant runs. An app can ask to be stopped for backups, and this mode probably respects that, so such an app could be down briefly and the hold could last longer. The test had no apps, so stage 2's prototype has to check it. Home Assistant's own backups are still useful for moving to another device, and can be used alongside.
 
 **Security.** A flaw in Home Assistant reaches the home network, as it does on any device, but not the server. Through QEMU's guest agent, Roostack can run commands as root inside Home Assistant, as it already can in every container. Because Home Assistant is on the home network directly, the lab's sign-in can't cover its address there.
 
@@ -129,12 +133,12 @@ On a throwaway Debian 13 VM (2026-12-24 to 25, QEMU 10.0, Home Assistant OS 18.4
 | Shutting down | It ignored the virtual power button. Asking through its guest agent took 12 seconds |
 | Server and virtual machine reaching each other | Blocked, then both ways with the extra device and route. Tested with network namespaces, not Home Assistant itself |
 
-**Not tested:** a real radio, Matter, or Thread; unplugging a radio and plugging it back in; Bluetooth; ARM; Wi-Fi (known not to work, as access points reject a second computer on one connection); a 2 GB machine; backups after weeks of use; Roostack's own firewall alongside it; and whether the extra device could also answer other computers looking for the server, which it mustn't (the kernel's `arp_filter` setting should prevent it).
+**Not tested:** a real radio, Matter, or Thread; unplugging a radio and plugging it back in; Bluetooth; ARM; Wi-Fi (see "Why a cable is needed"); a 2 GB machine; backups with apps installed, or after weeks of use; Roostack's own firewall alongside it; and whether the extra device could also answer other computers looking for the server, which it mustn't (the kernel's `arp_filter` setting should prevent it).
 
 ## Stages
 
 1. **Guided set-up for your own device.** Home Assistant appears under **Add a service** with **On a device of its own** and **I already have it**. Check will send `X-Forwarded-For`, recognise Home Assistant, and show the exact address to trust. The help will say how to choose a device and turn on its backups. The website can then say what works.
-2. **The virtual machine,** on x86-64 servers with a cable: set-up, address, USB radios, nightly backups, and restore. It shouldn't ship without backups. A prototype comes first, tried on a real mini PC with a real Zigbee stick.
+2. **The virtual machine,** on x86-64 servers with a cable: set-up, address, USB radios, nightly backups, and restore. It shouldn't ship without backups. A prototype comes first, tried on a real mini PC with a real Zigbee stick, and with apps installed during a backup.
 3. **Rounding it out:** reaching services on the same server, showing Home Assistant's version and warning when a public one is out of date, moving to another server, and ARM.
 
 ## Mock-ups
@@ -143,15 +147,17 @@ They cover choosing where (and the same page on Wi-Fi), setting up, what to do o
 
 One choice in them needs explaining. While Home Assistant is private, Roostack will leave `X-Forwarded-For` out, so it works with nothing to set. Home Assistant will then take everyone for someone at home, which is true while it's private. Before it can be made public, the person will have to turn on the trusted proxy setting, and Roostack will check it. Otherwise, people Home Assistant only lets in at home could sign in from anywhere.
 
-## Questions for the maintainer
+## Decisions
 
-1. **Is the virtual machine the built-in answer?** *Recommended:* yes, with stage 1 first.
-2. **May Roostack install QEMU and its firmware when someone chooses this?** *Recommended:* yes, only then, and not libvirt.
-3. **Should this be for Home Assistant only, or for any virtual machine?** *Recommended:* Home Assistant only. A general feature would be another product.
-4. **Who installs its updates?** *Recommended:* the person, in Home Assistant, until its own automatic updates arrive. Roostack could install them through the guest agent, but would then answer for what breaks.
-5. **May it be made public?** *Recommended:* yes, once the trusted proxy setting is made. Its phone app can't get through the lab's sign-in, so that can't be required.
-6. **On a roost.ac name, can it be public?** Existing services can't be today, so stage 1 on a roost.ac name will be private, with the lab's VPN for use away from home. *Recommended:* leave that for stage 1, and decide for the virtual machine with Roostack Cloud's own design.
-7. **What's the smallest server to offer it on?** *Recommended:* 8 GB of memory, with 4 GB for Home Assistant by default and 2 GB as a choice.
+The maintainer chose the recommendation for all seven on 2026-12-25.
+
+1. **Is the virtual machine the built-in answer?** *Chosen:* yes, with stage 1 first.
+2. **May Roostack install QEMU and its firmware when someone chooses this?** *Chosen:* yes, only then, and not libvirt.
+3. **Should this be for Home Assistant only, or for any virtual machine?** *Chosen:* Home Assistant only. A general feature would be another product.
+4. **Who installs its updates?** *Chosen:* the person, in Home Assistant, until its own automatic updates arrive. Roostack could install them through the guest agent, but would then answer for what breaks.
+5. **May it be made public?** *Chosen:* yes, once the trusted proxy setting is made. Its phone app can't get through the lab's sign-in, so that can't be required.
+6. **On a roost.ac name, can it be public?** Existing services can't be today, so stage 1 on a roost.ac name will be private, with the lab's VPN for use away from home. *Chosen:* leave that for stage 1, and decide for the virtual machine with Roostack Cloud's own design.
+7. **What's the smallest server to offer it on?** *Chosen:* 8 GB of memory, with 4 GB for Home Assistant by default and 2 GB as a choice.
 
 ## Sources
 
