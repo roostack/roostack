@@ -162,6 +162,8 @@ Network=roostack-immich.network</code></pre>
 {{confirm "/users/3/remove" "Remove dad? They will no longer be able to sign in." "Remove dad" "quiet danger"}}`},
 			{"Confirm with a hidden field", "Trailing name=value arguments become hidden form fields.", `
 {{confirm "/backups/restore/forgejo/kept/remove" "Delete this copy permanently?" "Delete" "quiet danger" "path=/srv/roostack/services/forgejo/data.before-restore-20260926-130602"}}`},
+			{"Confirm with a box to tick", "A trailing tick:name=label argument is a box in the dialog that must be ticked first. Check it on the server too.", `
+{{confirm "/services/nas/sso" "Take NAS out from behind the lab's sign-in page?" "Stop using the lab's sign-in page…" "quiet danger" "sso=off" "tick:accept_seen_as_home=I've checked what NAS lets people do without a password"}}`},
 			{"Confirm a form", "confirmSubmit QUESTION TEXT KIND: the submit button of a form that has fields of its own (checkboxes, choices), which confirm can't carry. The form's own checks (required fields) run first; the dialog's button submits the form. KIND is the dialog button's class (danger or \"\").", `
 <form method="post" action="#">
   <label class="check"><input type="checkbox" name="open" value="/admin"><span>Make <code>/admin</code> public too</span></label>

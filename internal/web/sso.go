@@ -179,7 +179,11 @@ func (s *Server) ssoCardFor(r *http.Request, name string, p *pkgspec.Package) *s
 	for _, cl := range s.SSO.SSOClients() {
 		if cl.ID == name {
 			c.On, c.Redirects = true, cl.RedirectURIs
-			c.SeenAsHome = p.IsExisting() && cl.Public
+			// Not from the client, which is cached: SetSSO needs the tick
+			// as soon as it's public.
+			if info := s.Manager.ExistingService(name); info != nil {
+				c.SeenAsHome = info.Public
+			}
 		}
 	}
 	// The sign-in page is public while any service using it is, or
@@ -258,7 +262,7 @@ func (s *Server) ssoSubmit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err := s.SSO.SetSSO(r.Context(), name, on)
+	err := s.SSO.SetSSO(r.Context(), name, on, r.FormValue("accept_seen_as_home") == "on")
 	if msg, ok := usererr.Message(err); ok {
 		s.renderServiceWith(w, r, map[string]any{"SSOError": msg}, true)
 		return

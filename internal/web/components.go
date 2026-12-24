@@ -225,7 +225,8 @@ func confirmID(action, question string, fields []string) string {
 // confirmButton posts to action after a dialog asks question (a <dialog>,
 // styled like the rest of Roostack, rather than the browser's own). kind is
 // the button's class ("danger", "secondary", "quiet danger", or ""); each
-// trailing "name=value" becomes a hidden form field.
+// trailing "name=value" becomes a hidden form field, and "tick:name=label" a
+// box in the dialog that must be ticked first.
 func confirmButton(action, question, text, kind string, fields ...string) (template.HTML, error) {
 	for _, k := range strings.Fields(kind) {
 		if !slices.Contains([]string{"danger", "secondary", "quiet"}, k) {
@@ -233,16 +234,20 @@ func confirmButton(action, question, text, kind string, fields ...string) (templ
 		}
 	}
 	type field struct{ Name, Value string }
-	var fs []field
+	var fs, ticks []field
 	for _, f := range fields {
 		name, value, ok := strings.Cut(f, "=")
 		if !ok || name == "" {
 			return "", fmt.Errorf("confirm: hidden field %q must be name=value", f)
 		}
+		if name, ok := strings.CutPrefix(name, "tick:"); ok {
+			ticks = append(ticks, field{name, value})
+			continue
+		}
 		fs = append(fs, field{name, value})
 	}
 	return renderComponent("confirm", map[string]any{"Action": action, "Question": question, "Text": text,
-		"Kind": kind, "DialogKind": dialogKind(kind), "Fields": fs, "ID": confirmID(action, question, fields)})
+		"Kind": kind, "DialogKind": dialogKind(kind), "Fields": fs, "Ticks": ticks, "ID": confirmID(action, question, fields)})
 }
 
 // confirmSubmit is a form's submit button that asks question first, for a

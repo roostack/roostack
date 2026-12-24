@@ -239,7 +239,7 @@ func (s *Server) publicSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	req := manager.PublicRequest{Route: ra.Route, Public: makePublic,
-		AcceptUnsafe: r.FormValue("accept_unsafe") == "on", OpenPaths: r.Form["open"]}
+		AcceptUnsafe: r.FormValue("accept_unsafe") == "on", AcceptSeenAsHome: r.FormValue("accept_seen_as_home") == "on", OpenPaths: r.Form["open"]}
 	if err := s.Manager.SetPublic(r.Context(), name, req); err != nil {
 		if msg, ok := usererr.Message(err); ok {
 			s.renderPublic(w, r, msg)

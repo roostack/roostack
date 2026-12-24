@@ -60,7 +60,7 @@ func (m *Manager) SSOAtInstall(p *pkgspec.Package, host string) bool {
 // SetSSO turns single sign-on on or off for a service, then applies the
 // change: the app's settings and secret, or its wall, and the sign-in
 // page (SPEC.md §5.2).
-func (m *Manager) SetSSO(ctx context.Context, name string, on bool) error {
+func (m *Manager) SetSSO(ctx context.Context, name string, on, acceptSeenAsHome bool) error {
 	if err := m.paused(ctx); err != nil {
 		return err
 	}
@@ -90,6 +90,11 @@ func (m *Manager) SetSSO(ctx context.Context, name string, on bool) error {
 	in := services[i].Instance
 	if in.SSO == on {
 		return nil
+	}
+	if !on && !acceptSeenAsHome && in.Existing != nil {
+		if info := m.ExistingService(name); info != nil && info.Public {
+			return seenAsHome(info.Title)
+		}
 	}
 	in.SSO = on
 	if err := in.Save(state.InstanceFile(m.Lab, name)); err != nil {

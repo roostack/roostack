@@ -123,7 +123,7 @@ func TestVPN(t *testing.T) {
 	}
 
 	// With single sign-on on, Forgejo is for whoever may use it.
-	if err := m.SetSSO(ctx, "forgejo", true); err != nil {
+	if err := m.SetSSO(ctx, "forgejo", true, false); err != nil {
 		t.Fatal(err)
 	}
 	m.Wait()

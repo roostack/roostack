@@ -44,7 +44,7 @@ const (
 type SSOServices interface {
 	// SSOAvailable says whether a service can have it, and if not why.
 	SSOAvailable(name string) (bool, string)
-	SetSSO(ctx context.Context, name string, on bool) error
+	SetSSO(ctx context.Context, name string, on, acceptSeenAsHome bool) error
 	SSOClients() []sso.Client
 	// SSOOff is the title of an installed service whose package takes
 	// single sign-on but which has it off ("" otherwise): an app may keep

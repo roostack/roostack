@@ -1095,6 +1095,57 @@ Network=roostack-immich.network&lt;/code&gt;&lt;/pre&gt;&lt;/figure&gt;</pre>
         </div>
         
         <div class="example">
+          <h3>Confirm with a box to tick <span class="badge badge-highlight">Template component</span></h3>
+          <p class="hint">A trailing tick:name=label argument is a box in the dialog that must be ticked first. Check it on the server too.</p>
+          <div class="panels">
+            <div class="panel" data-mode="light"><form method="post" action="/services/nas/sso" class="confirm" x-data>
+  <input type="hidden" name="sso" value="off">
+  <button type="button" class="quiet danger" x-on:click="$refs.dialog.showModal()">Stop using the lab&#39;s sign-in page…</button>
+  <dialog x-ref="dialog" class="dialog" aria-labelledby="confirm-2ngog67bdg1h1">
+    <p id="confirm-2ngog67bdg1h1">Take NAS out from behind the lab&#39;s sign-in page?</p>
+    <label class="check"><input type="checkbox" name="accept_seen_as_home" required><span>I&#39;ve checked what NAS lets people do without a password</span></label>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" x-on:click="$refs.dialog.close()" autofocus>Cancel</button>
+      <button type="submit" class="danger">Stop using the lab&#39;s sign-in page…</button>
+    </div>
+  </dialog>
+</form></div>
+            <div class="panel" data-mode="dark"><form method="post" action="/services/nas/sso" class="confirm" x-data>
+  <input type="hidden" name="sso" value="off">
+  <button type="button" class="quiet danger" x-on:click="$refs.dialog.showModal()">Stop using the lab&#39;s sign-in page…</button>
+  <dialog x-ref="dialog" class="dialog" aria-labelledby="confirm-2ngog67bdg1h1">
+    <p id="confirm-2ngog67bdg1h1">Take NAS out from behind the lab&#39;s sign-in page?</p>
+    <label class="check"><input type="checkbox" name="accept_seen_as_home" required><span>I&#39;ve checked what NAS lets people do without a password</span></label>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" x-on:click="$refs.dialog.close()" autofocus>Cancel</button>
+      <button type="submit" class="danger">Stop using the lab&#39;s sign-in page…</button>
+    </div>
+  </dialog>
+</form></div>
+          </div>
+          <details>
+            <summary>Markup</summary>
+            
+            <p class="markup-label">In a template</p>
+            <pre class="output">{{confirm &#34;/services/nas/sso&#34; &#34;Take NAS out from behind the lab&#39;s sign-in page?&#34; &#34;Stop using the lab&#39;s sign-in page…&#34; &#34;quiet danger&#34; &#34;sso=off&#34; &#34;tick:accept_seen_as_home=I&#39;ve checked what NAS lets people do without a password&#34;}}</pre>
+            <p class="markup-label">Renders as</p>
+            <pre class="output">&lt;form method=&#34;post&#34; action=&#34;/services/nas/sso&#34; class=&#34;confirm&#34; x-data&gt;
+  &lt;input type=&#34;hidden&#34; name=&#34;sso&#34; value=&#34;off&#34;&gt;
+  &lt;button type=&#34;button&#34; class=&#34;quiet danger&#34; x-on:click=&#34;$refs.dialog.showModal()&#34;&gt;Stop using the lab&amp;#39;s sign-in page…&lt;/button&gt;&lt;dialog x-ref=&#34;dialog&#34; class=&#34;dialog&#34; aria-labelledby=&#34;confirm-2ngog67bdg1h1&#34;&gt;
+  &lt;p id=&#34;confirm-2ngog67bdg1h1&#34;&gt;Take NAS out from behind the lab&amp;#39;s sign-in page?&lt;/p&gt;
+  &lt;label class=&#34;check&#34;&gt;
+    &lt;input type=&#34;checkbox&#34; name=&#34;accept_seen_as_home&#34; required&gt;&lt;span&gt;I&amp;#39;ve checked what NAS lets people do without a password&lt;/span&gt;
+  &lt;/label&gt;
+  &lt;div class=&#34;dialog-actions&#34;&gt;
+    &lt;button type=&#34;button&#34; class=&#34;secondary&#34; x-on:click=&#34;$refs.dialog.close()&#34; autofocus&gt;Cancel&lt;/button&gt;
+    &lt;button type=&#34;submit&#34; class=&#34;danger&#34;&gt;Stop using the lab&amp;#39;s sign-in page…&lt;/button&gt;
+  &lt;/div&gt;&lt;/dialog&gt;
+&lt;/form&gt;</pre>
+            
+          </details>
+        </div>
+        
+        <div class="example">
           <h3>Confirm a form <span class="badge badge-highlight">Template component</span></h3>
           <p class="hint">confirmSubmit QUESTION TEXT KIND: the submit button of a form that has fields of its own (checkboxes, choices), which confirm can&#39;t carry. The form&#39;s own checks (required fields) run first; the dialog&#39;s button submits the form. KIND is the dialog button&#39;s class (danger or &#34;&#34;).</p>
           <div class="panels">

@@ -44,7 +44,7 @@ func TestRequiredSSO(t *testing.T) {
 	if err != nil || len(services) != 1 || !services[0].Instance.SSO || !generate.SSOOn(m.Lab, services[0].Package, services[0].Instance) {
 		t.Fatalf("not on from the install: %+v, %v", services, err)
 	}
-	if msg, ok := usererr.Message(m.SetSSO(ctx, "mealie", false)); !ok || !strings.Contains(msg, "stays on") {
+	if msg, ok := usererr.Message(m.SetSSO(ctx, "mealie", false, false)); !ok || !strings.Contains(msg, "stays on") {
 		t.Errorf("turned off: %q", msg)
 	}
 	// A new version requiring it needs no switch.

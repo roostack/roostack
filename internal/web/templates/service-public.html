@@ -158,6 +158,10 @@
     <label class="check"><input type="checkbox" name="accept_unsafe" required>
       <span>I understand, and want to make it public anyway</span></label>
     {{end}}
+    {{if and .Existing (not .Walled)}}
+    <label class="check"><input type="checkbox" name="accept_seen_as_home" required>
+      <span>{{seenAsHomeTick .Package.Title}}</span></label>
+    {{end}}
     {{with .Route.PrivatePaths}}
     <h2>Parts kept private</h2>
     <p class="hint">These will stay {{$privateMeans}} unless you tick them. You can change this later.</p>

@@ -1201,7 +1201,8 @@
   </details>
   {{if .Required}}<p class="hint">{{.Title}} has no sign-in of its own, so single sign-on stays on.</p>
   {{else}}<div class="sso-off">
-    {{if .OwnSignIn}}{{confirm (printf "/services/%s/sso" .Name) (printf "Take %s out from behind the lab's sign-in page? %s" .Title (offText .)) "Stop using the lab's sign-in page…" "quiet danger" "sso=off"}}
+    {{if .SeenAsHome}}{{confirm (printf "/services/%s/sso" .Name) (printf "Take %s out from behind the lab's sign-in page? %s" .Title (offText .)) "Stop using the lab's sign-in page…" "quiet danger" "sso=off" (printf "tick:accept_seen_as_home=%s" (seenAsHomeTick .Title))}}
+    {{else if .OwnSignIn}}{{confirm (printf "/services/%s/sso" .Name) (printf "Take %s out from behind the lab's sign-in page? %s" .Title (offText .)) "Stop using the lab's sign-in page…" "quiet danger" "sso=off"}}
     {{else}}{{confirm (printf "/services/%s/sso" .Name) (printf "Turn off single sign-on for %s? %s" .Title (offText .)) "Turn off single sign-on…" "quiet danger" "sso=off"}}{{end}}
   </div>{{end}}
   {{else}}

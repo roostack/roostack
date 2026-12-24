@@ -1035,9 +1035,9 @@ func (f *fakePublic) SetPublic(_ context.Context, name string, req manager.Publi
 		return &usererr.Error{Msg: "Tick the box to confirm you understand why this address isn't safe to make public."}
 	}
 	f.publicReqs = append(f.publicReqs, req)
-	f.access[0].Public = req.Public
-	for i, pp := range f.access[0].PrivatePaths {
-		f.access[0].PrivatePaths[i].Open = req.Public && slices.Contains(req.OpenPaths, pp.Path)
+	access[0].Public = req.Public
+	for i, pp := range access[0].PrivatePaths {
+		access[0].PrivatePaths[i].Open = req.Public && slices.Contains(req.OpenPaths, pp.Path)
 	}
 	return nil
 }
@@ -1849,9 +1849,12 @@ type fakeSSO struct {
 
 func (f *fakeSSO) SSOAvailable(string) (bool, string) { return f.why == "", f.why }
 
-func (f *fakeSSO) SetSSO(_ context.Context, name string, on bool) error {
+func (f *fakeSSO) SetSSO(_ context.Context, name string, on, acceptSeenAsHome bool) error {
 	if on && f.why != "" {
 		return &usererr.Error{Msg: f.why}
+	}
+	if !on && name == "existing-nas" && f.public && !acceptSeenAsHome {
+		return usererr.New("Tick the box to confirm you've checked NAS.")
 	}
 	f.on[name] = on
 	return nil

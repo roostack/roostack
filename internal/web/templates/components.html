@@ -87,7 +87,8 @@
   {{end}}<button type="button"{{with .Kind}} class="{{.}}"{{end}} x-on:click="$refs.dialog.showModal()">{{.Text}}</button>
   <dialog x-ref="dialog" class="dialog" aria-labelledby="{{.ID}}">
     <p id="{{.ID}}">{{.Question}}</p>
-    <div class="dialog-actions">
+    {{range .Ticks}}<label class="check"><input type="checkbox" name="{{.Name}}" required><span>{{.Value}}</span></label>
+    {{end}}<div class="dialog-actions">
       <button type="button" class="secondary" x-on:click="$refs.dialog.close()" autofocus>Cancel</button>
       <button type="submit"{{with .DialogKind}} class="{{.}}"{{end}}>{{.Text}}</button>
     </div>
