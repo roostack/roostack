@@ -48,6 +48,9 @@ type Plan struct {
 	Storage    []Storage  `json:"storage"`
 	Databases  []Database `json:"databases,omitempty"`
 	Libraries  []Library  `json:"libraries,omitempty"`
+	// Keys are the keys Roostack makes that the old app may have had its
+	// own values of.
+	Keys []Key `json:"keys,omitempty"`
 	// Left are old folders nothing of the package's takes, and why.
 	Left []Left `json:"left,omitempty"`
 }
@@ -163,6 +166,8 @@ func Match(p *pkgspec.Package, setup *Setup, prefixes []Prefix, ch Choices, file
 			plan.Containers = append(plan.Containers, m)
 		}
 	}
+
+	plan.Keys = matchKeys(p, matched)
 
 	// Each storage, where its first container mounts it: what's backed
 	// up first, as it's what matters most.

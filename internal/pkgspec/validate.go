@@ -191,6 +191,19 @@ func (p *Package) validateSettings(v *validator) {
 				v.addf("%s.from_hook: needs an action that saves it (saves: %s), for services installed before it, or whose key was lost", at, s.Key)
 			}
 		}
+		if s.Import != nil {
+			switch {
+			case !s.Generate:
+				v.addf("%s.import: only for secrets Roostack makes (generate: true)", at)
+			case !envNameRe.MatchString(s.Import.Env):
+				v.addf("%s.import.env: must be the app's own name for it, such as SECRET_KEY; got %q", at, s.Import.Env)
+			case !p.containerReadsSecret(s.Key):
+				v.addf("%s.import: only for a secret one of the containers reads (secrets:)", at)
+			}
+			if e := s.Import.Encoding; e != "" && e != EncodingHex && e != EncodingBase64 {
+				v.addf("%s.import.encoding: must be hex or base64, or left out if the app takes it as it is; got %q", at, e)
+			}
+		}
 		if s.Required && s.Type != SettingString {
 			v.addf("%s.required: only for strings (secrets are always required)", at)
 		}
@@ -284,8 +297,8 @@ func (p *Package) validateHooks(v *validator) {
 			if in.Type != SettingString && in.Type != SettingSecret {
 				v.addf("%s.type: inputs are string or secret", iat)
 			}
-			if in.Default != nil || in.Generate || in.InstallOnly {
-				v.addf("%s: inputs take no default, generate, or install_only", iat)
+			if in.Default != nil || in.Generate || in.InstallOnly || in.Import != nil {
+				v.addf("%s: inputs take no default, generate, install_only, or import", iat)
 			}
 		}
 		for _, k := range slices.Sorted(maps.Keys(h.Env)) {
@@ -729,6 +742,22 @@ func installValueFits(typ string, v any) bool {
 	case SettingInt:
 		_, ok := v.(int)
 		return ok
+	}
+	return false
+}
+
+// containerReadsSecret reports whether a container is given the secret
+// setting as an environment variable.
+func (p *Package) containerReadsSecret(key string) bool {
+	for _, c := range p.Containers {
+		if c == nil {
+			continue
+		}
+		for _, ref := range c.Secrets {
+			if ref == key {
+				return true
+			}
+		}
 	}
 	return false
 }

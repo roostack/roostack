@@ -15,6 +15,7 @@ import (
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/importer"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
@@ -43,6 +44,9 @@ type Imports interface {
 	SetImportSetup(ctx context.Context, service string, setup *importer.Setup) error
 	SetImportPrefixes(ctx context.Context, service string, prefixes []importer.Prefix) error
 	SetImportChoices(ctx context.Context, service string, ch importer.Choices) error
+	// SetImportKeys keeps the old app's keys for the switch, by setting; an
+	// empty one is forgotten, and Roostack's own used.
+	SetImportKeys(ctx context.Context, service string, keys map[string]string) error
 	// BrowseImport lists a folder of the person's copy.
 	BrowseImport(ctx context.Context, service, rel string) (ImportListing, error)
 	// CheckImport and CopyImport start the check and the copy in the
@@ -61,12 +65,12 @@ type Imports interface {
 
 // Steps of the switch, in order (SwitchImport).
 const (
-	SwitchStop   = "stop"   // stop the service's units
+	SwitchStop   = "stop"   // stop the service, and keep it stopped (parked)
 	SwitchCopy   = "copy"   // copy what changed, once more
 	SwitchCommit = "commit" // the copy in place, its data set aside
-	SwitchLoad   = "load"   // load the dumps (starting only the databases)
+	SwitchLoad   = "load"   // load the dumps (starting only the databases), and let it start
 	SwitchStart  = "start"  // start what runs now
-	SwitchUndo   = "undo"   // put the data set aside back
+	SwitchUndo   = "undo"   // put the data set aside back, and let it start
 	SwitchFinish = "finish" // unmount the copy, and note the switch
 )
 
@@ -98,6 +102,11 @@ type ImportState struct {
 	// are now said, or no setup given).
 	SetupDone bool             `json:"setup_done,omitempty"`
 	Choices   importer.Choices `json:"choices,omitzero"`
+	// Keys are the settings the person gave the old app's key for (the
+	// keys themselves are Podman secrets), KeysKept what the names of the
+	// ones before end in since the switch.
+	Keys     []string `json:"keys,omitempty"`
+	KeysKept string   `json:"keys_kept,omitempty"`
 	// Check is the last check; Checking while one runs, CheckErr if it
 	// couldn't finish.
 	Check    *importer.Report `json:"check,omitempty"`
@@ -109,8 +118,11 @@ type ImportState struct {
 	// Switched is when the data was switched in, Kept what it set aside
 	// then, Brought what was brought (titles, for its page) and
 	// BroughtLibraries the media libraries shown at old folders.
-	Switched         time.Time          `json:"switched,omitzero"`
-	Kept             []string           `json:"kept,omitempty"`
+	Switched time.Time `json:"switched,omitzero"`
+	Kept     []string  `json:"kept,omitempty"`
+	// Swaps are the folders the switch replaces, from just before it does
+	// until it's finished or undone.
+	Swaps            []parked.Swap      `json:"swaps,omitempty"`
 	Brought          []string           `json:"brought,omitempty"`
 	BroughtLibraries []importer.Library `json:"brought_libraries,omitempty"`
 }
@@ -469,6 +481,9 @@ func (x localImports) CancelImport(ctx context.Context, service string) error {
 				x.n.Log.Warn("deleting a copy", "dir", d+staging, "err", err, "out", string(out))
 			}
 		}
+	}
+	if err := x.n.removeSecretsEnding(ctx, service, keyStaging); err != nil {
+		return err
 	}
 	x.forgetSamples(service)
 	x.n.imp.mu.Lock()

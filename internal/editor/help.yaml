@@ -178,6 +178,25 @@ settings[].from_hook:
   label: Made by the app
   help: 'For a secret the app makes, such as an API key for changing its own settings: a hook will print it and Roostack will keep it (the hook''s saves). It''s never shown and is used only by hooks, and it needs an action that can make it again.'
   link: packages/write#single-sign-on
+settings[].import:
+  label: From an old setup
+  help: 'For a secret Roostack makes that the app encrypts or signs its data with: what the app itself calls it, so that someone bringing their own data in can give the one they had. It needs Roostack 0.3.'
+  link: packages/write#settings-setup-and-links
+settings[].import.env:
+  label: The app's name for it
+  help: The environment variable the app's own instructions give the key in.
+  example: SECRET_KEY
+  link: packages/write#settings-setup-and-links
+settings[].import.encoding:
+  label: How the app writes it
+  help: 'hex or base64, when the container''s command turns Roostack''s value into that (32 bytes, which Roostack writes in URL-safe base64). Leave it out if the app takes the value as it is.'
+  example: hex
+  link: packages/write#settings-setup-and-links
+settings[].import.without:
+  label: What's lost without it
+  help: A sentence for the person bringing their data in, saying what the app can't read without the old key.
+  example: Nobody will be able to sign in to their old account.
+  link: packages/write#settings-setup-and-links
 settings[].install_value:
   label: Value during install
   help: 'Roostack will use it until the install hooks succeed, whatever was chosen, and then the chosen value. For an app that makes its first account only by signing up, sign-ups will be on while the hook is signing the Owner up, and then off. It needs an install hook.'
@@ -574,6 +593,14 @@ hooks[].inputs[].reveal:
 hooks[].inputs[].install_value:
   same: hooks[].inputs[].default
 hooks[].inputs[].from_hook:
+  same: hooks[].inputs[].default
+hooks[].inputs[].import:
+  same: hooks[].inputs[].default
+hooks[].inputs[].import.env:
+  same: hooks[].inputs[].default
+hooks[].inputs[].import.encoding:
+  same: hooks[].inputs[].default
+hooks[].inputs[].import.without:
   same: hooks[].inputs[].default
 
 links:

@@ -15,7 +15,7 @@ import (
 
 // Work on a service that was cut short (SPEC.md §6.9, "Stopped for a move
 // or a restore"): each server keeps a service stopped while its data is
-// moved or restored (internal/parked), also after it, or the controller,
+// moved, restored, or brought in (internal/parked), also after it, or the controller,
 // has restarted. The controller finds the ones nobody is working on any
 // more, and puts each right.
 
@@ -150,6 +150,18 @@ func (m *Manager) settle(ctx context.Context, server node.Parker, in *instance.I
 			return err
 		}
 		return m.saveCutShort(ctx, p.Service, cut)
+	case p.Kind == parked.Import:
+		// The server knows what it replaced, and lets the service start.
+		x, err := m.ImportsOf(p.Service)
+		if err != nil {
+			return err
+		}
+		for _, step := range []string{node.SwitchUndo, node.SwitchStart} {
+			if _, err := m.runSwitchStep(ctx, x, p.Service, step); err != nil {
+				return err
+			}
+		}
+		return m.saveCutShort(ctx, p.Service, cut)
 	case in.Held == nil && in.DumpsPending == nil && p.Kind == parked.Restore:
 		h := instance.Hold{Backup: p.Backup, Taken: p.Taken, Error: "Roostack restarted while the backup's files were being put in place"}
 		if len(p.Kept) > 0 {
@@ -205,7 +217,7 @@ func (m *Manager) loadLeftDumps(ctx context.Context, id string, services []state
 	}
 }
 
-// CutShort is a move or restore of a service that a restart cut short, for
+// CutShort is a move, restore, or switch to data brought in that a restart cut short, for
 // Needs attention.
 type CutShort struct {
 	Kind       parked.Kind

@@ -572,6 +572,10 @@ func (f rtImports) SetImportChoices(_ context.Context, s string, ch importer.Cho
 	f.rec("Imports.SetImportChoices", s, ch)
 	return nil
 }
+func (f rtImports) SetImportKeys(_ context.Context, s string, keys map[string]string) error {
+	f.rec("Imports.SetImportKeys", s, keys)
+	return nil
+}
 func (f rtImports) BrowseImport(_ context.Context, s, rel string) (ImportListing, error) {
 	f.rec("Imports.BrowseImport", s, rel)
 	return rtListing, nil
@@ -938,6 +942,9 @@ func TestRoundTrip(t *testing.T) {
 			[]rtCall{call("Imports.SetImportPrefixes", "immich", rtPrefixes)}, nil},
 		{"Imports.SetImportChoices", func() (any, error) { return nil, imports.SetImportChoices(ctx, "immich", rtChoices) },
 			[]rtCall{call("Imports.SetImportChoices", "immich", rtChoices)}, nil},
+		{"Imports.SetImportKeys", func() (any, error) {
+			return nil, imports.SetImportKeys(ctx, "immich", map[string]string{"secret_key": "k", "other": ""})
+		}, []rtCall{call("Imports.SetImportKeys", "immich", map[string]string{"secret_key": "k", "other": ""})}, nil},
 		{"Imports.BrowseImport", func() (any, error) { return imports.BrowseImport(ctx, "immich", "photos/2024 & more") },
 			[]rtCall{call("Imports.BrowseImport", "immich", "photos/2024 & more")}, rtListing},
 		{"Imports.CheckImport", func() (any, error) { return nil, imports.CheckImport(ctx, "immich") },

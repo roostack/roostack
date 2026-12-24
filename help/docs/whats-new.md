@@ -23,11 +23,15 @@ What's new:
   [an address in your lab](services/existing.md), with a certificate, and
   put the lab's sign-in in front of it if you like. Roostack will check that
   it answers, but won't back it up or update it.
+- **An app's old encryption key can come with its data.** When you
+  [move a service from Docker Compose](services/bring-data.md), Roostack
+  will ask for the key the old one encrypted its data with, for apps that
+  have one.
 
 What will change when you update:
 
 - **Several servers:** update them all. A server on an older release can't
-  pass visitors on to an existing service.
+  pass visitors on to an existing service, or take an old service's keys.
 
 ## Roostack 0.2 { #roostack-0.2 }
 

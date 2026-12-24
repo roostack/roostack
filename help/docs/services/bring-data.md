@@ -47,6 +47,11 @@ the old machine. Only the Owner can bring data in.
    stay where they are, as
    [media libraries](../servers/media-libraries.md), shown inside the app
    where they were before.
+    **The old service's keys.** Some apps encrypt or sign part of their data
+    with a key from their settings, and can't read that part without it.
+    If the service has one, there's a box for it here: paste the value from
+    the old Compose file or `.env`. Roostack will keep it as a secret, use it
+    from the switch on, and never show it again.
 5. **Check.** Roostack will read everything and say what it found: sizes,
    room, files it can't read (with the command to fix them), the dump's
    database version and extensions, versions and settings that differ, and
@@ -64,6 +69,9 @@ the app's own settings for anything that names the old machine.
 ## Undo
 
 The data the service had before the switch will be kept until you delete it.
+If you gave the old service's keys, the keys the service had before are
+kept with that data, and will go back with it.
+
 On **Backups → Restore** for the service, under *Kept copies*, choose **Put
 back…** on "From before bringing data in". What it replaces will be kept in
 turn.
@@ -88,8 +96,9 @@ Roostack's without changing anything on the drive.
     `/srv/roostack/services/<service>.incoming/` and
     `/srv/roostack/media/<service>.incoming/` (each storage a folder there;
     each dump as `db-dump/<database>.sql`). The switch renames the current
-    folders to `.before-import-<time>` and the `.incoming` ones into place,
-    then loads each dump with `pg_restore --clean --if-exists --no-owner`
+    folders to `.before-import-<time>` and the `.incoming` ones into place
+    (and so with keys, which are Podman secrets:
+    `roostack-<service>-<setting>`, with the same endings), then loads each dump with `pg_restore --clean --if-exists --no-owner`
     (or the MariaDB/MySQL client) in the service's own database container.
     Files are copied as Roostack's user (the containers' root); owners are
     never copied, links are copied as links. Postgres dumps must be custom

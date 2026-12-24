@@ -18,6 +18,7 @@ import (
 	"roostack.cloud/roostack/internal/fsutil"
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/importer"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/pkgspec"
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/usererr"
@@ -256,11 +257,7 @@ func (x localImports) switchStep(ctx context.Context, s state.Service, step stri
 	service := s.Name()
 	switch step {
 	case SwitchStop:
-		live, err := state.Output(x.n.currentLab(), s)
-		if err != nil {
-			return err
-		}
-		return x.n.Reconciler.Systemd.Stop(ctx, live.Units...)
+		return x.n.Park(ctx, parked.Service{Service: service, Kind: parked.Import})
 	case SwitchCopy:
 		var at importer.Progress
 		return x.copyImport(ctx, s, x.loadImport(ctx, service), nil, func(importer.Progress) {}, &at)
@@ -285,12 +282,44 @@ func (x localImports) switchStep(ctx context.Context, s state.Service, step stri
 				libs = append(libs, l)
 			}
 		}
-		kept, err := x.commitStaged(service, keptImport)
+		now := time.Now().Format(timeLayout)
+		at := keptImport + now
+		swaps, err := x.stagedSwaps(service, now)
+		if err != nil {
+			return err
+		}
+		var keys []string
+		for _, k := range plan.Keys {
+			if slices.Contains(st.Keys, k.Setting) {
+				keys = append(keys, k.Setting)
+				brought = append(brought, "the old "+k.Env)
+			}
+		}
+		// What it's about to replace is written down first, so that a
+		// restart in the middle can be undone.
+		err = x.updateImport(ctx, service, func(st *ImportState) error {
+			st.Kept, st.KeysKept, st.Swaps = nil, at, swaps
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if err := x.n.ParkStage(ctx, service, parked.Placing); err != nil {
+			return err
+		}
+		if err := x.commitKeys(ctx, service, keys, at); err != nil {
+			return err
+		}
+		kept, err := commitStaged(swaps)
 		x.updateImport(ctx, service, func(st *ImportState) error {
 			st.Kept, st.Brought, st.BroughtLibraries = kept, brought, libs
 			return nil
 		})
 		if err != nil {
+			if len(kept) == 0 {
+				// Nothing to undo but the keys: its data is where it was.
+				return errors.Join(err, x.n.putBackSecrets(ctx, service, at, ""))
+			}
 			return err
 		}
 		out, err := generate.Service(x.n.currentLab(), s.Package, s.Instance)
@@ -299,61 +328,90 @@ func (x localImports) switchStep(ctx context.Context, s state.Service, step stri
 		}
 		// Its folders that weren't brought (a database's, say) are made
 		// empty, as an apply would.
-		for _, d := range out.Dirs {
-			if err := os.MkdirAll(d, 0o750); err != nil {
-				return err
-			}
-		}
-		return nil
+		return makeDirs(out.Dirs)
 	case SwitchLoad:
-		return x.loadImported(ctx, s)
+		if err := x.loadImported(ctx, s); err != nil {
+			return err
+		}
+		return x.n.Unpark(ctx, service, false)
 	case SwitchStart:
+		if err := x.n.Unpark(ctx, service, false); err != nil {
+			return err
+		}
+		out, err := generate.Service(x.n.currentLab(), s.Package, s.Instance)
+		if err != nil {
+			return err
+		}
+		if err := makeDirs(out.Dirs); err != nil {
+			return err
+		}
 		live, err := state.Output(x.n.currentLab(), s)
 		if err != nil {
 			return err
 		}
 		return x.n.Reconciler.Systemd.Start(ctx, live.Units...)
 	case SwitchUndo:
-		return x.undoImport(ctx, s, x.loadImport(ctx, service).Kept)
+		return x.undoImport(ctx, service)
 	case SwitchFinish:
 		if err := x.n.ImportAgent.UnmountImport(ctx, service); err != nil {
 			x.n.Log.Warn("unmounting the copy data was brought in from", "service", service, "err", err)
 		}
 		x.forgetSamples(service)
+		st := x.loadImport(ctx, service)
+		x.finishKeys(ctx, service, len(st.Kept) > 0, st.KeysKept)
 		return x.updateImport(ctx, service, func(st *ImportState) error {
-			st.Switched = time.Now()
+			st.Switched, st.Swaps = time.Now(), nil
 			return nil
 		})
 	}
 	return nil
 }
 
-// commitStaged puts a service's staging folders in place, setting aside
-// what's there under suffix and the time; it returns where.
-func (x localImports) commitStaged(service, suffix string) ([]string, error) {
+// makeDirs makes the folders of a service that aren't there.
+func makeDirs(dirs []string) error {
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stagedSwaps are the folders of a service that have a copy waiting to
+// take their place (commitStaged). now ends the names of what's set aside.
+func (x localImports) stagedSwaps(service, now string) ([]parked.Swap, error) {
 	if _, err := x.n.dataDir(service, 0); err != nil {
 		return nil, err
 	}
-	var kept []string
-	at := suffix + time.Now().Format(timeLayout)
+	var out []parked.Swap
 	for _, d := range x.n.DataDirs(service) {
-		in := d + staging
-		if _, err := os.Stat(in); err != nil {
+		if !there(d + staging) {
 			continue
 		}
-		if _, err := os.Stat(d); err == nil {
-			// A service waiting for its data may have only the empty
-			// folders its install made: nothing to keep, as the page
-			// promised. (Folders a container's user owns may not go: then
-			// they're kept like data.)
-			if !onlyFolders(d) || os.RemoveAll(d) != nil {
-				if err := os.Rename(d, d+at); err != nil {
-					return kept, err
-				}
-				kept = append(kept, d+at)
+		// A service waiting for its data may have only the empty folders
+		// its install made: nothing to keep, as the page promised.
+		out = append(out, parked.Swap{Dir: d, Aside: d + keptImport + now, Had: there(d) && !onlyFolders(d),
+			From: d + staging, Partial: d + ".failed-import-" + now})
+	}
+	return out, nil
+}
+
+func there(path string) bool { _, err := os.Lstat(path); return err == nil }
+
+// commitStaged puts a service's staging folders in place, setting aside
+// what's there; it returns where.
+func commitStaged(swaps []parked.Swap) ([]string, error) {
+	var kept []string
+	for _, w := range swaps {
+		// (Empty folders a container's user owns may not go: then they're
+		// kept like data.)
+		if there(w.Dir) && (w.Had || os.RemoveAll(w.Dir) != nil) {
+			if err := os.Rename(w.Dir, w.Aside); err != nil {
+				return kept, err
 			}
+			kept = append(kept, w.Aside)
 		}
-		if err := os.Rename(in, d); err != nil {
+		if err := os.Rename(w.From, w.Dir); err != nil {
 			return kept, err
 		}
 	}
@@ -389,43 +447,73 @@ func (x localImports) loadImported(ctx context.Context, s state.Service) error {
 	if err != nil {
 		return err
 	}
+	// Only its databases may start.
+	var units []string
+	for _, st := range loading.Backup.Prepare {
+		if st.Container != "" {
+			units = append(units, st.Container+".service")
+		}
+	}
+	if len(units) > 0 {
+		if err := x.n.parkedStore().Allow(ctx, s.Name(), units...); err != nil {
+			return err
+		}
+	}
 	r := &backup.Restorer{Units: x.n.Reconciler.Systemd, Launch: x.n.Launch, RoostackBin: exe}
 	return r.LoadDumps(ctx, &loading)
 }
 
-// undoImport puts a service's data from before the switch back: what the
-// switch brought is set aside in turn (as .failed-import-<time>), its
-// units stopped first.
-func (x localImports) undoImport(ctx context.Context, s state.Service, kept []string) error {
-	live, err := state.Output(x.n.currentLab(), s)
+// undoImport puts a service's data and keys from before the switch back,
+// and lets it start again: what the switch brought is set aside in turn (as
+// .failed-import-<time>). A folder the switch didn't get to stays as it is.
+// It can be run again after being cut short itself.
+func (x localImports) undoImport(ctx context.Context, service string) error {
+	store := x.n.parkedStore()
+	p, stopped, err := store.Get(service)
+	switch {
+	case err != nil:
+		return err
+	case stopped && p.Stage == parked.Copying:
+		return x.n.Unpark(ctx, service, false) // nothing was replaced yet
+	case stopped:
+		err = x.n.StopService(ctx, service)
+	default: // it had its data already
+		err = x.n.Park(ctx, parked.Service{Service: service, Kind: parked.Import, Stage: parked.Placing})
+	}
 	if err != nil {
 		return err
 	}
-	if err := x.n.Reconciler.Systemd.Stop(ctx, live.Units...); err != nil {
-		return err
-	}
-	at := ".failed-import-" + time.Now().Format(timeLayout)
+	st := x.loadImport(ctx, service)
 	var errs []error
-	for _, d := range x.n.DataDirs(s.Name()) {
-		var from string
-		for _, k := range kept {
-			if strings.HasPrefix(k, d+keptImport) {
-				from = k
-			}
+	if st.KeysKept != "" {
+		if err := x.n.putBackSecrets(ctx, service, st.KeysKept, ""); err != nil {
+			errs = append(errs, fmt.Errorf("its keys from before aren't back: %w", err))
 		}
-		if _, err := os.Stat(d); err == nil {
-			if err := os.Rename(d, d+at); err != nil {
+	}
+	for _, w := range st.Swaps {
+		if !there(w.From) && there(w.Dir) && (there(w.Aside) || !w.Had) {
+			if err := os.Rename(w.Dir, w.Partial); err != nil {
 				errs = append(errs, err)
 				continue
 			}
 		}
-		if from != "" {
-			if err := os.Rename(from, d); err != nil {
-				errs = append(errs, fmt.Errorf("the data from before is still at %s: %w", from, err))
+		if there(w.Aside) {
+			if err := os.Rename(w.Aside, w.Dir); err != nil {
+				errs = append(errs, fmt.Errorf("the data from before is still at %s: %w", w.Aside, err))
 			}
 		}
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		return err // it stays stopped, and the controller tries again
+	}
+	err = x.updateImport(ctx, service, func(st *ImportState) error {
+		st.Swaps = nil
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return x.n.Unpark(ctx, service, false)
 }
 
 // resumeImports carries on copies a restart interrupted.
@@ -442,6 +530,13 @@ func (x localImports) resumeImports(ctx context.Context) {
 		if st.Checking {
 			x.updateImport(ctx, s.Name(), func(st *ImportState) error {
 				st.Checking, st.CheckErr = false, "Roostack restarted during the check: check again."
+				return nil
+			})
+		}
+		// The controller is told, and undoes the switch.
+		if st.Step != nil && st.Step.Running {
+			x.updateImport(ctx, s.Name(), func(st *ImportState) error {
+				st.Step = &SwitchStep{Name: st.Step.Name, Err: "Roostack restarted meanwhile"}
 				return nil
 			})
 		}

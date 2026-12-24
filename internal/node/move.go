@@ -20,7 +20,6 @@ import (
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/kept"
 	"roostack.cloud/roostack/internal/parked"
-	"roostack.cloud/roostack/internal/state"
 )
 
 // Moving a service between servers by copying its data directly (SPEC.md
@@ -573,9 +572,4 @@ func (n *Local) LoadDumps(ctx context.Context, service string) error {
 		return err
 	}
 	return n.Reconciler.Systemd.Start(ctx, live.Units...)
-}
-
-// stateOutput is what runs of a service now (state.Output).
-func stateOutput(n *Local, s state.Service) (*generate.Output, error) {
-	return state.Output(n.currentLab(), s)
 }

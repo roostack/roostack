@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -10,6 +11,8 @@ import (
 
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/kept"
+	"roostack.cloud/roostack/internal/parked"
+	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/usererr"
 )
 
@@ -88,39 +91,79 @@ func (n *Local) PutBackKept(ctx context.Context, path string) error {
 		}
 		return x.PutBack(ctx, c.Service, path)
 	}
-	f, _ := kept.Parse(c.Paths[0])
-	suffix := strings.TrimPrefix(f.Path, f.Of)
-	live, err := stateOutput(n, s)
-	if err != nil {
-		return err
-	}
-	if err := n.Reconciler.Systemd.Stop(ctx, live.Units...); err != nil {
-		return err
-	}
-	now := kept.Suffix(kept.BeforePutBack, "", time.Now())
-	for _, d := range n.DataDirs(c.Service) {
-		if _, err := os.Stat(d + suffix); err != nil {
-			continue
-		}
-		if _, err := os.Stat(d); err == nil {
-			if err := os.Rename(d, d+now); err != nil {
-				return err
-			}
-		}
-		if err := os.Rename(d+suffix, d); err != nil {
-			return err
-		}
-	}
+	// A page that's closed meanwhile doesn't stop it halfway.
+	return n.putBackWhole(context.WithoutCancel(ctx), s, c)
+}
+
+// putBackWhole puts a whole kept copy back, with the keys that data was
+// made with, if bringing data in changed them. The service is kept from
+// starting meanwhile (parked): if this fails, or is cut short by a restart
+// (backup.RecoverRestores), its data and keys are as they were.
+func (n *Local) putBackWhole(ctx context.Context, s state.Service, c kept.Copy) error {
+	service := c.Service
 	out, err := generate.Service(n.currentLab(), s.Package, s.Instance)
 	if err != nil {
 		return err
 	}
+	f, _ := kept.Parse(c.Paths[0])
+	suffix, now := strings.TrimPrefix(f.Path, f.Of), kept.Suffix(kept.BeforePutBack, "", time.Now())
+	p := parked.Service{Service: service, Kind: parked.PutBack, Stage: parked.Placing, Since: time.Now(), PID: os.Getpid(), Units: out.Units}
+	for _, d := range n.DataDirs(service) {
+		if _, err := os.Stat(d + suffix); err != nil {
+			continue
+		}
+		_, err := os.Stat(d)
+		p.Swaps = append(p.Swaps, parked.Swap{Dir: d, Aside: d + now, Had: err == nil, From: d + suffix})
+	}
+	if p.Keys, err = n.keySwaps(ctx, service, suffix, now); err != nil {
+		return err
+	}
+	store := n.parkedStore()
+	done, err := store.Lock(service)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if err := store.Park(ctx, p); err != nil {
+		return err
+	}
+	err = n.stopParked(ctx, service)
+	if err == nil {
+		err = n.swapWhole(ctx, p, suffix, now)
+	}
+	if err != nil {
+		uerr := parked.SwapBack(p.Swaps)
+		if uerr == nil && len(p.Keys) > 0 {
+			uerr = UndoKeys(ctx, n.Secrets, p.Keys)
+		}
+		if uerr != nil {
+			serr := store.Update(service, func(p *parked.Service) { p.Stage, p.Error = parked.Stuck, uerr.Error() })
+			return errors.Join(fmt.Errorf("%w; putting its data as it was failed too, so %s stays stopped: %w", err, service, uerr), serr)
+		}
+		return errors.Join(err, n.Unpark(ctx, service, true))
+	}
+	// Folders the copy doesn't have, as an apply would make them.
 	for _, d := range out.Dirs {
 		if err := os.MkdirAll(d, 0o750); err != nil {
+			return errors.Join(err, n.Unpark(ctx, service, false))
+		}
+	}
+	return n.Unpark(ctx, service, true)
+}
+
+// swapWhole swaps a service's folders and keys for a kept copy's.
+func (n *Local) swapWhole(ctx context.Context, p parked.Service, suffix, now string) error {
+	for _, w := range p.Swaps {
+		if w.Had {
+			if err := os.Rename(w.Dir, w.Aside); err != nil {
+				return err
+			}
+		}
+		if err := os.Rename(w.From, w.Dir); err != nil {
 			return err
 		}
 	}
-	return n.Reconciler.Systemd.Start(ctx, live.Units...)
+	return n.putBackSecrets(ctx, p.Service, suffix, now)
 }
 
 // RemoveKept deletes the copy a folder belongs to, all its folders, for
@@ -135,6 +178,9 @@ func (n *Local) RemoveKept(ctx context.Context, path string) error {
 		if out, err := n.unshare(ctx, "rm", "-rf", "--", p).CombinedOutput(); err != nil {
 			return fmt.Errorf("deleting %s: %w: %s", p, err, out)
 		}
+	}
+	if f, ok := kept.Parse(c.Paths[0]); ok && c.Whole {
+		return n.removeSecretsEnding(ctx, c.Service, strings.TrimPrefix(f.Path, f.Of))
 	}
 	return nil
 }

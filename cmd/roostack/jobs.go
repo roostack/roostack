@@ -18,6 +18,7 @@ import (
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/osupdate"
 	"roostack.cloud/roostack/internal/parked"
+	"roostack.cloud/roostack/internal/podman"
 	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
@@ -61,7 +62,7 @@ type serverJobs struct {
 func (j *serverJobs) start(ctx context.Context) (node.Maintenance, error) {
 	units := systemd.New()
 	j.parked = parked.New(j.lab.Paths, units.DaemonReload)
-	backup.RecoverRestores(ctx, j.parked, units, j.log)
+	backup.RecoverRestores(ctx, j.parked, units, j.undoKeys, j.log)
 	j.newCoordinator()
 	if err := j.newBackups(ctx); err != nil {
 		return node.Maintenance{}, err
@@ -73,6 +74,11 @@ func (j *serverJobs) start(ctx context.Context) (node.Maintenance, error) {
 		m.Restores = j.restores
 	}
 	return m, nil
+}
+
+// undoKeys puts back the secrets swapped with data whose swap was cut short.
+func (j *serverJobs) undoKeys(ctx context.Context, keys []parked.Swap) error {
+	return node.UndoKeys(ctx, podman.NewSecrets(), keys)
 }
 
 // newCoordinator makes the coordinator, which runs one job at a time,
@@ -222,7 +228,7 @@ func (j *serverJobs) run(ctx context.Context) {
 	// A roostack restore that was stopped halfway, or a service whose data
 	// couldn't go back.
 	go sleep.Every(ctx, 5*time.Minute, func() {
-		if backup.RecoverRestores(ctx, j.parked, systemd.New(), j.log) && j.restored != nil {
+		if backup.RecoverRestores(ctx, j.parked, systemd.New(), j.undoKeys, j.log) && j.restored != nil {
 			j.restored()
 		}
 	})

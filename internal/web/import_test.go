@@ -4,6 +4,7 @@ import (
 	"context"
 	"html"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -24,6 +25,8 @@ import (
 type fakeImports struct {
 	st       node.ImportState
 	switches []string
+	keys     map[string]string
+	plan     []importer.Key // the keys to offer
 }
 
 func (f *fakeImports) Import(_ context.Context, service string) (node.ImportView, error) {
@@ -31,6 +34,7 @@ func (f *fakeImports) Import(_ context.Context, service string) (node.ImportView
 	files := fstest.MapFS{"library/upload/a.jpg": {}, "library/thumbs/a.webp": {}, "library/encoded-video/a.mp4": {}, "main.dump": {}}
 	v := node.ImportView{ImportState: f.st, Mounted: f.st.Source != nil}
 	v.Plan = importer.Match(p, f.st.Setup, f.st.Prefixes, f.st.Choices, files, nil)
+	v.Plan.Keys = f.plan
 	return v, nil
 }
 func (f *fakeImports) SetImportSource(_ context.Context, _ string, src node.ImportSource) error {
@@ -53,6 +57,13 @@ func (f *fakeImports) SetImportPrefixes(_ context.Context, _ string, p []importe
 }
 func (f *fakeImports) SetImportChoices(_ context.Context, _ string, ch importer.Choices) error {
 	f.st.Choices = ch
+	return nil
+}
+func (f *fakeImports) SetImportKeys(_ context.Context, _ string, keys map[string]string) error {
+	if f.keys == nil {
+		f.keys = map[string]string{}
+	}
+	maps.Copy(f.keys, keys)
 	return nil
 }
 func (f *fakeImports) BrowseImport(_ context.Context, _, rel string) (node.ImportListing, error) {
@@ -154,6 +165,9 @@ func TestImportPage(t *testing.T) {
 	if !strings.Contains(body, `name="pick.model-cache" value="library"`) {
 		t.Error("the folder chosen isn't on its row")
 	}
+	if strings.Contains(body, "'s keys</h3>") {
+		t.Error("Immich has no keys to bring")
+	}
 	h.post("/services/immich/import/choices", url.Values{"without_shown": {"1"}, "leave.thumbs": {"1"}, "continue": {"1"}}, h.srv.URL)
 	if x.st.Choices.Storage["thumbs"] != importer.Leave || x.st.Check == nil {
 		t.Fatalf("choices %+v, check %v", x.st.Choices, x.st.Check)
@@ -209,5 +223,38 @@ func TestImportPage(t *testing.T) {
 	fm2.imports = x
 	if code, _ := h2.get("/services/immich/import"); code != http.StatusForbidden && code != http.StatusNotFound {
 		t.Errorf("an Admin: %d", code)
+	}
+}
+
+// The old app's keys, in step 3: offered with where to find them, kept
+// when given, and never shown again.
+func TestImportPageKeys(t *testing.T) {
+	h, fm := loggedIn(t, auth.RoleOwner)
+	x := &fakeImports{plan: []importer.Key{
+		{Setting: "secret_key", Title: "Encryption key", Env: "SECRET_KEY", Encoding: pkgspec.EncodingHex, Old: "outline", Without: "Nobody could sign in."},
+		{Setting: "other", Title: "Other", Env: "OTHER"}}}
+	x.st = node.ImportState{Source: &node.ImportSource{Kind: "folder", Title: "/srv/old"}, SetupDone: true}
+	fm.imports = x
+	h.server.Services = func(context.Context) ([]ServiceView, error) {
+		return []ServiceView{{Name: "immich", Title: "Immich", Status: StatusAwaitingData}}, nil
+	}
+	_, body := h.get("/services/immich/import")
+	for _, want := range []string{`name="key.secret_key"`, "Nobody could sign in.", "docker exec outline printenv SECRET_KEY", `type="password" name="key.other"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("step 3 lacks %q", want)
+		}
+	}
+	h.post("/services/immich/import/choices", url.Values{"key.secret_key": {" abc "}, "key.other": {""}}, h.srv.URL)
+	if len(x.keys) != 1 || x.keys["secret_key"] != "abc" {
+		t.Errorf("an empty box changes nothing: %v", x.keys)
+	}
+	x.st.Keys = []string{"secret_key"}
+	_, body = h.get("/services/immich/import")
+	if !strings.Contains(body, `name="forget.secret_key"`) || !strings.Contains(body, "Given: it will be used") || strings.Contains(body, "abc") {
+		t.Error("a key given")
+	}
+	h.post("/services/immich/import/choices", url.Values{"forget.secret_key": {"on"}}, h.srv.URL)
+	if v, ok := x.keys["secret_key"]; !ok || v != "" {
+		t.Errorf("not forgotten: %v", x.keys)
 	}
 }

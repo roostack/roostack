@@ -74,7 +74,13 @@ func (n *Local) Park(ctx context.Context, p parked.Service) error {
 	if err := n.parkedStore().Park(ctx, p); err != nil {
 		return err
 	}
-	// It may have planned to write the service's config files.
+	return n.stopParked(ctx, p.Service)
+}
+
+// stopParked stops a service that's just been kept from starting. An apply
+// that was running already may have planned to write its config files, so
+// that ends first.
+func (n *Local) stopParked(ctx context.Context, service string) error {
 	n.mu.Lock()
 	running, done := n.status.Running, n.done
 	n.mu.Unlock()
@@ -86,7 +92,7 @@ func (n *Local) Park(ctx context.Context, p parked.Service) error {
 			return ctx.Err()
 		}
 	}
-	return n.StopService(ctx, p.Service)
+	return n.StopService(ctx, service)
 }
 
 func (n *Local) ParkStage(_ context.Context, service string, stage parked.Stage) error {
