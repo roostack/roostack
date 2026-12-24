@@ -16,6 +16,7 @@ import (
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/b2"
 	"roostack.cloud/roostack/internal/backup"
+	"roostack.cloud/roostack/internal/cloud"
 	"roostack.cloud/roostack/internal/cloudkeys"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/destination"
@@ -95,6 +96,9 @@ func (m *Manager) cloudChoice(ctx context.Context) (BackupChoice, string) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	u, err := m.CloudBackup.StorageUsage(ctx)
+	if errors.Is(err, cloud.ErrNotLinked) {
+		return BackupChoice{}, CloudOffUnlinked
+	}
 	if err != nil {
 		return BackupChoice{}, CloudOffUnreachable
 	}

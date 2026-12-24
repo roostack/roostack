@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,8 @@ import (
 	"roostack.cloud/roostack/internal/b2/b2test"
 	"roostack.cloud/roostack/internal/backup"
 	"roostack.cloud/roostack/internal/backup/restictest"
+	"roostack.cloud/roostack/internal/cloud"
+	"roostack.cloud/roostack/internal/cloud/cloudtest"
 	"roostack.cloud/roostack/internal/destination"
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/maintenance"
@@ -612,6 +615,22 @@ func (f *fakeCloudBackup) StorageKeys(_ context.Context, req cloudapi.StorageReq
 
 func (f *fakeCloudBackup) StorageUsage(context.Context) (cloudapi.StorageUsage, error) {
 	return cloudapi.StorageUsage{QuotaBytes: f.quota, UsedBytes: 120_000_000_000, AccountUsedBytes: f.accountUsed}, nil
+}
+
+// A lab that isn't linked to Roostack Cloud is told so, by the client that
+// serves it, rather than that its account has no storage.
+func TestCloudBackupUnlinked(t *testing.T) {
+	t.Parallel()
+	_, cfg := cloudtest.Start(t)
+	link, err := cloud.New(t.TempDir(), cfg, "test", func() string { return "" }, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _ := newManager(t)
+	m.CloudBackup = link
+	if off := m.CloudBackupOff(context.Background()); off != CloudOffUnlinked {
+		t.Errorf("not linked: %q", off)
+	}
 }
 
 // Roostack Cloud backup as a destination (SPEC.md §6.9): offered only with

@@ -21,13 +21,13 @@ func (s *Service) StorageKeys(ctx context.Context, req cloudapi.StorageRequest) 
 }
 
 // StorageUsage is what the lab stores in Roostack Cloud backup, against
-// its quota (zero: it may not use it). The answer is kept, for
+// its quota (zero: it may not use it), or ErrNotLinked. The answer is kept, for
 // Status.Storage. The quota is the account's, which its labs share, and
 // the use this lab's (Cloud's DESIGN §6(b)).
 func (s *Service) StorageUsage(ctx context.Context) (cloudapi.StorageUsage, error) {
 	var u cloudapi.StorageUsage
 	if !s.Status().Linked {
-		return u, nil
+		return u, ErrNotLinked
 	}
 	if err := s.client.do(ctx, true, http.MethodGet, cloudapi.PathLabStorage, nil, &u); err != nil {
 		return u, err
