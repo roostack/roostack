@@ -26,9 +26,9 @@
     <fieldset>
       <legend>Logo</legend>
       <label class="check"><input type="radio" name="logo" value="mark"{{if eq .Look.Logo "mark"}} checked{{end}}>
-        <span>A mark, with the name beside it<small>Square, like an app icon. It will also be the icon in the browser tab.</small></span></label>
+        <span>A mark, with the name beside it<small>Square, like an app icon. Also used in the browser tab.</small></span></label>
       <label class="check"><input type="radio" name="logo" value="wide"{{if eq .Look.Logo "wide"}} checked{{end}}>
-        <span>A wide logo, with the name in it<small>It will be shown on its own in place of the name, at most {{.Look.Height}} pixels high on the sign-in page and {{.Look.SidebarHeight}} in Roostack's sidebar.</small></span></label>
+        <span>A wide logo, with the name in it<small>Shown on its own in place of the name, at most {{.Look.Height}} pixels high on the sign-in page and {{.Look.SidebarHeight}} in Roostack's sidebar.</small></span></label>
       <label class="check"><input type="radio" name="logo" value=""{{if eq .Look.Logo ""}} checked{{end}}>
         <span>None<small>Roostack's hen, with the name beside it.</small></span></label>
     </fieldset>

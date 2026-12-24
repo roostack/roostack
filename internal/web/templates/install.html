@@ -68,7 +68,7 @@
         <span class="with-prefix"><span>{{.Package.Name}}-</span>
           <input name="name_suffix" value="{{.Suffix}}" maxlength="{{.MaxSuffix}}" pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="off"
             spellcheck="false" x-model="suffix" x-on:input="suffixChanged(true)"{{if .Another}} required{{end}}></span>
-        <small>It will be used for its folders, containers, and backups, so it can't change later{{if not .Another}}. Leave it empty for just
+        <small>Used for its folders, containers, and backups. It can't be changed later{{if not .Another}}. Leave it empty for just
           <code>{{.Package.Name}}</code>{{end}}.</small>
       </label>
     </details>

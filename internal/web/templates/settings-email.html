@@ -22,7 +22,7 @@
           {{- if not $.CloudLinked}} Link the lab to <a href="/settings/cloud">Roostack Cloud</a> first.{{end}}</small></span></label>
       <label class="check"><input type="radio" name="via" value="own" x-model="via">
         <span>Your own mail server<small>Your email provider's SMTP details: most give a separate app password for this, so your
-          main password stays private. Roostack will send to whoever needs it.</small></span></label>
+          main password stays private. This way, email can go to anyone.</small></span></label>
     </fieldset>
     <fieldset x-show="via === 'own'" x-bind:disabled="via !== 'own'"{{if eq .Via "cloud"}} x-cloak{{end}}>
     <div class="field-row wide-first">
@@ -42,7 +42,7 @@
         <small>Often your email address. Empty if the server needs no login.</small></label>
       <label>Password <input name="password" type="password" autocomplete="new-password"
         placeholder="{{if $.HasPassword}}Saved: leave empty to keep it{{end}}">
-        <small>It will be kept on this server, readable only by Roostack, and never shown again.</small></label>
+        <small>Kept on this server, readable only by Roostack, and never shown again.</small></label>
     </div>
     {{if $.HasPassword}}<label class="check"><input type="checkbox" name="clear_password"><span>Forget the saved password</span></label>{{end}}
     <label>Send from <input name="from" value="{{.From}}" placeholder="roostack@example.com" required autocapitalize="off" spellcheck="false">

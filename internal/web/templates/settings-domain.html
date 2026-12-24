@@ -35,7 +35,7 @@
     <p>Caddy is serving both addresses, each with its own certificate, and the old one's is still renewing through
       {{with $.OldProvider}}{{.}}{{else}}its DNS provider{{end}}. Until the old address stops, Roostack will keep that provider's login (Podman secrets
       <code>roostack-caddy-dns-old-…</code>), and the DNS records it set for the old address will keep being updated with your home's
-      address, as the new ones are. Then Roostack will delete its own records with that login, leaving any you've changed since,
+      address, as the new ones are. Then it will delete its own records with that login, leaving any you've changed since,
       and delete the login after them.</p>
   </details>
   {{confirm "/settings/domain/old/end" (printf "Stop the old addresses (%s) now? Bookmarks and apps still using them will stop working." .Domain) "Stop the old addresses now" "secondary"}}
@@ -60,9 +60,9 @@
       <label class="check"><input type="radio" name="show" value="nothing" x-model="show"{{if eq .Shows "nothing"}} checked{{end}}>
         <span>Nothing from Roostack{{if not .RoostAc}} {{badge "Default"}}{{end}}<small>Roostack won't set a DNS record for it, so your own website or anything else there will keep working.</small></span></label>
       <label class="check"><input type="radio" name="show" value="account" x-model="show"{{if eq .Shows "account"}} checked{{end}}>
-        <span>Your account{{if .RoostAc}} {{badge "Default"}}{{end}}<small>It will go to <code>my.{{.Domain}}</code>, where everyone signs in and finds their services.</small></span></label>
+        <span>Your account{{if .RoostAc}} {{badge "Default"}}{{end}}<small><code>my.{{.Domain}}</code>, where everyone signs in and finds their services.</small></span></label>
       <label class="check"><input type="radio" name="show" value="service" x-model="show"{{if eq .Shows "service"}} checked{{end}}{{if not .Services}} disabled{{end}}>
-        <span>A service<small>{{if .Services}}It will go to one of your lab's services, such as a blog.{{else}}Once a service has an address, it can go there.{{end}}</small></span></label>
+        <span>A service<small>{{if .Services}}One of your lab's services, such as a blog.{{else}}Once a service has an address, it can go there.{{end}}</small></span></label>
       {{if .Services}}
       <div class="choice-detail" x-show="show === 'service'"{{if ne .Shows "service"}} x-cloak{{end}}>
         <label>Service <select name="service">
@@ -71,7 +71,7 @@
       </div>
       {{end}}
       <label class="check"><input type="radio" name="show" value="address" x-model="show"{{if eq .Shows "address"}} checked{{end}}>
-        <span>Another address<small>It will go to any web address, such as a website you have somewhere else.</small></span></label>
+        <span>Another address<small>Any web address, such as a website you have somewhere else.</small></span></label>
       <div class="choice-detail" x-show="show === 'address'"{{if ne .Shows "address"}} x-cloak{{end}}>
         <label>Web address <input type="url" name="address" value="{{.Choice.Address}}" placeholder="https://" maxlength="2000"></label>
       </div>

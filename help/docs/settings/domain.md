@@ -57,14 +57,14 @@ Nothing from Roostack
     else there will keep working. This is the default for your own domain.
 
 Your account
-:   It will go to `my.smith.family`, where everyone signs in and finds their
+:   `my.smith.family`, where everyone signs in and finds their
     services. This is the default for a roost.ac address.
 
 A service
-:   It will go to one of your lab's services, such as a blog.
+:   One of your lab's services, such as a blog.
 
 Another address
-:   It will go to any web address, such as a website you have elsewhere.
+:   Any web address, such as a website you have elsewhere.
 
 A simple page
 :   A page in your lab's look (its name and logo, from **Settings → Name

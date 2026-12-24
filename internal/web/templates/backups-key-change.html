@@ -36,7 +36,7 @@
 
   {{else}}
   <p>Change your recovery key if someone else may have seen it. Roostack will make a new key and show it to you. Once you've saved it,
-    Roostack will change every backup to open with the new key, and the old one will stop working.</p>
+    every backup will open with the new key, and the old one will stop working.</p>
   {{notice "warn" "This will protect you if only the key leaked. If someone may also have copied your backups themselves, they could still read those copies with the old key, and a new key alone won't stop that."}}
   {{if .Change}}<p><strong>A new key was made, but you haven't confirmed saving it.</strong> Enter your password and a code to see it again.</p>{{end}}
   {{if .Passkey}}{{template "passkey-or" "/backups/recovery-key/change"}}{{end}}
