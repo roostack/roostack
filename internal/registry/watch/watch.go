@@ -773,6 +773,14 @@ func (w *Watcher) newOnLists(kev map[string]KEVEntry, vpatches map[string]VPatch
 			if exact[c] {
 				return
 			}
+			// It was in the digest, or rated low, so it concerns something
+			// here whatever the list calls its product.
+			if was := w.State.Seen[c]; was == "digest" || was == "low" {
+				f.Concerns = "a problem the watcher found before"
+				f.Weak = "nothing said it was being used in attacks when it was found: decide on it again"
+				out = append(out, f)
+				return
+			}
 		}
 		if f.Concerns = names.match(vendor, product); f.Concerns == "" {
 			return

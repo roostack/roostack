@@ -127,7 +127,9 @@ What needs a person's decision and can't be drafted waits in the state's
 - an advisory about one of Roostack's own parts, since a person decides which
   Roostack releases it affects;
 - a problem being used in attacks that's matched only by a product's name,
-  or one whose published advisory doesn't say that it's being used in attacks.
+  or one whose published advisory doesn't say that it's being used in attacks;
+- a problem that's being used in attacks now, and that you'd dismissed or the
+  watcher had rated low before.
 
 Libraries inside images, and their base systems' packages, are never in it.
 An entry leaves it once an advisory about it is published or the registry's

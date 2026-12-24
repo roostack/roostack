@@ -280,3 +280,28 @@ func TestWatchDraftedThenExploited(t *testing.T) {
 		}
 	}
 }
+
+// An app's problem that a maintainer has dismissed from the digest, or that
+// was rated low, is told of once it's used in attacks, even when the list
+// names its product as the registry doesn't.
+func TestWatchDismissedThenExploited(t *testing.T) {
+	now := time.Date(2026, 11, 8, 9, 0, 0, 0, time.UTC)
+	for severity, waits := range map[string]int{"high": 1, "low": 0} {
+		adv := quiet()
+		body, _ := json.Marshal([]any{ghsa("GHSA-aaaa-bbbb-cccc", "CVE-2026-10002", severity, signedVector, "<= 1.34.3", "1.34.4", now)})
+		adv["dani-garcia/vaultwarden"] = string(body)
+		r := &watchRun{t, bomRepo(t, nil), &fakeFeeds{advisories: adv, kev: []string{"CVE-2020-1"},
+			vpatches: map[string]string{"crowdsecurity/vpatch-CVE-2020-1": "Old - RCE"}}, &State{}}
+		if res := r.at(now); len(res.Drafts) != 0 || len(res.Tell) != 0 || len(r.st.Pending) != waits {
+			t.Fatalf("%s: drafts %+v, told %+v, waiting %d", severity, res.Drafts, res.Tell, len(r.st.Pending))
+		}
+		r.st.Pending = nil // the maintainer closed the digest
+		r.ff.vpatches["crowdsecurity/vpatch-CVE-2026-10002"] = "Password server - RCE"
+		if res := r.at(now.Add(6 * time.Hour)); len(res.Tell) != 1 {
+			t.Errorf("%s: not told of attacks on it: %+v", severity, res.Tell)
+		}
+		if res := r.at(now.Add(12 * time.Hour)); len(res.Tell) != 0 {
+			t.Errorf("%s: told twice: %+v", severity, res.Tell)
+		}
+	}
+}
