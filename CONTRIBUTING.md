@@ -148,12 +148,7 @@ Two checks ask the outside world, so they don't run with the tests: `make check-
 
 ### Writing
 
-This covers the UI, the help, the docs and comments.
-
-- British English (colour, licence), in short, plain sentences. No jargon for people running Roostack, but the exact detail one click away ("Details", "Manage", "Tell me more").
-- Say what happened and what to do next, and name things the same way everywhere (the backup plan: "main backup", "backup 3", "extra backup").
-- For what Roostack does, use the future for what will happen ("Roostack will keep the service stopped until you choose") and the present continuous for what's happening now ("Immich is starting again on server-1"), not the present simple ("Immich starts again"). States, past results, and instructions are fine as they are ("Immich is stopped", "its restore didn't finish", "Choose what to do"). Habits and standing facts stay in the present simple ("Every minute, Roostack checks…"). Join short statements where a person would, rather than stringing them together, and use commas where grammar needs them, not for a pause, with the Oxford comma in a list of three or more. CLAUDE.md's "Writing" section has more examples, and [docs/wording-examples.md](docs/wording-examples.md) has all the approved ones. [docs/word-choices.md](docs/word-choices.md) lists the words to use over vaguer ones, such as "restore" rather than "come back".
-- In the project's own documents, "the maintainer" is the person who runs the project; "the Owner" is the top role in a lab.
+[docs/WRITING.md](docs/WRITING.md) has the rules for the UI, the help, error messages, emails, and the docs, with a list of words to use and examples. In short: British English in plain sentences, the future for what will happen, the present continuous for what's happening now, and words that say what actually happens to people's data.
 
 ## Which documents to update
 
