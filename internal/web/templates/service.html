@@ -588,10 +588,12 @@
     <a href="/backups/restore/{{$.Service.Name}}">put it back</a> if {{$.Service.Title}} has lost anything{{end}}.</p>{{end}}
   {{end}}
   {{with .UpdateError}}<p class="error" role="alert">{{.}}</p>{{end}}
-  {{if and .Update (eq .Update.To $r.To) .CanManage (not .Withdrawal)}}
+  {{if and .Update .CanManage}}<div class="actions-row">
+  {{if and (eq .Update.To $r.To) (not .Withdrawal)}}
   <form method="post" action="/services/{{.Service.Name}}/update"><input type="hidden" name="to" value="{{.Update.To}}">
     <button type="submit" class="secondary">Try again</button></form>{{end}}
   {{template "update-anyway" .}}
+  </div>{{end}}
   {{if .IsOwner}}<p><small class="hint"><a href="/settings/history?kind=service-update">What happened</a></small></p>{{end}}
 </div>
 {{else if and .Update (not .Withdrawal)}}{{$u := .Update}}
