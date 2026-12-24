@@ -485,7 +485,7 @@
         {{- else if and .Access.CanDelete (eq .Kind "online")}}{{notice "warn" "If someone took over this server, they could delete its backups here. Turn on versioning for the bucket, keep old versions for 30 days, and give Roostack a key that can't delete them. Or use Backblaze B2, where Roostack will give each server a key that can't delete."}}
         {{- else if .Access.CanDelete}}{{notice "warn" "If someone took over this server, they could delete its backups here. Keep another backup they can't delete: on another server, at a friend's lab, in Roostack Cloud, or on Backblaze B2."}}{{end}}
         {{with .KeyChange}}{{activity .}}{{end}}
-        {{with .Access}}{{if .HidesOnly}}<p class="hint">{{if .B2}}This server's key here can add backups but not erase them{{else}}The bucket keeps old versions, and the account's key can't erase them{{end}}; anything this server deletes is only hidden.</p>
+        {{with .Access}}{{if .HidesOnly}}<p class="hint">{{if .B2}}This server's key here can add backups but not erase them{{else}}The bucket keeps old versions, and the account's key can't erase them{{end}}; anything this server deletes is only hidden. {{help "backups/taken-over" "Bringing back what was hidden"}}</p>
         {{if lt .KeepsHidden 0}}<p class="hint">Roostack couldn't check how long this bucket keeps hidden files.</p>
         {{- else if and (gt .KeepsHidden 0) (lt .KeepsHidden 30)}}{{$after := printf "after %d days" .KeepsHidden}}{{if eq .KeepsHidden 1}}{{$after = "after a day"}}{{end}}
         {{- notice "warn" (printf "This bucket deletes hidden files %s, so a server that's taken over could still destroy these backups. %s, keep old versions for at least 30 days." $after (or (and .B2 "In Backblaze's settings") "In the bucket's lifecycle rules"))}}{{end}}
@@ -513,11 +513,10 @@
             {{- if .Shared}}{{if $e.Stored}}your{{else}}Your{{end}} account&#39;s labs use {{size .Used}} of the {{size .Quota}} in your plan ({{.Percent}}%), this lab {{size .Lab}}
             {{- else}}{{if $e.Stored}}your{{else}}Your{{end}} lab uses {{size .Used}} of the {{size .Quota}} in your plan ({{.Percent}}%){{end}}</span>{{end}}</p>{{end}}
         {{if not $.Plan.Wizard}}
-        <details class="plan-manage" id="plan-manage-{{.Number}}"{{if or .KeyOpen .RollbackOpen}} open{{end}}>
+        <details class="plan-manage" id="plan-manage-{{.Number}}"{{if .KeyOpen}} open{{end}}>
           <summary>Manage</summary>
           <p class="hint">Where it is: <code>{{shownRepo .Repository}}</code></p>
           {{if .KeyAction}}{{template "plan-key" .}}{{end}}
-          {{if .RollbackAction}}{{template "plan-rollback" .}}{{end}}
           {{if .Main}}<p><a href="{{$.Plan.Back}}?replace=1#plan">Change where the main backup goes…</a>
             <span class="hint">A new backup will start there, and the backups here will stay.</span></p>
           {{else}}
@@ -586,39 +585,6 @@
       <span class="hint" x-show="busy" x-cloak><span class="spinner" aria-hidden="true"></span> Checking the key…</span>
     </div>
   </form>
-</details>
-{{end}}
-
-{{/* plan-rollback: putting a backup at online storage that keeps old
-     versions back as it was at a time (planEntry), under the backup's
-     Manage: check what changes, then confirm (SPEC.md §10.10). */}}
-{{define "plan-rollback"}}
-<details class="plan-key" id="plan-rollback-{{.Number}}"{{if .RollbackOpen}} open{{end}}>
-  <summary>Bring back what was hidden or changed…</summary>
-  <p class="hint">If this server was taken over, it may have hidden or overwritten its backups here. {{.Title}} keeps old versions, so
-    Roostack can put every file in this backup back as it was at a time you choose. Nothing will be erased: anything added since will be
-    hidden, and you can undo it by going back to a time just before. Remove a server that was taken over from the lab first, so it
-    can't change anything again.</p>
-  <form method="post" action="{{.RollbackAction}}" x-data="{ busy: false }" x-on:submit="busy = true">
-    <input type="hidden" name="destination" value="{{.Ref}}">
-    <input type="hidden" name="step" value="check">
-    {{/* A date and a time, not one datetime-local: Chrome's is too wide for a phone here. */}}
-    <fieldset class="plan-when">
-      <legend>Go back to</legend>
-      <input type="date" name="before_date" value="{{slice .RollbackBefore 0 10}}" aria-label="Date" required>
-      <input type="time" name="before_time" value="{{slice .RollbackBefore 11}}" aria-label="Time" required>
-    </fieldset>
-    <div class="plan-actions">
-      <button type="submit" class="secondary" x-bind:disabled="busy">Check what changes</button>
-      <span class="hint">Checking won't change anything.</span>
-    </div>
-  </form>
-  {{with .RollbackLog}}{{activity .}}{{end}}
-  {{with .RollbackPlan}}<div>{{noticeList "info" (printf "Going back to %s:" (.Before.Local.Format "2 January 15:04")) .Summary}}</div>{{if not .Empty}}
-  <div class="plan-actions">
-    {{confirm $.RollbackAction (printf "Go back to %s in these backups? %s Nothing will be erased, and you can undo it." (.Before.Local.Format "2 January 15:04") .SummaryText) "Go back to this time" "" (printf "destination=%s" $.Ref) (printf "before=%s" $.RollbackBefore) "step=run"}}
-  </div>
-  {{end}}{{end}}
 </details>
 {{end}}
 

@@ -83,30 +83,15 @@ Under **Manage**, on each backup, you can:
 - on online storage, give Roostack a new key for the account. Every server
   backing up there will get it (on Backblaze B2, a key of its own when the
   new key can make keys), so you can then delete the old key with the
-  provider: after removing a server that held it, for example;
-- on online storage that keeps old versions, bring back what was hidden
-  or changed (below).
+  provider: after removing a server that held it, for example.
 
 ## If a server was taken over
 
 Someone who takes over a server, or ransomware on it, can try to destroy
 its backups. Where it can't delete them, it may still **hide** them or
 **overwrite** their files. Backblaze B2, and online storage that keeps old
-versions, keep what was there, so Roostack can put it back.
-
-1. First, remove the server from your lab (on the **Servers** page) or wipe it
-   so that it can't change anything again.
-2. On its Backups page, open **Manage** on the backup, then **Bring back
-   what was hidden or changed…**
-3. Choose a time from before it was taken over, and **Check what
-   changes**. Nothing will change yet: Roostack will list what would come
-   back, what would be put back as it was, and what was added since and
-   would be hidden.
-4. If that looks right, choose **Go back to** that time, and confirm.
-
-Nothing is erased: if you chose the wrong time, go back again to a time
-just before you did it. Whatever's left over will be erased later by your
-bucket's own rule for old versions.
+versions, keep what was there for a while, so it can be put back by hand:
+see [Bring back hidden backups](taken-over.md).
 
 A backup on the server's own disk comes with a warning: it helps if you
 delete something by mistake, but if the disk fails, you'll lose the data
@@ -169,14 +154,6 @@ main backup (its other backups will continue meanwhile).
       server, the **Servers** page lists the shared keys and passwords it
       still holds; change an account's key under **Manage** on a backup
       there.
-    - **Going back to a time:** Roostack lists every version of the files
-      in the server's folder (`ListObjectVersions`, with the account's
-      key) and, for each file changed since that time, copies its version
-      from then back on top (`CopyObject` with its `versionId`) or, if it
-      was added since, hides it (a delete marker). restic's `locks/`
-      folder is left alone; afterwards `restic unlock` clears stale locks
-      and `restic check` checks the repository. Nothing is erased, so it
-      also works with a key that can't erase versions.
     - **Keeping:** old backups are removed on Sunday by the lab's
       controller (first `restic unlock`, which clears only stale locks,
       such as those of a backup that crashed; then, for each service, `restic forget --tag roostack,service=<name>

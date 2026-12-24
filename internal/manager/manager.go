@@ -210,11 +210,9 @@ type Manager struct {
 	links linkState
 
 	// Backups: what the junk checks remember (quarantine.go), Backblaze
-	// buckets' lifecycle rules (destination.go) and the latest rollback
-	// checks (rollback.go).
-	junk      junkState
-	hidden    hiddenCache
-	rollbacks rollbackChecks
+	// buckets' lifecycle rules (destination.go).
+	junk   junkState
+	hidden hiddenCache
 	// Storage at other labs: each one's latest answer, by Ref (remoteMu),
 	// and changes to their records one at a time (servers' users are
 	// added as their backups are set up; remotestorage.go).

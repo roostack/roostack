@@ -37,6 +37,7 @@ nav = [
     "backups/index.md",
     "backups/places.md",
     "backups/restore.md",
+    "backups/taken-over.md",
   ] },
   { "Servers" = [
     "servers/index.md",

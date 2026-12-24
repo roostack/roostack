@@ -17,10 +17,9 @@ func client(t *testing.T, b *s3fake.Bucket) *s3api.Client {
 }
 
 // A probe shows a key that can't erase old versions: deleting by name
-// hides, erasing a version is refused, and copying an old version back
-// brings it back.
+// hides, and erasing a version is refused.
 func TestVersions(t *testing.T) {
-	b := &s3fake.Bucket{Name: "backups", Versioning: "Enabled", NoErase: true, PageSize: 2}
+	b := &s3fake.Bucket{Name: "backups", Versioning: "Enabled", NoErase: true}
 	c := client(t, b)
 	ctx := context.Background()
 	if v, err := c.Versioning(ctx); err != nil || v != "Enabled" {
@@ -41,36 +40,6 @@ func TestVersions(t *testing.T) {
 	}
 	if err := c.Delete(ctx, key, first); !errors.Is(err, s3api.ErrAccessDenied) {
 		t.Errorf("erasing a version: %v, want access denied", err)
-	}
-	if err := c.CopyBack(ctx, key, first); err != nil {
-		t.Fatal(err)
-	}
-	if data, ok := b.Current(key); !ok || string(data) != "one" {
-		t.Errorf("after copying back: %q, %t", data, ok)
-	}
-	// Listed newest first, across pages (two a page).
-	c.Put(ctx, "lab/other", []byte("x"))
-	c.Put(ctx, "elsewhere", []byte("y"))
-	var got []string
-	err = c.Versions(ctx, "lab/", func(v s3api.Version) error {
-		kind := "v"
-		if v.DeleteMarker {
-			kind = "m"
-		}
-		if v.Latest {
-			kind += "*"
-		}
-		got = append(got, v.Key+" "+kind)
-		return nil
-	})
-	want := []string{key + " v*", key + " m", key + " v", key + " v", "lab/other v*"}
-	if err != nil || len(got) != len(want) {
-		t.Fatalf("versions = %v, %v", got, err)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("version %d = %q, want %q", i, got[i], want[i])
-		}
 	}
 }
 

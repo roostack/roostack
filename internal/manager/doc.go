@@ -46,7 +46,6 @@
 //   - destination.go, s3check.go, accountkey.go: what a destination's
 //     credentials can do, a bucket's versioning and erase protection, and
 //     a new key for an online storage account;
-//   - rollback.go: rolling a server's versioned bucket back;
 //   - quarantine.go: junk found in backup repositories;
 //   - keychange.go: KeyChanges, changing the recovery key;
 //   - cloudreport.go: which servers back up to Roostack Cloud;

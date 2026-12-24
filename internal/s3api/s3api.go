@@ -1,10 +1,7 @@
 // Package s3api makes the few S3 calls Roostack needs beside restic's own
 // (SPEC.md §10.10): whether a bucket keeps old versions and for how long,
-// putting and deleting an object (the probe that shows a key can't erase
-// old versions), and listing and copying back old versions (rolling a
-// server's folder back after it was taken over). Plain HTTP, path-style,
-// signed with awssig; Backblaze B2's S3-compatible API answers the same
-// calls.
+// and putting and deleting an object (the probe that shows a key can't
+// erase old versions). Plain HTTP, path-style, signed with awssig.
 package s3api
 
 import (
@@ -125,72 +122,6 @@ func (c *Client) Delete(ctx context.Context, key, versionID string) error {
 	}
 	_, err := c.request(ctx, http.MethodDelete, key, q, nil, nil, nil)
 	return err
-}
-
-// CopyBack makes an old version of an object its newest again, by copying
-// it on top: the versions since stay, so it can be undone.
-func (c *Client) CopyBack(ctx context.Context, key, versionID string) error {
-	src := "/" + c.Bucket + "/" + escapePath(key) + "?versionId=" + url.QueryEscape(versionID)
-	_, err := c.request(ctx, http.MethodPut, key, nil, http.Header{"X-Amz-Copy-Source": {src}}, nil, nil)
-	return err
-}
-
-// Version is one version of an object, or a delete marker (which hides
-// the object from then on).
-type Version struct {
-	Key, VersionID string
-	DeleteMarker   bool
-	Latest         bool
-	Modified       time.Time
-	ETag           string
-	Size           int64
-}
-
-// Versions lists every version and delete marker under prefix, a page at
-// a time. AWS lists each object's together, newest first; Backblaze lists
-// a page's delete markers before its versions (docs/ASSUMPTIONS.md N9),
-// so callers gather an object's versions by key and time.
-func (c *Client) Versions(ctx context.Context, prefix string, each func(Version) error) error {
-	q := url.Values{"versions": {""}, "prefix": {prefix}, "max-keys": {"1000"}}
-	for {
-		var page struct {
-			Truncated     bool   `xml:"IsTruncated"`
-			NextKey       string `xml:"NextKeyMarker"`
-			NextVersionID string `xml:"NextVersionIdMarker"`
-			// Versions and delete markers, in the answer's order.
-			Items []struct {
-				XMLName      xml.Name
-				Key          string    `xml:"Key"`
-				VersionID    string    `xml:"VersionId"`
-				IsLatest     bool      `xml:"IsLatest"`
-				LastModified time.Time `xml:"LastModified"`
-				ETag         string    `xml:"ETag"`
-				Size         int64     `xml:"Size"`
-			} `xml:",any"`
-		}
-		if _, err := c.do(ctx, http.MethodGet, "", q, nil, nil, &page); err != nil {
-			return err
-		}
-		for _, it := range page.Items {
-			kind := it.XMLName.Local
-			if kind != "Version" && kind != "DeleteMarker" {
-				continue
-			}
-			v := Version{Key: it.Key, VersionID: it.VersionID, DeleteMarker: kind == "DeleteMarker", Latest: it.IsLatest,
-				Modified: it.LastModified, ETag: strings.Trim(it.ETag, `"`), Size: it.Size}
-			if err := each(v); err != nil {
-				return err
-			}
-		}
-		if !page.Truncated {
-			return nil
-		}
-		if page.NextKey == "" {
-			return errors.New("listing versions: the answer was cut short without saying where to go on")
-		}
-		q.Set("key-marker", page.NextKey)
-		q.Set("version-id-marker", page.NextVersionID)
-	}
 }
 
 // do makes a request and decodes its XML answer into out (if not nil). It

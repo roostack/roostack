@@ -645,34 +645,10 @@ type fakeBackupPlan struct {
 
 	// Main backups lost with a removed server, by server (plan_test.go).
 	lostMain map[string]store.LostBackup
-
-	// Rolling backups back: "check|run server ref time" (plan_test.go);
-	// rollbackPlan is the latest check, rollbackErr fails them.
-	rollbacks    []string
-	rollbackPlan *manager.RollbackPlan
-	rollbackErr  error
 }
 
 // fakeMainRepo is the main backup's repository, unless a test sets one.
 const fakeMainRepo = "rest:http://100.96.0.1:8000/x"
-
-func (f *fakeBackupPlan) rollback(step, serverID, ref string, before time.Time) error {
-	if f.rollbackErr != nil {
-		return f.rollbackErr
-	}
-	f.rollbacks = append(f.rollbacks, strings.Join([]string{step, serverID, ref, before.Format("2006-01-02T15:04")}, " "))
-	return nil
-}
-
-func (f *fakeBackupPlan) CheckRollback(_ context.Context, serverID, ref string, before time.Time) error {
-	return f.rollback("check", serverID, ref, before)
-}
-
-func (f *fakeBackupPlan) RollBack(_ context.Context, serverID, ref string, before time.Time) error {
-	return f.rollback("run", serverID, ref, before)
-}
-
-func (f *fakeBackupPlan) RollbackChecked(string, string) *manager.RollbackPlan { return f.rollbackPlan }
 
 func (f *fakeBackupPlan) LostMainBackup(_ context.Context, serverID string) (store.LostBackup, bool) {
 	l, ok := f.lostMain[serverID]

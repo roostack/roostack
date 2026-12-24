@@ -98,7 +98,7 @@ Order changed on 2026-09-25: coding started before the Debian 13 prototype, base
 - [x] Seams (SPEC §10.7), then the two-VM prototype and labs of several servers
 - [ ] Multi-machine follow-ups
   - [ ] Backups across machines (SPEC.md §10.10)
-    - [ ] Try the S3 bucket check and rollback on a real AWS, Wasabi or MinIO bucket with a key that can't delete old versions (ASSUMPTIONS N8)
+    - [ ] Try the S3 bucket check, and the help's steps for bringing back hidden backups with rclone (on Backblaze too), on a real AWS, Wasabi or MinIO bucket with a key that can't delete old versions (ASSUMPTIONS N8)
     - [ ] Scoped keys per server where an S3 provider can make them (AWS, MinIO, Wasabi session policies, as Cloud does), so a server can't reach the others' folders
   - [ ] Move other labs' backups when the offering server changes
   - [x] Move a service between machines (SPEC.md §10.10, as built 2026-09-28)
@@ -244,7 +244,7 @@ Changes to the lab ↔ Cloud contract (`cloudapi`) made with Roostack Cloud's si
 
 Every page the two review rounds changed, in Roostack and Roostack Cloud, at 1280 px and 375 px, light and dark (the list is in the session's report). Fixed: phone-width overflow (Needs attention, the link code under "Setting up …", the disk key, long buttons, the page header, copy boxes), wording (the junk items and page, the restore page, the rollback check), and Cloud's login wording and console layout. Not fixed here:
 
-- [ ] Checked only through the web tests' fakes, not on a real lab (they need Backblaze, a versioned S3 bucket or a second server): the plan's delete notices, the rollback check and confirmation, Change the key, the lost main backup after a server left, the Servers page after removing a server, the junk page with reports, the restore page with several labs in Roostack Cloud, the two-factor prompt for Admins on a public UI, the install page on a lab on the internet, the SSH passwords warning (VM2's sshd already refused passwords)
+- [ ] Checked only through the web tests' fakes, not on a real lab (they need Backblaze, a versioned S3 bucket or a second server): the plan's delete notices, Change the key, the lost main backup after a server left, the Servers page after removing a server, the junk page with reports, the restore page with several labs in Roostack Cloud, the two-factor prompt for Admins on a public UI, the install page on a lab on the internet, the SSH passwords warning (VM2's sshd already refused passwords)
 
 ## Forms (the Owner, 2026-10-19: "a lot of forms within Roostack are long lists of inputs")
 

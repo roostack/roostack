@@ -99,8 +99,8 @@ type Access struct {
 	HidesOnly   bool
 	KeepsHidden int
 	// Versioned: the storage keeps old versions of what's overwritten or
-	// deleted (Backblaze always), so the controller can roll the server's
-	// folder back to an earlier time (RollBack).
+	// deleted (Backblaze always), so the Owner can put the server's folder
+	// back as it was at an earlier time (help: backups/taken-over).
 	Versioned bool
 }
 
