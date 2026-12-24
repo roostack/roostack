@@ -8,6 +8,37 @@ SOURCE=/etc/apt/sources.list.d/roostack.sources
 if [ "$1" = remove ] && [ -f "$SOURCE" ] && ! grep -q '^Enabled:' "$SOURCE"; then
     printf '# Turned off until Roostack is installed again.\nEnabled: no\n' >>"$SOURCE"
 fi
+# What was stopped (prerm) and what's still on the computer.
+if [ "$1" = remove ] && uid=$(id -u roostack 2>/dev/null); then
+    echo
+    case $(systemctl show --property=ActiveState --value "user@$uid.service" 2>/dev/null) in
+    '' | inactive | failed)
+        echo "Roostack is removed, and its services are stopped and won't start with the computer."
+        ;;
+    *)
+        echo "Roostack is removed, but some of its services haven't stopped yet. They won't start with"
+        echo "the computer. To stop them now:"
+        echo "    sudo systemctl kill --signal=SIGKILL user@$uid.service"
+        ;;
+    esac
+    echo "Your data hasn't been deleted. Still on this computer:"
+    echo "  - your services' files, settings, and recovery key: /srv/roostack and /var/lib/roostack"
+    if [ -e /etc/ssh/sshd_config.d/10-roostack.conf ]; then
+        echo "  - your choice of who can use SSH: /etc/ssh/sshd_config.d/10-roostack.conf"
+    fi
+    for f in /etc/wireguard/roostack*.conf; do
+        [ -e "$f" ] || continue
+        echo "  - the lab's network (WireGuard), still running: /etc/wireguard/roostack*.conf"
+        break
+    done
+    if [ -e /var/lib/roostack/dns/names.json ]; then
+        echo "This server no longer answers DNS: if your router or devices use it, change that back."
+    fi
+    echo "The firewall will be gone after the next restart."
+    echo "Installing Roostack again will start everything again. To copy your files or remove the rest:"
+    echo "    https://help.roostack.cloud/stop-using/"
+    echo
+fi
 if [ "$1" = purge ]; then
     rm -rf /etc/systemd/system/roostack.service.d
     rm -f /etc/systemd/system/user-*.slice.d/roostack-memory.conf /etc/systemd/system/user@*.service.d/roostack-memory.conf

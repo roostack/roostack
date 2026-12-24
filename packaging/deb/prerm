@@ -1,6 +1,19 @@
 #!/bin/sh
+# Before Roostack is removed (never before an upgrade or a reinstall, which
+# come here as "upgrade", nor while its dependencies change, "deconfigure"),
+# everything it runs is stopped: without Roostack, nothing would update the
+# services or, after a restart, put the firewall back (SPEC.md §6.1).
 set -e
 if [ "$1" = remove ]; then
     systemctl disable --now roostack-dns.path roostack-dns.service roostack.service roostack-agent.service roostack-wait-online.service >/dev/null 2>&1 || true
+    # The services, Caddy, and CrowdSec are in the roostack user's own
+    # systemd manager, which lingering starts at boot. systemd kills what
+    # hasn't stopped after two minutes (user@.service's TimeoutStopSec);
+    # the limit here is in case even that hangs. postrm says how it went.
+    if uid=$(id -u roostack 2>/dev/null); then
+        echo "Stopping the services Roostack runs. This can take a few minutes."
+        loginctl disable-linger roostack >/dev/null 2>&1 || rm -f /var/lib/systemd/linger/roostack || true
+        timeout 180 systemctl stop "user@$uid.service" >/dev/null 2>&1 || true
+    fi
 fi
 exit 0

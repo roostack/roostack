@@ -1,8 +1,8 @@
 # Stop using Roostack
 
 You can take your files and databases with you and remove Roostack. Removing
-it won't delete your data, but it also **won't stop your services**: they'll
-keep running, and start again after a restart, until you stop them.
+it will **stop your services** but won't delete your data, and if you
+install Roostack again, everything will start again.
 
 These steps are for one server, in a terminal on it (or over SSH). In a lab
 with several servers, do them on each.
@@ -56,25 +56,19 @@ PostgreSQL dumps are in PostgreSQL's custom format, so load them with
 MariaDB and MySQL dumps are ordinary SQL, and a `.sqlite3` file in `db-dump`
 is a copy of an SQLite database.
 
-## 2. Remove Roostack and stop your services
-
-Remove the package:
+## 2. Remove Roostack
 
 ```bash
 sudo apt purge roostack
 ```
 
-Then stop the services, and stop them starting with the computer:
-
-```bash
-sudo loginctl disable-linger roostack
-sudo systemctl stop "user@$(id -u roostack).service"
-```
+This will stop your services, which can take a few minutes, and keep them
+from starting with the computer. It will then list what's left.
 
 ??? note "`apt remove` or `apt purge`"
 
-    Both will stop Roostack's own pages and helpers and delete its programs.
-    Neither will stop your services or delete your data.
+    Both will stop Roostack and your services and delete Roostack's
+    programs. Neither will delete your data.
 
     `apt remove` will also leave Roostack's settings for apt:
     `/etc/apt/apt.conf.d/52roostack-unattended-upgrades` and
@@ -82,8 +76,18 @@ sudo systemctl stop "user@$(id -u roostack).service"
     `apt purge` will delete both files and the few systemd settings Roostack
     added.
 
-Don't run `apt autoremove` until the services have stopped: it will remove
-what was installed only for Roostack, Podman and restic included.
+??? note "If a service doesn't stop"
+
+    The services run under the `roostack` user's own systemd manager, which
+    has three minutes to stop. If the terminal says that some are still
+    running, this will end them at once:
+
+    ```bash
+    sudo systemctl kill --signal=SIGKILL "user@$(id -u roostack).service"
+    ```
+
+`apt autoremove` will then remove what was installed only for Roostack,
+Podman and restic included.
 
 ## 3. Copy your files
 
