@@ -235,8 +235,12 @@ changed its data for the new version: if the service isn't working as it
 did, the Owner can put back the backup taken just before the update.
 Settings you change while an update is running will be kept either way.
 
-If the service's own backup doesn't work, Roostack won't update it. The
-page will say why.
+If the service's own backup doesn't work, Roostack won't update it, and the
+page will say why. Once you've put that right, choose **Try again**.
+**Update anyway…** is there too, for when you'd rather not wait: it will ask
+first, saying when the last good backup was, because there may be no way back
+if the new version changes the service's data. It's for that one update, and
+automatic updates never do it.
 
 Without backups set up, you can still update, but there's no copy of the
 service's data to go back to.

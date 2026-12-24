@@ -73,9 +73,16 @@ type UpdateStatus struct {
 	Stage string `json:"stage"`
 	// Error says why it failed.
 	Error string `json:"error,omitempty"`
+	// NotCovered: it failed because the backup made for it didn't include
+	// all of the service, so a person may choose to update anyway.
+	NotCovered bool `json:"notCovered,omitempty"`
 	// Backup is when the backup made for it finished (zero: none).
 	Backup time.Time `json:"backup,omitzero"`
 }
+
+// errNotCovered marks waitBackup's error for a backup that finished
+// without all of the service.
+type errNotCovered struct{ error }
 
 // Health is one check of a service.
 type Health struct {
@@ -151,7 +158,10 @@ func (n *Local) StartUpdate(ctx context.Context, req UpdateRequest) (string, err
 func (n *Local) runUpdate(x *update, req UpdateRequest) {
 	ctx := context.Background()
 	fail := func(err error) {
-		n.updates.set(x, func(s *UpdateStatus) { s.Stage, s.Error = UpdateFailed, err.Error() })
+		var uncovered errNotCovered
+		n.updates.set(x, func(s *UpdateStatus) {
+			s.Stage, s.Error, s.NotCovered = UpdateFailed, err.Error(), errors.As(err, &uncovered)
+		})
 	}
 	for _, image := range req.Images {
 		if n.Reconciler == nil || n.Reconciler.Pull == nil {
@@ -227,7 +237,7 @@ func (n *Local) waitBackup(ctx context.Context, t time.Time, service string) (*s
 			if s, ok := n.service(service); ok {
 				title = s.Title()
 			}
-			return nil, fmt.Errorf("the backup before updating didn't include all of %s, so Roostack hasn't updated it: %s", title, st.Last.Error)
+			return nil, errNotCovered{fmt.Errorf("the backup before updating didn't include all of %s, so Roostack hasn't updated it: %s", title, st.Last.Error)}
 		}
 		time.Sleep(2 * time.Second)
 	}

@@ -109,6 +109,49 @@ func TestServiceUpdateProgressAndFailure(t *testing.T) {
 	}
 }
 
+// An update refused because the backup before it didn't include all of the
+// service can be done anyway by an Admin, after a warning that says when the
+// last good backup was, until there's a good one again.
+func TestServiceUpdateAnyway(t *testing.T) {
+	h, fm := loggedIn(t, auth.RoleAdmin)
+	view := ServiceView{Name: "vaultwarden", Title: "Vaultwarden", Status: "running", Update: "1.36.1"}
+	h.server.Services = func(context.Context) ([]ServiceView, error) { return []ServiceView{view}, nil }
+	fm.svcUpdates = map[string]*manager.Update{"vaultwarden": {Service: "vaultwarden", Title: "Vaultwarden", From: "1.36.0-roostack.1",
+		To: "1.36.1-roostack.1", Kind: pkgspec.UpdatePatch, Policy: "notify", FailedBefore: true}}
+	rec := &manager.UpdateRecord{From: "1.36.0-roostack.1", To: "1.36.1-roostack.1", Result: manager.UpdateFailed, NotCovered: true,
+		Error:   "the backup before updating didn't include all of Vaultwarden, so Roostack hasn't updated it: its database couldn't be copied",
+		Started: time.Now().Add(-time.Minute), Finished: time.Now()}
+	fm.lastUpdate = map[string]*manager.UpdateRecord{"vaultwarden": rec}
+	const button = `name="anyway" value="on"`
+	_, body := h.get("/services/vaultwarden")
+	for _, want := range []string{button, "without a good backup?", "It has no good backup at all.", "there may be no way to get it back", ">Try again</button>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("refused update missing %q", want)
+		}
+	}
+	view.LastBackup = time.Now().Add(-48 * time.Hour)
+	if _, body = h.get("/services/vaultwarden"); !strings.Contains(body, "Its last good backup is from") || !strings.Contains(body, "anything newer than that back") {
+		t.Error("the warning says when the last good backup was")
+	}
+	if _, body = h.get("/updates"); !strings.Contains(body, "or update anyway from") {
+		t.Error("the Updates page leads to it")
+	}
+	h.post("/services/vaultwarden/update", url.Values{"to": {"1.36.1-roostack.1"}, "anyway": {"on"}}, h.srv.URL)
+	if len(fm.svcUpdated) != 1 || fm.svcUpdated[0] != "vaultwarden 1.36.1-roostack.1 by u, anyway" {
+		t.Errorf("updated: %q", fm.svcUpdated)
+	}
+
+	// A good backup since: only Try again. Any other failure: the same.
+	view.LastBackup = time.Now().Add(time.Minute)
+	if _, body = h.get("/services/vaultwarden"); strings.Contains(body, button) {
+		t.Error("offered after a good backup")
+	}
+	view.LastBackup, rec.NotCovered = time.Time{}, false
+	if _, body = h.get("/services/vaultwarden"); strings.Contains(body, button) {
+		t.Error("offered for a failure that wasn't about the backup")
+	}
+}
+
 // A withdrawn version with a fix on offer: the withdrawal says to update,
 // with the button in it, and Home doesn't list the update twice.
 func TestServiceUpdateWithdrawn(t *testing.T) {

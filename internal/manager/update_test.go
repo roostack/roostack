@@ -464,6 +464,25 @@ func TestUpdateWhenABackupFailsForOneService(t *testing.T) {
 	if now("vaultwarden") != to || backups.runs != runs+2 {
 		t.Errorf("its own failed, in a batch: %s, %d backups", now("vaultwarden"), backups.runs-runs)
 	}
+
+	// Anyway: only for what was refused, without another backup, and just
+	// this once.
+	rec := m.LastUpdate(ctx, "vaultwarden")
+	if !rec.NotCovered || rec.Result != UpdateFailed {
+		t.Fatalf("refused for want of a backup: %+v", rec)
+	}
+	wantFormError(t, m.UpdateAnyway(ctx, "vaultwarden", to, "alice", false), "Choose Update now first")
+	wantFormError(t, m.UpdateAnyway(ctx, "stirling-pdf", sp, "alice", false), "Choose Update now first")
+	runs = backups.runs
+	if err := m.UpdateAnyway(ctx, "vaultwarden", vw, "alice", false); err != nil {
+		t.Fatal(err)
+	}
+	waitUpdated(t, m, "vaultwarden")
+	if rec := m.LastUpdate(ctx, "vaultwarden"); now("vaultwarden") != vw || backups.runs != runs || rec.Result != UpdateDone ||
+		rec.By != "alice" || rec.Automatic || rec.NotCovered || !rec.Backup.IsZero() {
+		t.Errorf("anyway: %s, %d backups, %+v", now("vaultwarden"), backups.runs-runs, rec)
+	}
+	wantFormError(t, m.UpdateAnyway(ctx, "vaultwarden", vw, "alice", false), "Choose Update now first")
 }
 
 // A failed update stays news while its version is on offer; a newer

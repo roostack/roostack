@@ -1252,6 +1252,10 @@ func (f *fakeServiceUpdates) UpdateService(_ context.Context, name, to, by strin
 	return nil
 }
 
+func (f *fakeServiceUpdates) UpdateAnyway(ctx context.Context, name, to, by string, acceptRisks bool) error {
+	return f.UpdateService(ctx, name, to, by+", anyway", acceptRisks)
+}
+
 func (f *fakeServiceUpdates) UpdateServices(_ context.Context, choices []manager.UpdateChoice, by string) error {
 	for _, c := range choices {
 		u := f.svcUpdates[c.Service]

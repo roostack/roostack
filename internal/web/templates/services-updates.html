@@ -38,6 +38,8 @@
           {{- else if .OwnerOnly}}<span class="hint">It asks for more than the version it runs, so only the Owner can update it,
             from <a href="/services/{{.Service.Name}}#update">its page</a>.</span>
           {{- else}}
+            {{- if .NotCovered}}<span class="hint">The backup before it didn't include all of {{.Title}}. Choose it to try again,
+              or update anyway from <a href="/services/{{.Service.Name}}#update">its page</a>.</span><br>{{end}}
             {{- if .Notes}}<strong>Notes to read</strong>{{end}}
             {{- if .NoBackups}}{{if .Notes}} · {{end}}<span class="hint">Its server isn't backed up</span>{{end}}
             {{- with .WhatsNew}}{{if or $r.Notes $r.NoBackups}} · {{end}}<a href="{{.}}" target="_blank" rel="noopener">What's new in {{$r.ToApp}}{{template "new-window"}}</a>

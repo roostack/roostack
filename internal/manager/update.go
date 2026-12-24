@@ -144,8 +144,12 @@ type UpdateRecord struct {
 	Error     string    `json:"error,omitempty"`
 	Automatic bool      `json:"automatic,omitempty"`
 	By        string    `json:"by,omitempty"`
-	// Backup is when the backup taken for it finished (zero: none).
+	// Backup is when the backup taken for it finished, or for one started
+	// with UpdateAnyway, the service's last good one (zero: none).
 	Backup time.Time `json:"backup,omitzero"`
+	// NotCovered: it was refused because the backup taken for it didn't
+	// include all of the service. UpdateAnyway does it all the same.
+	NotCovered bool `json:"notCovered,omitempty"`
 	// Server is where it ran: its backups are that server's.
 	Server string `json:"server,omitempty"`
 }
@@ -497,6 +501,23 @@ func (m *Manager) SetUpdatePolicy(ctx context.Context, name, policy string) erro
 // says the Owner accepted what a newer version of their own package asks
 // for (Update.NewRisks).
 func (m *Manager) UpdateService(ctx context.Context, name, to, by string, acceptRisks bool) error {
+	return m.updateNow(ctx, name, to, acceptRisks, updateRun{why: "Update now, by " + by, by: by, backup: true})
+}
+
+// UpdateAnyway is UpdateService without a backup, for an update that was
+// refused because the one before it didn't include all of the service
+// (UpdateRecord.NotCovered): the person has read that there may be no way
+// back, and chose it. It's for that version, this once.
+func (m *Manager) UpdateAnyway(ctx context.Context, name, to, by string, acceptRisks bool) error {
+	if rec := m.LastUpdate(ctx, name); rec == nil || !rec.NotCovered || rec.To != to {
+		return usererr.New("Choose Update now first: Roostack will try to back the service up before updating it.")
+	}
+	return m.updateNow(ctx, name, to, acceptRisks, updateRun{why: "Update anyway, without a good backup of its data, by " + by, by: by,
+		anyway: true, noBackup: by + " chose to update anyway, after the last one didn't include all of it"})
+}
+
+// updateNow checks an update someone asked for, and starts it.
+func (m *Manager) updateNow(ctx context.Context, name, to string, acceptRisks bool, r updateRun) error {
 	if err := m.paused(ctx); err != nil {
 		return err
 	}
@@ -517,18 +538,20 @@ func (m *Manager) UpdateService(ctx context.Context, name, to, by string, accept
 		m.Log.Warn("updating to a package of your own with new risks, as the Owner confirmed",
 			"service", name, "version", to, "risks", u.NewRisks)
 	}
-	return m.startUpdate(u, updateRun{why: "Update now, by " + by, by: by, backup: true})
+	return m.startUpdate(u, r)
 }
 
 // updateRun is how an update runs: why goes in its log; by is who asked
 // (empty for an automatic one); backup: its server backs up first, unless
-// backups aren't set up; noBackup, when it doesn't, says why for the log.
+// backups aren't set up; noBackup, when it doesn't, says why for the log;
+// anyway: someone chose to update without a good backup (UpdateAnyway).
 type updateRun struct {
 	why       string
 	automatic bool
 	by        string
 	backup    bool
 	noBackup  string
+	anyway    bool
 }
 
 // startUpdate queues an update, unless the service already has one.
@@ -704,10 +727,13 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 	}()
 	st, werr := m.awaitHold(ctx, act, u, up, id)
 	if werr != nil {
-		err = werr
+		err, rec.NotCovered = werr, st.NotCovered
 		return rec
 	}
 	rec.Backup = st.Backup
+	if r.anyway {
+		rec.Backup = lastBackupOf(ctx, n, u.Service)
+	}
 	if backup && !st.Backup.IsZero() {
 		act.Printf("Backed up at %s.", st.Backup.Format(time.Kitchen))
 	} else if !backup {
@@ -797,6 +823,20 @@ func (m *Manager) runUpdate(u *Update, r updateRun) (rec UpdateRecord) {
 	}
 	act.Printf("%s is running %s again.", u.Title, u.FromApp())
 	return rec
+}
+
+// lastBackupOf is when a server last finished a backup with all of a
+// service in it (zero: never, or it can't be told).
+func lastBackupOf(ctx context.Context, n node.Node, service string) time.Time {
+	if n.Backups() == nil {
+		return time.Time{}
+	}
+	st, err := n.Backups().Status(ctx)
+	if err != nil {
+		return time.Time{}
+	}
+	b, _ := st.LastOf(service)
+	return b.Finished
 }
 
 // updateImages are the images a new version runs, from its generated
