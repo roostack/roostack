@@ -440,6 +440,7 @@ func (s *Server) setupFinished(w http.ResponseWriter, r *http.Request) {
 	if s.FirstRunAddress != nil && data["Unfinished"] == nil {
 		data["Address"] = s.FirstRunAddress()
 	}
+	data["OfferCloudEmail"] = data["Unfinished"] == nil && s.emailMissing(r.Context()) && s.Cloud != nil && s.Cloud.Status().Linked
 	if ap, err := netip.ParseAddrPort(r.Host); err == nil {
 		data["ServerAddr"] = ap.Addr().String()
 	}

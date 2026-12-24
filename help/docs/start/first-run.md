@@ -33,7 +33,8 @@ explains, then continue to the page.
 You'll do all of setup on this page. Then the
 page will close for good and tell you where Roostack is from then on: at
 your lab's address if you [gave it one](#5-your-labs-address), otherwise
-through SSH.
+through SSH. If your lab is linked to Roostack Cloud, the last page will also
+offer to send your lab's email [through it](../settings/email.md#through-roostack-cloud).
 
 Once your account exists, the page will ask you to sign in if you come back
 to it later, and it will close **24 hours** after your account was made,

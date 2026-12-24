@@ -210,6 +210,12 @@
 {{define "public-ui"}}{{if .PublicUI}}Roostack's own pages are public too, at <code>{{.UIHost}}</code>, behind your password and a code from your authenticator app.
 {{- else}}Roostack's own pages stay private.{{end}}{{end}}
 
+{{/* email-via-cloud: what sending through Roostack Cloud means (SPEC.md
+     §6.13), on Settings → Email and the wizard's last page. */}}
+{{define "email-via-cloud"}}Nothing to set up. Roostack Cloud will send the lab's email only to its people, each once
+  they've confirmed from a link Cloud emails them, so Roostack will tell Cloud everyone's address. That includes services'
+  email: one a service sends to anyone else won't be sent.{{end}}
+
 {{/* sharing-question: asked the first time anything goes public (SPEC.md
      §6.11): here, or when installing on a lab on the internet. */}}
 {{define "sharing-question"}}

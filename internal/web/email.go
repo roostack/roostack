@@ -92,6 +92,9 @@ func (s *Server) renderEmail(w http.ResponseWriter, r *http.Request, extra map[s
 		cloudSt = s.Cloud.Status()
 	}
 	data["CloudLinked"] = cloudSt.Linked
+	// The link on the wizard's last page: chosen here, but not saved until
+	// they do.
+	data["ChooseCloud"] = cloudSt.Linked && !m.Configured() && r.Method == http.MethodGet && r.URL.Query().Get("via") == config.MailViaCloud
 	if users, err := s.Store.ListUsers(r.Context()); err == nil {
 		type recipient struct {
 			Name, Role, Email string

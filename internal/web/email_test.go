@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -177,6 +178,39 @@ func TestEmailViaCloud(t *testing.T) {
 	if _, body := h.get("/settings/email"); strings.Contains(body, `value="cloud" x-model="via" disabled`) {
 		t.Error("linked, it can be chosen")
 	}
+
+	// The wizard's last page offers it while email isn't set up, as a link
+	// that chooses it here without saving it.
+	const offer = `/settings/email?via=cloud">Email me through Roostack Cloud`
+	last := func() string {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/", nil)
+		r.Host = "192.168.1.20:8443"
+		h.server.setupFinished(w, r)
+		return w.Body.String()
+	}
+	if strings.Contains(last(), offer) {
+		t.Error("offered with a mail server set up")
+	}
+	smtp := fm.m
+	fm.m = config.Mail{}
+	if body := last(); !strings.Contains(body, offer) || !strings.Contains(body, "will tell Cloud everyone&#39;s address") && !strings.Contains(body, "will tell Cloud everyone's address") {
+		t.Errorf("not offered: %s", body)
+	}
+	if _, body := h.get("/settings/email"); !strings.Contains(body, `data-via="own"`) {
+		t.Error("chosen without being asked for")
+	}
+	if _, body := h.get("/settings/email?via=cloud"); !strings.Contains(body, `data-via="cloud"`) || fm.m.Via != "" {
+		t.Errorf("following the link: saved %+v", fm.m)
+	}
+	h.server.Cloud = nil
+	if strings.Contains(last(), offer) {
+		t.Error("offered while not linked")
+	}
+	if _, body := h.get("/settings/email?via=cloud"); !strings.Contains(body, `data-via="own"`) {
+		t.Error("the link chose it while not linked")
+	}
+	h.server.Cloud, fm.m = link, smtp
 	h.post("/settings/email", url.Values{"via": {"cloud"}}, h.srv.URL)
 	if fm.m.Via != config.MailViaCloud || fm.m.Host != "smtp.example.com" {
 		t.Errorf("saved %+v", fm.m)
