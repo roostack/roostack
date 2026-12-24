@@ -738,7 +738,7 @@ func TestMaintenanceClearsStaleLocks(t *testing.T) {
 		killedCheck(t, extra)
 		s := &Service{PrunedElsewhere: elsewhere, Activity: activity.New(),
 			Deps: &JobDeps{Repo: main, Copies: []Copy{{Name: "c", Title: "a copy", Repo: extra}}}}
-		if err := s.MaintenanceJob().Run(context.Background(), nil); err != nil {
+		if err := s.maintain(context.Background(), nopReporter{}); err != nil {
 			t.Errorf("pruned elsewhere %v: %v", elsewhere, err)
 		}
 	}

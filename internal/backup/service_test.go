@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,6 +32,56 @@ func TestIsLocal(t *testing.T) {
 		if got := isLocal(repo); got != want {
 			t.Errorf("isLocal(%q) = %v", repo, got)
 		}
+	}
+}
+
+// The weekly check reads a share of a repository on one of the lab's
+// disks, and a fixed amount from anywhere else.
+func TestReadBack(t *testing.T) {
+	t.Parallel()
+	for repo, want := range map[string]string{
+		"/mnt/usb/backups/lab/pi":                        "5%",
+		"rest:http://100.96.0.2:8000/pi/lab":             "5%",
+		"rest:http://127.0.0.1:8000/nuc/lab":             "5%",
+		"rest:http://100.96.0.1:8200/pi/lab":             "1G", // a friend's lab, through the controller
+		"rest:http://127.0.0.1:8201/nuc/lab":             "1G",
+		"rest:https://backup.example:8000/x":             "1G",
+		"s3:https://s3.us-west-004.example.com/b/lab/pi": "1G",
+		"sftp:user@host:/srv/restic":                     "1G",
+	} {
+		if got, _ := readBack(repo); got != want {
+			t.Errorf("readBack(%q) = %s, want %s", repo, got, want)
+		}
+	}
+}
+
+// A size works on a repository that's smaller, and on an empty one.
+func TestCheckReadsUpToASize(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r := testRepo(t)
+	if err := r.Check(ctx, readRemote); err != nil {
+		t.Errorf("an empty repository: %v", err)
+	}
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "f"), "a small file")
+	if _, err := r.Backup(ctx, BackupOptions{Paths: []string{dir}, Tags: []string{TagRoostack}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Check(ctx, readRemote); err != nil {
+		t.Errorf("a small repository: %v", err)
+	}
+	packs, _ := filepath.Glob(filepath.Join(r.URL, "data", "*", "*"))
+	for _, p := range packs {
+		os.Chmod(p, 0o600)
+		data, _ := os.ReadFile(p)
+		data[0] ^= 0xff
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Check(ctx, readRemote); len(packs) == 0 || err == nil {
+		t.Errorf("it reads all of a small repository, so it finds what's damaged: %d packs, %v", len(packs), err)
 	}
 }
 

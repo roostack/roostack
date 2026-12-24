@@ -638,14 +638,21 @@ func (r *Repo) ForgetSnapshots(ctx context.Context, ids ...string) error {
 	return err
 }
 
-// Check verifies the repository; subset (e.g. "5%") also reads back that
-// share of the stored data. Empty checks structure only.
+// Check verifies the repository; subset also reads back that share ("5%")
+// or that much ("1G", or all of it if there's less) of the stored data, a
+// different random part each time. Empty checks structure only.
 func (r *Repo) Check(ctx context.Context, subset string) error {
 	args := []string{"check"}
 	if subset != "" {
 		args = append(args, "--read-data-subset="+subset)
 	}
 	_, err := r.run(ctx, args...)
+	if err != nil && subset != "" && strings.Contains(err.Error(), "repository having size 0") {
+		// restic refuses to read a size from a repository with no data (one
+		// with no backups yet), where a share is fine. Its structure may
+		// still be wrong.
+		return r.Check(ctx, "")
+	}
 	return err
 }
 

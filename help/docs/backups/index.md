@@ -182,8 +182,10 @@ main backup (its other backups will continue meanwhile).
       such as those of a backup that crashed; then, for each service, `restic forget --tag roostack,service=<name>
       --group-by '' --keep-daily 7 --keep-weekly 4 --keep-monthly 6`, the
       same with `--tag roostack,server` for the server's own snapshots, and
-      one `restic prune`), then 5% of the data is read back
-      (`restic check --read-data-subset=5%`).
+      one `restic prune`), then each server reads part of its
+      backups back, a different part each week: 5% of what's on the lab's own
+      disks (`restic check --read-data-subset=5%`), and up to 1 GB from
+      anywhere else (`--read-data-subset=1G`) so that it isn't a long download.
 
     "Every night" is 2 am on each server's clock. On the nights the clocks
     change it still runs once (at 3 am when they go forward). A night the

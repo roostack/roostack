@@ -117,8 +117,12 @@ func (j *serverJobs) newBackups(ctx context.Context) error {
 	}
 	j.backups = svc
 	j.coord.Resume = func(name string) (maintenance.Job, bool) {
-		if name == backup.JobName && svc.Configured() {
+		switch {
+		case !svc.Configured():
+		case name == backup.JobName:
 			return svc.Job(), true
+		case name == backup.MaintenanceJobName:
+			return svc.MaintenanceJob(), true
 		}
 		return maintenance.Job{}, false
 	}
