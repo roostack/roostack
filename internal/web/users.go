@@ -182,13 +182,13 @@ func (s *Server) userReset2FASubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Store.Audit(r.Context(), currentUser(r), "2FA reset", u.Username+passkeysRemoved(removed))
-	msg := "Two-factor authentication is off for " + u.Username + ", and they've been logged out."
+	msg := "Two-factor authentication is off for " + u.Username + ", and they've been signed out."
 	if removed > 0 {
 		msg = "Two-factor authentication is off for " + u.Username + ", Roostack has removed their " +
-			words.Count(int64(removed), "passkey", "passkeys") + ", and they've been logged out."
+			words.Count(int64(removed), "passkey", "passkeys") + ", and they've been signed out."
 	}
 	if u.Role == auth.RoleOwner {
-		msg += " They'll set it up again when they next log in."
+		msg += " They'll set it up again when they next sign in."
 	}
 	s.renderUsers(w, r, http.StatusOK, map[string]any{"Done": msg})
 }

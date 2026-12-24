@@ -6,7 +6,7 @@
   ran, such as "Installing Forgejo" or "Roostack started"), backups,
   updates, restores, and moves. Choose **Log** to see everything it printed
   while it worked, as you'd see it live under **Details**.
-- **What people did** in Roostack: logins, installs, settings changes,
+- **What people did** in Roostack: signing in, installs, settings changes,
   password and two-factor changes. A name of "system" means Roostack or
   the server's command line.
 

@@ -142,7 +142,7 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if users, err := s.Store.ListUsers(r.Context()); err == nil {
-		set("people", fmt.Sprintf("%d %s can log in", len(users), map[bool]string{true: "person", false: "people"}[len(users) == 1]), "")
+		set("people", fmt.Sprintf("%d %s can sign in", len(users), map[bool]string{true: "person", false: "people"}[len(users) == 1]), "")
 	}
 	set("history", fmt.Sprintf("Kept for %d days", s.historyKeepDays(r.Context())), "")
 	if s.Mail != nil {

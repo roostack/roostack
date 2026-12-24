@@ -37,7 +37,7 @@ func (s *Service) checkClaim(ctx context.Context, claim cloudapi.NameClaim) erro
 	c := claim.Credentials
 	server, sub := strings.TrimRight(c[cloudapi.CredServerURL], "/"), c[cloudapi.CredSubdomain]
 	if server == "" || sub == "" || c[cloudapi.CredUsername] == "" || c[cloudapi.CredPassword] == "" {
-		return errors.New("Roostack Cloud's answer was missing part of the name's challenge login")
+		return errors.New("Roostack Cloud's answer was missing part of what the name's certificate challenge needs")
 	}
 	b := make([]byte, 32)
 	rand.Read(b)
@@ -57,7 +57,7 @@ func (s *Service) checkClaim(ctx context.Context, claim cloudapi.NameClaim) erro
 	resp.Body.Close()
 	s.client.record(http.MethodPost, server+"/update", body, resp.StatusCode, nil)
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Roostack Cloud's challenge server refused the name's login (status %d): certificates for %s need it. Try again; if it keeps happening, unlink and link the lab again.", resp.StatusCode, claim.Name)
+		return fmt.Errorf("Roostack Cloud's challenge server refused the name's username and password (status %d): certificates for %s need it. Try again; if it keeps happening, unlink and link the lab again.", resp.StatusCode, claim.Name)
 	}
 	if strings.HasSuffix(claim.Name, ".test") {
 		return nil

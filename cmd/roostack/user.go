@@ -18,7 +18,7 @@ const userUsage = `Usage:
   roostack user reset-2fa <name>       turn off two-factor (a lost phone)
 
 add and reset-password print a temporary password, to be changed at the
-next login. Run as root or the roostack user: started as root, it will run
+next sign-in. Run as root or the roostack user: started as root, it will run
 as the roostack user.
 `
 
@@ -77,9 +77,9 @@ func user(args []string) error {
 			detail = fmt.Sprintf(" and %d passkey(s) removed", removed)
 		}
 		st.Audit(ctx, nil, "2FA reset", name+detail+" via command line")
-		fmt.Printf("Two-factor authentication is off for %s, %d passkey(s) removed, and they have been logged out everywhere.\n", name, removed)
+		fmt.Printf("Two-factor authentication is off for %s, %d passkey(s) removed, and they have been signed out everywhere.\n", name, removed)
 		if u.Role == auth.RoleOwner {
-			fmt.Println("As an Owner, they'll set it up again when they next log in.")
+			fmt.Println("As an Owner, they'll set it up again when they next sign in.")
 		}
 		return nil
 	case "add":
@@ -101,12 +101,12 @@ func user(args []string) error {
 			return err
 		}
 		st.Audit(ctx, nil, "password reset", name+" via command line")
-		fmt.Printf("Password reset for %s. They have been logged out everywhere.\n", name)
+		fmt.Printf("Password reset for %s. They have been signed out everywhere.\n", name)
 	default:
 		fmt.Print(userUsage)
 		return fmt.Errorf("user: unknown command %q", sub)
 	}
 	fmt.Printf("Temporary password: %s\n", password)
-	fmt.Println("They'll choose their own password when they next log in.")
+	fmt.Println("They'll choose their own password when they next sign in.")
 	return nil
 }

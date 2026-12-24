@@ -127,7 +127,7 @@ func TestSecurityEvents(t *testing.T) {
 	for _, m := range fm.sent {
 		byTo[m.To[0]] = m
 	}
-	if m := byTo["kim@example.com"]; !strings.HasPrefix(m.Subject, "[Smith family] Security: Someone logged in to your account from a new browser or device (") ||
+	if m := byTo["kim@example.com"]; !strings.HasPrefix(m.Subject, "[Smith family] Security: Someone signed in to your account from a new browser or device (") ||
 		strings.Contains(m.Body, "alex") {
 		t.Errorf("kim: %+v", m)
 	}
@@ -143,8 +143,8 @@ func TestSecurityEvents(t *testing.T) {
 		{store.AuditEntry{Action: "password reset", Username: "sam", Detail: "kim", At: at},
 			"Your password was reset by sam (5 October at 09:30). If you didn't ask for this, tell your lab's Owner.",
 			"kim's password was reset by sam (5 October at 09:30).", "kim"},
-		{store.AuditEntry{Action: AuditLocked, Username: "kim", Detail: "at login", At: at},
-			"Several wrong two-factor codes were entered for your account, so codes are locked for a while (5 October at 09:30, at login).",
+		{store.AuditEntry{Action: AuditLocked, Username: "kim", Detail: "while signing in", At: at},
+			"Several wrong two-factor codes were entered for your account, so codes are locked for a while (5 October at 09:30, while signing in).",
 			"kim's two-factor codes were locked after several wrong codes (5 October at 09:30).", "kim"},
 		{store.AuditEntry{Action: AuditPasswordGuesses, Username: "kim", Detail: "50 times today, from 12 addresses", At: at},
 			"Someone has entered a wrong password for your account 50 times today, from 12 addresses (the last on " +

@@ -11,7 +11,7 @@
     leave it open:</p>
   <pre class="output">ssh -L 8480:127.0.0.1:8480 you@{{or .ServerAddr "your-server"}}</pre>
   <p>(with your own username on the server instead of <code>you</code>), then open <a href="http://127.0.0.1:8480">http://127.0.0.1:8480</a>
-    and log in. Setup will continue where you left it.</p>
+    and sign in. Setup will continue where you left it.</p>
   {{else if .Address}}
   <p>From now on, open Roostack at <a href="{{.Address}}">{{.Address}}</a>. Bookmark it.</p>
   <p class="hint">Roostack is starting there with your new settings. The first time, getting its certificate can take a minute or

@@ -457,7 +457,7 @@ func TestPasskeySecondStep(t *testing.T) {
 	// Roostack's own login at its address: a passkey alone. (A Member is
 	// sent on to Your account.)
 	pages := &http.Client{Jar: &plainJar{}, CheckRedirect: c.CheckRedirect}
-	if _, body := call(t, h.srv, pages, "GET", pagesHost, "/login?here", nil); !strings.Contains(body, "Log in with a passkey") {
+	if _, body := call(t, h.srv, pages, "GET", pagesHost, "/login?here", nil); !strings.Contains(body, "Sign in with a passkey") {
 		t.Fatalf("Roostack's own login doesn't offer passkeys:\n%s", body)
 	}
 	_, opts = askOptions(t, h.srv, pages, pagesHost, "/login/passkey/options")

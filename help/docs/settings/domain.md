@@ -43,7 +43,7 @@ its DNS to a supported provider (Cloudflare's is free): the registrar's
 own help explains how to change a domain's *nameservers*.
 
 **Then, in Roostack:** choose **Your own domain**, enter the domain, your
-email address, and a login (an API token or key) for its DNS provider. The
+email address, and an API token or key for its DNS provider. The
 page shows what each provider needs and where to get it.
 
 ## The address on its own
@@ -105,8 +105,8 @@ certificate for your whole domain and renews it by itself.
 
 To get it, Roostack proves to the certificate company that the domain is
 yours, by briefly adding a record at your DNS provider. That's why it asks
-for a **login (an API token or key) for your DNS provider**. It checks the
-login works before saving it.
+for an **API token or key for your DNS provider**. It checks that it
+works before saving it.
 
 ## Supported DNS providers
 
@@ -358,16 +358,16 @@ early. Otherwise it will end by itself after 30 days.
 set under the old domain will keep being updated with your home's
 addresses, as the new domain's are. A service you make private will lose its old record too. When
 the old address stops, Roostack will delete those records using the old DNS
-provider's login it kept, and then delete that login. It will delete only
+provider's access details it kept, and then delete those. It will delete only
 the records it set, and only those nobody has changed since: one you've
 changed is yours.
 
-If the old provider refuses (you deleted the old login's API key, say),
+If the old provider refuses (you deleted the old API key, say),
 **Settings → Your lab's address** will list the records still there, with
 what the provider said, and Home will say so too. Roostack will keep the
-login and try again every hour. To finish it yourself, delete the records
+access details and try again every hour. To finish it yourself, delete the records
 at the old DNS provider, then choose **I've deleted them**, and Roostack
-will stop trying and delete the login.
+will stop trying and delete the access details.
 
 Only one old address is kept: if you change the address again within the
 30 days, the address before will stop at once, and Roostack will delete its

@@ -44,11 +44,11 @@ copy on the server itself.
 
 Lost your copy? On the **Backups** page, under **Recovery key**, the Owner
 can choose **Show recovery key…**. Roostack will ask for your password and
-a code from your authenticator app first, even though you're logged in, so
-that someone who finds your computer logged in can't read it. Each time
+a code from your authenticator app first, even though you're signed in, so
+that someone who finds your computer signed in can't read it. Each time
 it's shown is recorded in the audit log.
 
-After five wrong passwords or codes, Roostack will log you out. Wrong codes
+After five wrong passwords or codes, Roostack will sign you out. Wrong codes
 here also count towards the limit on your account (see
 [Locked out](../trouble/locked-out.md#too-many-wrong-two-factor-codes)).
 

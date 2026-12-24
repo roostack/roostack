@@ -16,7 +16,7 @@ You'll need:
 - An **authenticator app** on your phone, such as Google Authenticator,
   Microsoft Authenticator, or the one in your password manager.
 - Nothing, for a free roost.ac address. To use **your own domain**
-  instead: the domain and a login for the company that runs its DNS.
+  instead: the domain and an account with the company that runs its DNS.
   [Your lab's address](../settings/domain.md) explains both.
 - If you want to set up backups now: a **USB drive**, a second disk, or an
   online storage account.
@@ -35,7 +35,7 @@ page will close for good and tell you where Roostack is from then on: at
 your lab's address if you [gave it one](#5-your-labs-address), otherwise
 through SSH.
 
-Once your account exists, the page will ask you to log in if you come back
+Once your account exists, the page will ask you to sign in if you come back
 to it later, and it will close **24 hours** after your account was made,
 finished or not, to keep your server safe. If that happens, continue
 through SSH ([Not on the same network?](install.md#not-on-the-same-network)):
@@ -70,10 +70,10 @@ Nothing is chosen for you, since each is hard to undo.
 ## Turn on two-factor authentication { #2-turn-on-two-factor-authentication }
 
 Until setup is finished, the page will show only the setup steps, the help,
-and **Log out**.
+and **Sign out**.
 
 The Owner can change everything, so Roostack asks for a second proof that
-it's you each time you log in: a six-digit code from your phone.
+it's you each time you sign in: a six-digit code from your phone.
 
 1. Open your authenticator app and add a new account.
 2. Scan the square code on the screen, or type the key shown under it.
@@ -225,12 +225,12 @@ Your services each get their own web address, with a secure (HTTPS)
 certificate. Choose one of:
 
 - **A free roost.ac address**: type a name, such as `smiths`, and choose
-  **Continue to Roostack Cloud**. Sign up or log in there and confirm; it
+  **Continue to Roostack Cloud**. Sign up or sign in there and confirm; it
   will bring you back, and setup will continue by itself. Services are at
   `photos.smiths.roost.ac`.
 - **Your own domain**, such as `smith.family`: Roostack needs to prove to
-  the certificate company that the domain is yours, so it will ask for a
-  login to your DNS provider and check it works before saving it.
+  the certificate company that the domain is yours, so it will ask for an
+  API token or key for your DNS provider and check that it works before saving it.
 
 Choose **Set this up later** to skip this for now. Your services will still
 run, but they can't be reached on the web until your lab has an address.

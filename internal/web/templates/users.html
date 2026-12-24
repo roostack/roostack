@@ -3,7 +3,7 @@
 <div class="page-head">
   <div>
     <h1>People</h1>
-    <p class="lede">{{if .SSO}}Who can sign in to the lab: to Roostack, and to the services with single sign-on.{{else}}Who can log in to Roostack. Each service (Forgejo, Vaultwarden, …) still has its own accounts.{{end}}</p>
+    <p class="lede">{{if .SSO}}Who can sign in to the lab: to Roostack, and to the services with single sign-on.{{else}}Who can sign in to Roostack. Each service (Forgejo, Vaultwarden, …) still has its own accounts.{{end}}</p>
   </div>
 </div>
 <div class="grid">
@@ -13,8 +13,8 @@
   {{with .Done}}{{notice "ok" .}}{{end}}
   {{with .TempPassword}}
   <div class="notice" role="status">
-    <p><strong>{{if $.TempNew}}{{$.TempFor}} can now log in{{else}}New password for {{$.TempFor}}{{end}}</strong> with this temporary password.
-      Give it to them in person or over a message; it's only shown now. They'll choose their own when they log in.</p>
+    <p><strong>{{if $.TempNew}}{{$.TempFor}} can now sign in{{else}}New password for {{$.TempFor}}{{end}}</strong> with this temporary password.
+      Give it to them in person or over a message; it's only shown now. They'll choose their own when they sign in.</p>
     <p><code class="secret">{{.}}</code></p>
   </div>
   {{end}}
@@ -62,7 +62,7 @@
           <button type="submit" class="secondary">Turn off two-factor{{if .Passkeys}} and remove passkeys{{end}} (lost phone)</button>
         </form>
         {{end}}
-        {{confirm (printf "/users/%d/remove" .ID) (printf "Remove %s? They will no longer be able to log in." .Username)
+        {{confirm (printf "/users/%d/remove" .ID) (printf "Remove %s? They will no longer be able to sign in." .Username)
           (printf "Remove %s" .Username) "quiet danger"}}
         {{end}}
       </dialog>
@@ -136,9 +136,9 @@
       {{range .IdleChoices}}<option value="{{.}}"{{if eq . $.IdleMinutes}} selected{{end}}>{{idleText .}}</option>{{end}}
     </select> without activity</label>
     <p class="hint">Opening a page or sending a form counts as activity; pages refreshing themselves don't. When the time's up,
-      the page will go back to the login page so a screen left open doesn't stay signed in.</p>
+      the page will go back to the sign-in page so a screen left open doesn't stay signed in.</p>
     <label class="check"><input type="checkbox" class="switch" role="switch" name="remember"{{if .OfferRemember}} checked{{end}}>
-      <span>Offer "Keep me signed in" on {{if .SSO}}Roostack's {{else}}the {{end}}login page<small>For someone's own device: they'll stay signed in on that browser for
+      <span>Offer "Keep me signed in" on {{if .SSO}}Roostack's {{else}}the {{end}}sign-in page<small>For someone's own device: they'll stay signed in on that browser for
         30 days without the limit above.</small></span></label>
     {{if .SSO}}<p class="hint">The sign-in page for services has its own choices, on <a href="/settings/sign-in#signing-in">Single sign-on</a>.</p>{{end}}
     <button type="submit" class="secondary">Save</button>

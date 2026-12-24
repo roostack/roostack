@@ -26,7 +26,7 @@ const verify = "Thanks for signing up for Roostack Cloud. To finish, open this l
 var labNotice = Email{Brand: Roostack, Heading: "Home Lab",
 	Blocks: []Block{
 		Paragraph("Hello tom,"),
-		Section{Title: "Security", Tone: Highlight, Items: []Item{{Text: "Someone logged in to your account from a new browser or device.", Tone: Highlight}}},
+		Section{Title: "Security", Tone: Highlight, Items: []Item{{Text: "Someone signed in to your account from a new browser or device.", Tone: Highlight}}},
 		Section{Title: "Needs attention", Tone: Bad, Items: []Item{
 			{Text: "nas's last backup failed.", URL: "https://home.example.com/backups", LinkText: "See backups", Tone: Bad},
 			{Text: "The disk Data on nas is 91% full.", Tone: Warn},
@@ -84,7 +84,7 @@ func TestTextRoundTrip(t *testing.T) {
 
 func TestText(t *testing.T) {
 	want := "Hello tom,\n\n" +
-		"Security:\n\n- Someone logged in to your account from a new browser or device.\n\n" +
+		"Security:\n\n- Someone signed in to your account from a new browser or device.\n\n" +
 		"Needs attention:\n\n- nas's last backup failed.\n  https://home.example.com/backups\n- The disk Data on nas is 91% full.\n\n" +
 		"Still needs attention:\n\n- Roostack Cloud hasn't been reachable.\n  https://home.example.com/settings/cloud\n  (since 20 October at 02:40)\n\n" +
 		"-- \nRoostack, for Home Lab.\nChoose which emails you get: https://home.example.com/account/notifications\n"

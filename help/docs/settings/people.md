@@ -24,7 +24,7 @@ sent there.
 On **Settings → People**, choose **Add someone…**, then type their username
 and choose what they can do (Member, Admin, or Owner). Roostack will show a
 **temporary password**, once. Give it to them in person or in a message;
-they'll choose their own when they first log in.
+they'll choose their own when they first sign in.
 
 ## Changing someone
 
@@ -34,15 +34,15 @@ Save role
 :   It will change what they can do straight away.
 
 Give a new temporary password
-:   For a forgotten password. They'll be logged out everywhere and choose a
-    new one when they log in.
+:   For a forgotten password. They'll be signed out everywhere and choose a
+    new one when they sign in.
 
 Turn off two-factor (lost phone)
-:   For a lost or replaced phone. They'll be logged out everywhere; an
-    Owner will set two-factor up again at their next login.
+:   For a lost or replaced phone. They'll be signed out everywhere; an
+    Owner will set two-factor up again at their next sign-in.
 
 Remove
-:   They can't log in any more.
+:   They can't sign in any more.
 
 ## Names, emails and groups
 
@@ -122,9 +122,9 @@ People are signed out after a while without activity: 30 minutes, unless
 an Owner chooses otherwise under **Signing in to Roostack** at the bottom
 of **Settings → People** (15 minutes to 4 hours, or never). Opening a page or
 sending a form counts as activity; pages refreshing themselves don't, so
-a screen left open goes back to the login page when the time's up.
+a screen left open goes back to the sign-in page when the time's up.
 
-On the login page, **Keep me signed in** will keep that browser signed in
+On the sign-in page, **Keep me signed in** will keep that browser signed in
 for 30 days, without the time limit. Use it only on a device that's yours
 alone. An Owner can stop offering it, under **Signing in**.
 

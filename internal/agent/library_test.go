@@ -314,7 +314,7 @@ func TestShareFstab(t *testing.T) {
 	if got := removeBlock(tab, shareTag("media"), LibraryRoot+"/media"); strings.Contains(got, "nas.local") {
 		t.Errorf("removing the share left %q", got)
 	}
-	for out, want := range map[string]string{"mount error(13): Permission denied": "refused the login",
+	for out, want := range map[string]string{"mount error(13): Permission denied": "refused the username and password",
 		"mount error(2): No such file or directory": "no share by that name", "mount error(112): Host is down": "didn't answer"} {
 		if got := shareFailure(out); !strings.Contains(got, want) {
 			t.Errorf("%q: %q", out, got)

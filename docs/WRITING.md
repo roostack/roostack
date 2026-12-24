@@ -39,7 +39,7 @@ How to write every sentence people read: the UI, the help, error messages, activ
 | Use | Not | For | Example |
 |---|---|---|---|
 | sign in, sign out, signed in, sign-in page | log in, log out, logged in, login page | getting into Roostack or a service | "They'll choose their own password when they next sign in." |
-| account, username and password, token (whichever it is) | a login | what someone signs in with | "Roostack will keep the DNS provider's token" |
+| account, username and password, API token or key, access details (whichever is true) | a login | what someone or something signs in with | "a network share, with its own username and password" |
 | deleted, removed, left on its disk where the lab can't reach it, moved to (a named place), stopped | go, goes, gone, go with | what happens to data, backups, keys, or records | "pi's backups will stay on nuc's disk, where the lab can't reach them once nuc is out", not "pi's backups on nuc will go with nuc" |
 | install | go on | updates being applied | "Roostack will install fix releases automatically", not "Fix releases will go on automatically" |
 | restore, be restored | come back | a restore from backups | "Roostack will restore the lab onto the new server", not "The lab will come back on the new server" |

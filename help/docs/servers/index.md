@@ -113,8 +113,8 @@ the others.
 
     Serving directly, the server runs Roostack's Caddy (`roostack-caddy`)
     and CrowdSec for its own names alone. Its public names get Let's
-    Encrypt certificates from the HTTP or TLS challenge, so it holds no DNS
-    login. Each private name served at home gets its own site, with a DNS
+    Encrypt certificates from the HTTP or TLS challenge, so it holds no
+    API key for your DNS. Each private name served at home gets its own site, with a DNS
     challenge through Caddy's `acmedns` module, pointed at the server's own
     Roostack on `127.0.0.1:8483`: that passes the update to the server that
     runs the lab over the lab API (`/v1/challenge`), which sets

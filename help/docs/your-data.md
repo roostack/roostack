@@ -37,8 +37,8 @@ holds most of the keys. Other servers in your lab hold their own.
 | **Roostack Cloud certificate** | Proves to Roostack Cloud that requests come from your lab | On the controller | No: only a request for the certificate, which holds the public half. It's renewed with a new key |
 | **Roostack Cloud storage keys** | Let a server add its backups to its own folder in Roostack Cloud's storage | On each server that backs up there | They come *from* Roostack Cloud, last 12 hours, and are left out of backups (SPEC §6.9) |
 
-Your services' own passwords (made when they were installed), the login
-for your domain's DNS, the password for sending email, and the keys of any
+Your services' own passwords (made when they were installed), the API
+token or key for your domain's DNS, the password for sending email, and the keys of any
 online storage you use are on the server too, in files only Roostack can
 read. People's passwords are kept only as a one-way hash.
 
@@ -61,7 +61,7 @@ read. People's passwords are kept only as a one-way hash.
     | `lab.yaml` (`0640`) | Settings, including this server's online-storage keys for its backups |
     | `roostack.db` | People (passwords as argon2id hashes, sessions as SHA-256 hashes, two-factor secrets as they are), and the online-storage accounts' keys |
 
-    Services' generated passwords and the DNS login are Podman secrets, in
+    Services' generated passwords and the DNS token or key are Podman secrets, in
     `/var/lib/roostack/home/.local/share/containers/storage/secrets`. Every
     file Roostack keeps is in [Where files live](reference/files.md).
 
@@ -224,8 +224,8 @@ same way. Long values, such as a certificate request, are shortened.
     never holds Cloud's answers (storage keys come back in them). Not in
     it: what Caddy writes to Cloud's challenge server at each renewal, and
     restic's traffic to Cloud's storage. Requests to the challenge server
-    and to Roostack Cloud's records API show their whole address; their
-    login is in headers, which aren't recorded.
+    and to Roostack Cloud's records API show their whole address; the
+    username and password are in headers, which aren't recorded.
 
 ### The server's log
 

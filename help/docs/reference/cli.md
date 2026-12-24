@@ -34,7 +34,7 @@ root.
 
 When you're locked out, these are the way back in. `add` and
 `reset-password` print a **temporary password**, which must be changed at
-the next login.
+the next sign-in.
 
 ```bash
 roostack user add <name> [-role owner|admin|member]   # add someone

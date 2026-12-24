@@ -81,8 +81,8 @@ can still set email up there later.
 ## Services' email
 
 Some services send email of their own, such as Forgejo's notifications
-or a password reset in Paperless-ngx. Roostack will give each one a login
-on a small mail server it runs for the lab's services, and send their
+or a password reset in Paperless-ngx. Roostack will give each one a username
+and password on a small mail server it runs for the lab's services, and send their
 email the way you chose here. Until you set email up, those services have
 no email settings and behave as they do without email; once you save,
 Roostack will restart them with the settings.
@@ -133,5 +133,5 @@ getting Problems has confirmed Roostack Cloud's emails about the lab.
 Owners and Admins get the first three unless they change it; Members can't
 act on the lab's problems, so they get none of them. Everyone always gets
 security emails about their own account: a password or two-factor change,
-a reset, a login from a new browser, or codes locked after wrong tries. If
+a reset, a sign-in from a new browser, or codes locked after wrong tries. If
 one of those wasn't you, change your password and tell your lab's Owner.

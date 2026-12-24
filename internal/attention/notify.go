@@ -399,7 +399,7 @@ func securityEvent(e store.AuditEntry, internet bool) (own, labWide, subject str
 	case AuditTwoFactorChanged:
 		return "Two-factor authentication for your account was moved to a new authenticator app (" + when + "). If it wasn't you, tell your lab's Owner.", "", e.Username
 	case AuditNewDevice:
-		return "Someone logged in to your account from a new browser or device (" + when + ", " + e.Detail + "). If it wasn't you, change your password.", "", e.Username
+		return "Someone signed in to your account from a new browser or device (" + when + ", " + e.Detail + "). If it wasn't you, change your password.", "", e.Username
 	case AuditPasswordGuesses:
 		return "Someone has entered a wrong password for your account " + e.Detail + " (the last on " + when +
 				"). Roostack is slowing their tries down and won't lock you out, but make sure your password is long and used nowhere else, " +
@@ -415,7 +415,7 @@ func securityEvent(e store.AuditEntry, internet bool) (own, labWide, subject str
 			n + "'s password was reset " + by + " (" + when + ").", n
 	case "2FA reset":
 		n := first()
-		return "Two-factor authentication was reset for your account " + by + " (" + when + "). Set it up again when you next log in.",
+		return "Two-factor authentication was reset for your account " + by + " (" + when + "). Set it up again when you next sign in.",
 			"Two-factor authentication was reset for " + n + " " + by + " (" + when + ").", n
 	case "user add":
 		if strings.Contains(e.Detail, "(owner)") || strings.Contains(e.Detail, "(admin)") {

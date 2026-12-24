@@ -308,7 +308,7 @@ func TestCheckClaim(t *testing.T) {
 	bad := claim
 	bad.Credentials = maps.Clone(claim.Credentials)
 	bad.Credentials[cloudapi.CredPassword] = "wrong"
-	if err := s.checkClaim(ctx, bad); err == nil || !strings.Contains(err.Error(), "refused the name's login") {
+	if err := s.checkClaim(ctx, bad); err == nil || !strings.Contains(err.Error(), "refused the name's username and password") {
 		t.Errorf("a refused login: %v", err)
 	}
 	// A public name: its value has to show in DNS.

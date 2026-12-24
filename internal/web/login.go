@@ -103,7 +103,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.Store.Audit(r.Context(), u, "login", "")
+	s.Store.Audit(r.Context(), u, "signed in", "to Roostack")
 	s.noteDevice(w, r, u)
 	redirect(w, r, localNext(r.FormValue("next")))
 }
@@ -148,12 +148,12 @@ func (s *Server) secondStepView(r *http.Request, u *store.User, msg string) map[
 func (s *Server) loginPasskeyOptions(w http.ResponseWriter, r *http.Request) {
 	c, err := r.Cookie(pendingCookie)
 	if err != nil {
-		passkeyBeginError(w, http.StatusBadRequest, "That took too long. Please log in again.")
+		passkeyBeginError(w, http.StatusBadRequest, "That took too long. Please sign in again.")
 		return
 	}
 	p, ok := s.pending.get(originOf(r) + authkit.HashToken(c.Value))
 	if !ok {
-		passkeyBeginError(w, http.StatusBadRequest, "That took too long. Please log in again.")
+		passkeyBeginError(w, http.StatusBadRequest, "That took too long. Please sign in again.")
 		return
 	}
 	u, err := s.Store.UserByID(r.Context(), p.userID)
@@ -178,7 +178,7 @@ func (s *Server) loginPasskey(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.Store.Audit(r.Context(), u, "login", "with a passkey")
+	s.Store.Audit(r.Context(), u, "signed in", "to Roostack with a passkey")
 	s.noteDevice(w, r, u)
 	redirect(w, r, next)
 }
@@ -192,7 +192,7 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 	key := originOf(r) + authkit.HashToken(c.Value)
 	p, ok := s.pending.get(key)
 	if !ok {
-		s.renderLogin(w, r, map[string]any{"Error": "That took too long. Please log in again."})
+		s.renderLogin(w, r, map[string]any{"Error": "That took too long. Please sign in again."})
 		return
 	}
 
@@ -220,7 +220,7 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 			s.Log.Warn("failed 2FA code", "user", u.Username, "remote", visitorAddr(r))
 			time.Sleep(s.failedLoginDelay)
 			if res == codeLocked {
-				s.Store.Audit(r.Context(), u, attention.AuditLocked, "at login")
+				s.Store.Audit(r.Context(), u, attention.AuditLocked, "while signing in")
 				s.pending.delete(key)
 				w.WriteHeader(http.StatusTooManyRequests)
 				s.renderLogin(w, r, map[string]any{"Error": lockedMessage(until)})
@@ -238,7 +238,7 @@ func (s *Server) loginTOTP(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.Store.Audit(r.Context(), u, "login", how)
+	s.Store.Audit(r.Context(), u, "signed in", "to Roostack "+how)
 	s.noteDevice(w, r, u)
 	redirect(w, r, p.next)
 }

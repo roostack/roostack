@@ -261,10 +261,10 @@ func (s *Server) pagesCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Log.Warn("refused a sign-in from the sign-in page", "remote", visitorAddr(r))
-		s.Store.Audit(ctx, nil, "failed login", "a link from the sign-in page that didn't work, from "+visitorAddr(r))
+		s.Store.Audit(ctx, nil, "failed sign-in", "a link from the sign-in page that didn't work, from "+visitorAddr(r))
 		w.WriteHeader(http.StatusBadRequest)
 		s.renderLogin(w, r, map[string]any{"Error": "Signing in through the sign-in page didn't work: the link was too old " +
-			"or opened in another browser. Try again or log in here."})
+			"or opened in another browser. Try again or sign in here."})
 		return
 	}
 	u, err := s.Store.UserByID(ctx, h.userID)
@@ -286,7 +286,7 @@ func (s *Server) pagesCallback(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
-	s.Store.Audit(ctx, u, "login", "through the sign-in page"+h.how)
+	s.Store.Audit(ctx, u, "signed in", "to Roostack through the sign-in page"+h.how)
 	s.noteDevice(w, r, u)
 	redirect(w, r, h.next)
 }

@@ -1,14 +1,14 @@
-{{define "title"}}Log in{{end}}
+{{define "title"}}Sign in{{end}}
 {{define "content"}}
 <section class="card narrow" data-passkey-area>
-  <h1>Log in</h1>
-  {{with .Expired}}{{notice "info" (printf "You were signed out after %d minutes without activity. Log in again to continue." .)}}{{end}}
+  <h1>Sign in</h1>
+  {{with .Expired}}{{notice "info" (printf "You were signed out after %d minutes without activity. Sign in again to continue." .)}}{{end}}
   {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
   {{if .PasskeysWork}}
   <p class="error" role="alert" data-passkey-error hidden></p>
   <div data-passkey-shown hidden>
     <p><button type="button" class="wide passkey-button" data-passkey="/login/passkey/options" data-form="passkey-login"
-      data-failed="The passkey didn't work, or you cancelled it. Try again, or log in with your password.">{{icon "key"}} Log in with a passkey</button></p>
+      data-failed="The passkey didn't work, or you cancelled it. Try again, or sign in with your password.">{{icon "key"}} Sign in with a passkey</button></p>
     <p class="or"><span>or</span></p>
   </div>
   <form id="passkey-login" method="post" action="/login/passkey" hidden>
@@ -27,9 +27,9 @@
     </label>
     {{if .OfferRemember}}<label class="check"><input type="checkbox" name="remember" id="remember">
       <span>Keep me signed in<small>On this browser, for 30 days, even when you're away. Only on a device that's yours alone.</small></span></label>{{end}}
-    <button type="submit"{{if .PasskeysWork}} class="secondary"{{end}}>Log in</button>
+    <button type="submit"{{if .PasskeysWork}} class="secondary"{{end}}>Sign in</button>
   </form>
-  {{if .SignInPage}}<p class="hint">Or <a href="/login/sign-in">sign in with the lab's sign-in page</a>, as for its services.</p>{{end}}
+  {{if .SignInPage}}<p class="hint">Or <a href="/login/sign-in">use the lab's sign-in page</a>, as for its services.</p>{{end}}
   <p class="hint">Forgotten your password, or lost your phone? <a href="/help/trouble/locked-out/" target="_blank" rel="noopener">Getting back in{{template "new-window"}}</a>.</p>
 </section>
 {{if .PasskeysWork}}<script src="/static/passkey.js" defer></script>{{end}}

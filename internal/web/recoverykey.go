@@ -117,7 +117,7 @@ func (s *Server) stepUp(w http.ResponseWriter, r *http.Request, action string, a
 		}
 		s.stepUps.mu.Unlock()
 		if tooMany {
-			s.Store.Audit(r.Context(), u, action, "too many wrong passwords or codes: logged out")
+			s.Store.Audit(r.Context(), u, action, "too many wrong passwords or codes: signed out")
 			s.endSession(w, r)
 			redirect(w, r, "/login")
 			return false

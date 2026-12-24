@@ -16,7 +16,7 @@ import (
 // loginAt is what differs between the two pages that take a username and
 // password.
 type loginAt struct {
-	failed string // a wrong one, in the logs
+	failed string // a wrong one, in the server's log
 	where  string // the page, in the audit log
 	email  bool   // an email address does for the username
 	device string // where its browsers are remembered (deviceHash)
@@ -67,7 +67,7 @@ func (s *Server) checkLogin(r *http.Request, at loginAt, name string) (u *store.
 			u = nil
 		}
 		s.Log.Warn(at.failed, "user", who, "remote", visitorAddr(r))
-		s.Store.Audit(ctx, nil, at.failed, who+at.where+" from "+visitorAddr(r))
+		s.Store.Audit(ctx, nil, "failed sign-in", who+at.where+" from "+visitorAddr(r))
 		s.wrongPassword(r, name, u)
 		time.Sleep(s.failedLoginDelay)
 		return nil, http.StatusUnauthorized, "Wrong username or password.", nil

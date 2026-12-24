@@ -152,7 +152,7 @@ network, and to the [lab's VPN](../settings/vpn.md) devices you let
 reach the service.
 
 The Owner can let one in from anywhere instead, under **Who can connect**:
-for an app with its own key or login, such as RustDesk's server, which
+for an app with its own key or sign-in, such as RustDesk's server, which
 refuses clients without its key. The page will then say the address to
 connect to from outside, and what that needs:
 
@@ -400,7 +400,7 @@ one: see [Move a service](../servers/move.md).
     Podman's address on the server (in `10.89.0.0/16`) rather than the
     visitor's, unless the container has `client_addresses: true` and keeps
     each client's own. Then an app that trusts nearby or private addresses
-    more, such as letting them in without a login, will trust everyone on
+    more, such as letting them in without signing in, will trust everyone on
     the internet, and one that blocks an address after wrong passwords will
     block every visitor at once. So a package says whether its app trusts
     nearby addresses on each port (`trusts_local`), and a port whose app

@@ -64,7 +64,7 @@ func TestOldAddressRecords(t *testing.T) {
 		DNS: config.DNS{Provider: "cloudflare"}}
 	fd := &fakeDNS{st: dnsrecords.Status{State: dnsrecords.StateOK, Old: &dnsrecords.OldRecords{Domain: "old.example.net",
 		Provider: "Cloudflare", Records: []dnsrecords.Record{{Name: "*.old.example.net", Type: "A", Value: "192.168.1.20"}},
-		Message: "Roostack couldn't update its records under old.example.net with that address's login at Cloudflare: 403 Forbidden"}}}
+		Message: "Roostack couldn't update its records under old.example.net with that address's access details at Cloudflare: 403 Forbidden"}}}
 	h.server.DNS = fd
 	if _, body := h.get("/settings/domain"); !strings.Contains(body, "403 Forbidden") || strings.Contains(body, `id="old-records"`) {
 		t.Error("while it works: the problem, and nothing to delete by hand yet")
@@ -75,7 +75,7 @@ func TestOldAddressRecords(t *testing.T) {
 
 	h.server.OldAddress.Until = time.Now().Add(-time.Hour)
 	fd.st.Old.Ended = true
-	fd.st.Old.Message = "Roostack couldn't delete its records under old.example.net with that address's login at Cloudflare: 403 Forbidden"
+	fd.st.Old.Message = "Roostack couldn't delete its records under old.example.net with that address's access details at Cloudflare: 403 Forbidden"
 	fd.st.Left = []dnsrecords.Record{{Name: "vault.older.example.org", Type: "A", Value: "81.2.69.160", Via: "porkbun"}}
 	_, body := h.get("/settings/domain")
 	for _, want := range []string{`id="old-records"`, "403 Forbidden", "<code>*.old.example.net</code>", "will try again every hour",

@@ -27,10 +27,10 @@ Vaultwarden works with the **Bitwarden** apps and browser extensions.
    **Allow anyone to create an account** in its [settings](settings.md) while
    you make yours.
 2. Install **Bitwarden** from your phone's app store.
-3. Before you log in, choose to use your own server (the app calls it
+3. Before you sign in, choose to use your own server (the app calls it
    **self-hosted**) and give it the address, such as
    `https://vault.smith.family`.
-4. Log in with your email address and master password.
+4. Sign in with your email address and master password.
 
 ## Jellyfin: films, TV, and music
 
@@ -60,6 +60,6 @@ home network. To use it anywhere else, either:
 - turn on the [lab's VPN](../settings/vpn.md) and add your phone to it, which
   keeps the service private; or
 - [make the service public](public.md), so that it opens without a VPN.
-  Anyone on the internet will then be able to reach its login page, so use a
-  strong password. Calendar apps have no login page for Roostack to protect,
+  Anyone on the internet will then be able to reach its sign-in page, so use a
+  strong password. Calendar apps have no sign-in page for Roostack to protect,
   and it will ask you to confirm before making Radicale public.

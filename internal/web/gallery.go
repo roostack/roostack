@@ -57,7 +57,7 @@ var gallerySections = []gallerySection{
   <div class="sidebar-foot">
     <div class="sidebar-tools"><a href="#">{{icon "help"}}Help</a><button type="button" class="theme-toggle">{{icon "dark"}}Dark</button></div>
     <div class="who"><a href="#" class="who-link"><span class="avatar" aria-hidden="true">T</span><span class="who-name"><strong>tom</strong><span>Owner</span></span></a>
-      <button type="button" class="icon-button" title="Log out">{{icon "log-out"}}<span class="sr-only">Log out</span></button></div>
+      <button type="button" class="icon-button" title="Sign out">{{icon "log-out"}}<span class="sr-only">Sign out</span></button></div>
   </div>
 </aside>`},
 			{"Page header", "Breadcrumbs (each step a link, the page itself last, in bold) and the page's help. By default: the main area, then the page's title; a page can give its own as {{\"{{\"}}define \"crumbs\"{{\"}}\"}}. On phones the menu button comes first.", `
@@ -127,7 +127,7 @@ Network=roostack-immich.network</code></pre>
 		}},
 	{ID: "brand", Title: "Brand mark", Intro: "Roostack's mark, a hen on a server, drawn in the theme's colours: text colour on a soft-highlight tile, with a highlight comb. It's generated from assets/brand/generate.py; don't edit it by hand.",
 		Examples: []galleryExample{
-			{"Without a login", "brandMark inside .brand, before the name (sign-in, first-run setup). Decorative (hidden from screen readers): the name says what it is.", `
+			{"Signed out", "brandMark inside .brand, before the name (sign-in, first-run setup). Decorative (hidden from screen readers): the name says what it is.", `
 <a class="brand" href="#">{{brandMark}}Roostack</a>`},
 			{"In the sidebar", "At the top of the sidebar: a small \"Roostack\" above the lab's name (\"Your lab\" until it has one).", `
 <a class="sidebar-lab" href="#">{{brandMark}}<span class="sidebar-lab-name"><span>Roostack</span><strong>The Smiths' lab</strong></span></a>`},
@@ -159,7 +159,7 @@ Network=roostack-immich.network</code></pre>
 <a class="button" href="#">Add a service</a>
 <a class="button secondary" href="#">Open backups</a>`},
 			{"Confirm", "confirm ACTION QUESTION TEXT KIND: a button that asks the browser to confirm first. Use it for anything hard to undo. KIND is the button's class (danger, secondary, quiet, or \"\"). The question can contain any text (it's passed as a data attribute, never into script).", `
-{{confirm "/users/3/remove" "Remove dad? They will no longer be able to log in." "Remove dad" "quiet danger"}}`},
+{{confirm "/users/3/remove" "Remove dad? They will no longer be able to sign in." "Remove dad" "quiet danger"}}`},
 			{"Confirm with a hidden field", "Trailing name=value arguments become hidden form fields.", `
 {{confirm "/backups/restore/forgejo/kept/remove" "Delete this copy permanently?" "Delete" "quiet danger" "path=/srv/roostack/services/forgejo/data.before-restore-20260926-130602"}}`},
 			{"Confirm a form", "confirmSubmit QUESTION TEXT KIND: the submit button of a form that has fields of its own (checkboxes, choices), which confirm can't carry. The form's own checks (required fields) run first; the dialog's button submits the form. KIND is the dialog button's class (danger or \"\").", `
@@ -365,7 +365,7 @@ Network=roostack-immich.network</code></pre>
 <form class="inline-form"><label>Keep history for <select class="inline"><option>90 days</option></select></label><button type="button" class="secondary">Save</button></form>`},
 			{"Switch", "label.check with input.switch role=\"switch\": an on/off setting that saves with its form (still a checkbox without styles). Ticking items from a list, or confirming something (\"I understand\"), stays a checkbox.", `
 <form>
-  <label class="check"><input type="checkbox" class="switch" role="switch" checked><span>Offer "Keep me signed in" on the login page<small>For someone's own device.</small></span></label>
+  <label class="check"><input type="checkbox" class="switch" role="switch" checked><span>Offer "Keep me signed in" on the sign-in page<small>For someone's own device.</small></span></label>
   <label class="check"><input type="checkbox" class="switch" role="switch"><span>Allow anyone to create an account</span></label>
 </form>`},
 			{"Folder picker", "The folder chosen as a value (.folder-choice: the folder icon, the place and what it holds, then a secondary button), which opens the picker: template \"folder-picker\" with a folderPicker, the folders opened so far as crumbs, the folders here (each opening on a click, with what it holds), what this one holds, Cancel and Use. A link with data-picker=\"ID\" shows it in pickerDialog ID PLACE (app.js loads the link's page into the dialog, and Use replaces the page's PLACE); without scripts the same link is a page.", `
@@ -422,7 +422,7 @@ Network=roostack-immich.network</code></pre>
 </section>`},
 			{"An empty list's note", "p.locations-empty: a dashed box where a list will be, saying there's nothing yet and how to add one (the Owner's words, 2026-10-21). .locations holds the list once there is one: folder choices with Remove.", `
 <p class="locations-empty">You haven't defined any additional locations that people can migrate photos from. Press <strong>Add a location</strong> below to add one.</p>
-<div class="locations"><div class="folder-choice location">{{icon "network"}}<span class="path"><strong>Family NAS › Takeouts</strong><small>A share on nas.home, with your login</small></span>
+<div class="locations"><div class="folder-choice location">{{icon "network"}}<span class="path"><strong>Family NAS › Takeouts</strong><small>A share on nas.home, with your username and password</small></span>
   <button type="button" class="secondary small">Remove</button></div></div>`},
 			{"Permissions", "ul.perm-list: code names in columns, as another app names them (an Immich key's permissions to tick). Usually inside details.form-more.", `
 <ul class="perm-list"><li><code>asset.read</code></li><li><code>asset.upload</code></li><li><code>album.create</code></li><li><code>albumAsset.create</code></li><li><code>stack.create</code></li><li><code>tag.create</code></li></ul>`},

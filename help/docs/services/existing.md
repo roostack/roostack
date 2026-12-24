@@ -43,7 +43,7 @@ change that, choose **Make public…** on its page.
 ## The lab's sign-in { #the-labs-sign-in }
 
 With this on, people will sign in to your lab before they see the service,
-then to the service itself if it has a login of its own. You can turn it on
+then to the service itself if it has a sign-in of its own. You can turn it on
 or off later on the service's page.
 
 Leave it off if you use the service's **phone or computer apps** with this
@@ -76,7 +76,7 @@ Every visitor reaches the service through your server, so it will see your
 server's address instead of theirs. Roostack passes the visitor's own
 address along in a header called `X-Forwarded-For`, but most services only
 believe it from a proxy they've been told to trust. Without that, one that
-blocks addresses after failed logins could block your server, and so
+blocks addresses after failed sign-ins could block your server, and so
 everyone.
 
 ### Synology { #synology }

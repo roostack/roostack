@@ -81,7 +81,7 @@ func TestMoreAudited(t *testing.T) {
 	h.post("/login", url.Values{"username": {"sam"}, "password": {"wrong"}}, h.srv.URL)
 	h.post("/login", url.Values{"username": {"hunter2-my-password"}, "password": {"x"}}, h.srv.URL)
 	logs, _ := h.store.RecentAudit(ctx, 5)
-	if len(logs) != 2 || logs[0].Action != "failed login" || !strings.HasPrefix(logs[0].Detail, "an unknown username from ") ||
+	if len(logs) != 2 || logs[0].Action != "failed sign-in" || !strings.HasPrefix(logs[0].Detail, "an unknown username from ") ||
 		!strings.HasPrefix(logs[1].Detail, "sam from ") {
 		t.Errorf("failed logins: %+v", logs)
 	}

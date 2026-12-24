@@ -50,7 +50,7 @@ or 50 MB for Redis).
 2. On the fresh server, [restore the whole lab](../trouble/restore-lab.md)
    from those backups. Your package will be restored with the lab.
 3. Open the service on the restored lab, and check everything you added
-   is there and works: log in, open what you created.
+   is there and works: sign in, open what you created.
 
 This is the test that matters most: a folder that should have been
 `critical`, or a database that wasn't declared, will show up here as data

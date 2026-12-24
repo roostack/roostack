@@ -5,7 +5,7 @@ area, with how it stands and a coloured dot when something needs a look.
 
 | Area | What's there |
 |---|---|
-| **People and access** | [People](people.md) who can log in, [single sign-on](../services/single-sign-on.md), and [remote access](../start/first-run.md#4-who-can-log-in-to-this-server) (who can log in to the server over SSH) |
+| **People and access** | [People](people.md) who can sign in, [single sign-on](../services/single-sign-on.md), and [remote access](../start/first-run.md#4-who-can-log-in-to-this-server) (who can log in to the server over SSH) |
 | **Network** | [Your domain](domain.md) and its certificates, and how devices at home reach your services |
 | **Each server** | [Updates and restarts](updates.md), time zone and remote access, per server |
 | **Servers** | The computers in your lab: see [Servers](../servers/index.md) |

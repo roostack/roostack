@@ -325,10 +325,10 @@
     <legend>Roostack's own pages</legend>
     <label class="check"><input type="radio" name="ui" value="public" {{if not .UITunnelOnly}}checked{{end}}>
       <span>At {{with .UIHost}}<code>{{.}}</code>{{else}}<code>roost.&lt;your domain&gt;</code>{{end}} (recommended)
-        <small>Anyone can reach the login page. Your password and a code from your authenticator app will protect it,
+        <small>Anyone can reach the sign-in page. Your password and a code from your authenticator app will protect it,
           CrowdSec will block attackers, and password tries will be limited.</small></span></label>
     <label class="check"><input type="radio" name="ui" value="tunnel" {{if .UITunnelOnly}}checked{{end}}>
-      <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the login page.</small></span></label>
+      <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the sign-in page.</small></span></label>
   </fieldset>
 </div>
 {{end}}
@@ -748,7 +748,7 @@
 {{- if .Waiting}}{{with .Waiting}}
 <div class="cloud-waiting">
   <p class="cloud-waiting-title with-icon">{{icon "clock"}}Waiting for you in Roostack Cloud</p>
-  <p>Roostack Cloud is waiting for you to log in or sign up there, check it shows this code, and confirm. This page will continue by itself once you confirm.</p>
+  <p>Roostack Cloud is waiting for you to sign in or sign up there, check it shows this code, and confirm. This page will continue by itself once you confirm.</p>
   <p class="cloud-code"><span class="link-code">{{.Code}}</span>
     <small class="hint">{{with .Name}}For <strong>{{.}}.{{$.Suffix}}</strong> · {{end}}the code will expire {{when .Expires}}</small></p>
   {{with .Error}}<p class="hint">Roostack couldn't ask Roostack Cloud just now ({{.}}), so it will keep trying.</p>{{end}}
@@ -813,7 +813,7 @@
 {{with .StartError}}<p class="error" role="alert">{{.}}</p>{{end}}
 <form method="post" action="/settings/cloud/link">
   <button type="submit">Link to Roostack Cloud</button>
-  <small>You'll sign up or log in there (a free account), confirm this lab, and come straight back here.</small>
+  <small>You'll sign up or sign in there (a free account), confirm this lab, and come straight back here.</small>
 </form>
 {{template "cloud-requests" .}}
 {{- else}}
@@ -1015,10 +1015,10 @@
         <hr class="form-rule">
         <h2 class="form-section">Where they can migrate photos from</h2>
         <label class="check"><input type="checkbox" class="switch" role="switch" name="drives"{{if not .Settings.NoDrives}} checked{{end}}><span>USB drives they plug into the server<small>Never your backups' drive, the system disk, or a drive with a media library.</small></span></label>
-        <label class="check"><input type="checkbox" class="switch" role="switch" name="shares"{{if .Settings.MemberShares}} checked{{end}}><span>Network shares, with their own login<small>Only on a NAS your lab already uses for a media library or a location. Roostack will connect to the share as this server, so a NAS that trusts this server will let them read what it shares with it.</small></span></label>
+        <label class="check"><input type="checkbox" class="switch" role="switch" name="shares"{{if .Settings.MemberShares}} checked{{end}}><span>Network shares, with their own username and password<small>Only on a NAS your lab already uses for a media library or a location. Roostack will connect to the share as this server, so a NAS that trusts this server will let them read what it shares with it.</small></span></label>
         <hr class="form-rule">
         <h2 class="form-section">Additional locations</h2>
-        <p class="hint">Folders you set up for people to migrate from: on a drive, on the server, or on a share with your login. Everyone who can migrate photos will see what's in them, so a folder per person will keep them apart.</p>
+        <p class="hint">Folders you set up for people to migrate from: on a drive, on the server, or on a share with your username and password. Everyone who can migrate photos will see what's in them, so a folder per person will keep them apart.</p>
         {{if .Locations}}<div class="locations">{{range .Locations}}
           <div class="folder-choice location">{{if .ShareType}}{{icon "network"}}{{else if .Drive}}{{icon "disk"}}{{else}}{{icon "folder"}}{{end}}
             <span class="path"><strong>{{.Title}}</strong><small>{{libraryWhereText .}}</small></span>
@@ -1100,10 +1100,10 @@
       Roostack Cloud's relay, if it uses either, will be turned off{{end}}. Private ones will only be reachable through an SSH tunnel or
       the lab's VPN.</p>
     <label class="check"><input type="radio" name="ui" value="public" {{if ne .Answers.UI "tunnel"}}checked{{end}}>
-      <span>Public, at the lab's address (recommended)<small>Anyone can reach the login page. Your password and a code from your
+      <span>Public, at the lab's address (recommended)<small>Anyone can reach the sign-in page. Your password and a code from your
         authenticator app will protect it, CrowdSec will block attackers, and password tries will be limited.</small></span></label>
     <label class="check"><input type="radio" name="ui" value="tunnel" {{if eq .Answers.UI "tunnel"}}checked{{end}}>
-      <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the login page.</small></span></label>
+      <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the sign-in page.</small></span></label>
   </section>
   {{else}}
   {{if .Public}}

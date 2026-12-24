@@ -352,7 +352,7 @@
       {{end}}
     </div>{{end}}
     {{with $f.Seg "share"}}<div class="{{if $ctl}}seg-panel{{end}}" data-seg="{{.}}">
-      <p class="hint seg-hint">A folder shared by a NAS or another computer{{if not $p.Admin}}, with your own login to it{{end}}.</p>
+      <p class="hint seg-hint">A folder shared by a NAS or another computer{{if not $p.Admin}}, with your own username and password for it{{end}}.</p>
       <div class="seg-group">
         {{template "share-fields" $f.ShareFields}}
       </div>

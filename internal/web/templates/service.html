@@ -291,8 +291,8 @@
   {{with .MailCard}}<section class="card" id="email">
     <div class="card-head"><h2>Email</h2></div>
     {{if not .Ready}}<p>{{$.Service.Title}} can't send email because the lab has no email set up. Once an Owner sets it up in
-      <a href="/settings/email">Settings → Email</a>, Roostack will restart {{$.Service.Title}} with a login of its own on the lab's mail server.</p>
-    {{- else}}<p>{{$.Service.Title}} sends its email through Roostack, which gave it a login of its own.
+      <a href="/settings/email">Settings → Email</a>, Roostack will restart {{$.Service.Title}} with its own username and password for the lab's mail server.</p>
+    {{- else}}<p>{{$.Service.Title}} sends its email through Roostack, which gave it its own username and password.
       {{- if .ViaCloud}} Roostack passes it on through Roostack Cloud, only to the lab's people who have confirmed they want its email: email to anyone else won't be sent.
       {{- else}} Roostack passes it on through the mail server set in <a href="/settings/email">Settings → Email</a>, to anyone, from the lab's address under {{$.Service.Title}}'s name.{{end}}</p>{{end}}
     {{with .Note}}<p class="hint">{{.}}</p>{{end}}
@@ -462,7 +462,7 @@
         <fieldset class="port-who">
           <legend>Who can connect</legend>
           <label class="check"><input type="radio" name="exposure" value="private" {{if ne .Exposure "public"}}{{if not .AfterSetup}}checked{{end}}{{end}}><span>Your home network and the lab's VPN</span></label>
-          <label class="check"><input type="radio" name="exposure" value="public" {{if or (eq .Exposure "public") .AfterSetup}}checked{{end}}><span>Anyone on the internet<small>For apps with their own key or login, such as RustDesk's server, which refuses clients without its key.</small></span></label>
+          <label class="check"><input type="radio" name="exposure" value="public" {{if or (eq .Exposure "public") .AfterSetup}}checked{{end}}><span>Anyone on the internet<small>For apps with their own key or sign-in, such as RustDesk's server, which refuses clients without its key.</small></span></label>
         </fieldset>
         {{end}}
         {{if and .Enabled (or (eq .Exposure "public") .AfterSetup)}}{{$proto := "TCP"}}{{if eq .Protocol "udp"}}{{$proto = "UDP"}}{{end}}
@@ -475,7 +475,7 @@
           {{else}}, once your router forwards {{$proto}} port {{.HostPort}} to <code>{{or $.LANIP "this server"}}</code>.{{end}}
           {{/* Whose address the app sees (the security review of 2026-11-19, L3). */}}
           {{if not .KeepsAddresses}}{{$.Service.Title}} will see every connection as coming from the same private address on its server rather than the visitor's, so if it
-          trusts nearby addresses more, such as letting them in without a login, it will trust everyone on the internet.{{end}}{{end}}
+          trusts nearby addresses more, such as letting them in without signing in, it will trust everyone on the internet.{{end}}{{end}}
         </p>{{end}}
       </div>
       {{if and $.PortError (eq (index $.PortError "port") .Name)}}<p class="error" role="alert">{{index $.PortError "msg"}}</p>{{end}}

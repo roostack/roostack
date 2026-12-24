@@ -14,8 +14,8 @@ password and two-factor code. See [On a cloud server](#on-a-cloud-server).
 
 ## Before you do
 
-- Anyone can reach the service's **login page**, and anything it shares
-  without a login. Use strong passwords, and two-factor authentication if
+- Anyone can reach the service's **sign-in page**, and anything it shares
+  without signing in. Use strong passwords, and two-factor authentication if
   the service has it.
 - Keep it up to date: a public service is found and tried by strangers
   within hours.
@@ -418,7 +418,7 @@ Where it is and DNS**; the setup wizard asks too. Then:
   ([Public once it's set up](#public-once-its-set-up)).
 - **Roostack's own pages** are at `roost.<your domain>`, for anyone to
   reach, protected by your password, a code from your authenticator app,
-  CrowdSec, and a strict limit on login attempts. You can keep them to an
+  CrowdSec, and a strict limit on sign-in attempts. You can keep them to an
   SSH tunnel instead.
 - **The checklist** asks about your provider's firewall instead of a
   router: many providers (Linode, Hetzner, AWS, DigitalOcean, Oracle Cloud)
@@ -619,7 +619,7 @@ Roostack's own pages aren't either, CrowdSec will stop.
     - Caddy's handler for a public address first refuses outside visitors
       on private paths, then asks CrowdSec's bouncer, then applies a rate
       limit per visitor address: 1000 requests per 10 seconds, and 10 a
-      minute on the login pages the package names. Then CrowdSec's AppSec
+      minute on the sign-in pages the package names. Then CrowdSec's AppSec
       checks outside visitors' requests ([Blocking known
       exploits](#blocking-known-exploits)).
     - CrowdSec runs as `roostack-crowdsec` while anything is public, reading

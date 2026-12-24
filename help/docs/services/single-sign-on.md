@@ -199,11 +199,11 @@ services.
   too, and the other way round.
 
 Through the SSH tunnel, at a local address, or before any service uses
-single sign-on, Roostack's own login page is the way in, as before. It's
-also the way in while the sign-in page can't be reached yet, such as while
+single sign-on, Roostack's own sign-in page is the way in, as before. It's
+also the way in while the lab's can't be reached yet, such as while
 the first service to use it is still downloading, and Roostack will check
-for the sign-in page every few seconds. It's also at `/login?here` on
-Roostack's address, should the sign-in page ever be out of reach.
+for it every few seconds. It's also at `/login?here` on
+Roostack's address, should the lab's sign-in page ever be out of reach.
 
 ## Who can reach the sign-in page
 

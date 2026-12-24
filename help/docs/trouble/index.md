@@ -73,7 +73,7 @@ Taking its sweet time (504)
     Try again in a moment.
 
 Too many chickens (403, 429)
-:   Your address sent too many requests, or failed to log in too often, so
+:   Your address sent too many requests, or failed to sign in too often, so
     it's blocked or slowed down for a while. If it wasn't you, wait and try
     again.
 

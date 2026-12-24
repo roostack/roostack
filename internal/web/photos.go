@@ -1008,7 +1008,7 @@ func migrationResult(m node.PhotoSummary) string {
 func libraryWhereText(l store.MediaLibrary) string {
 	switch {
 	case l.ShareType != "":
-		return "A share on " + l.ShareServer + ", with your login"
+		return "A share on " + l.ShareServer + ", with your username and password"
 	case l.Drive != "":
 		return strings.TrimSuffix(cmp.Or(l.DriveName, "A drive")+" › "+strings.ReplaceAll(l.Sub, "/", " › "), " › ")
 	}
