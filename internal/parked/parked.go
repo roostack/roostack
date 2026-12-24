@@ -358,7 +358,12 @@ func (s Store) Lock(service string) (release func(), err error) {
 		f.Close()
 		return nil, fmt.Errorf("another Roostack command is working on %s", service)
 	}
-	return func() { f.Close() }, nil
+	return func() {
+		// Closing it isn't enough: a program that's just being started
+		// holds it open too, until it runs.
+		syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		f.Close()
+	}, nil
 }
 
 // SwapBack puts the folders of a swap that was cut short back as they
