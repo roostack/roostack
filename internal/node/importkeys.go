@@ -10,6 +10,7 @@ import (
 
 	"roostack.cloud/roostack/internal/importer"
 	"roostack.cloud/roostack/internal/kept"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/usererr"
 )
 
@@ -204,6 +205,51 @@ func (n *Local) putBackSecrets(ctx context.Context, service, ending, now string)
 			return err
 		}
 		if err := n.Secrets.Remove(ctx, found[name]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// keySwaps are the secrets putBackSecrets would swap, for UndoKeys.
+func (n *Local) keySwaps(ctx context.Context, service, ending, now string) ([]parked.Swap, error) {
+	found, err := n.secretsEnding(ctx, service, ending)
+	var out []parked.Swap
+	for _, name := range slices.Sorted(maps.Keys(found)) {
+		out = append(out, parked.Swap{Dir: name, Aside: name + now, Had: true, From: found[name]})
+	}
+	return out, err
+}
+
+// UndoKeys puts back the secrets of a put back that was cut short, as
+// parked.SwapBack does the folders. It can be run again after being cut
+// short itself, and never drops a key before it's kept somewhere else.
+func UndoKeys(ctx context.Context, store SecretStore, keys []parked.Swap) error {
+	have, err := store.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if !have[k.Aside] {
+			continue // not swapped yet, or back already
+		}
+		if !have[k.From] {
+			v, err := store.Read(ctx, k.Dir)
+			if err != nil {
+				return err
+			}
+			if err := store.Replace(ctx, k.From, v); err != nil {
+				return err
+			}
+		}
+		old, err := store.Read(ctx, k.Aside)
+		if err != nil {
+			return err
+		}
+		if err := store.Replace(ctx, k.Dir, old); err != nil {
+			return err
+		}
+		if err := store.Remove(ctx, k.Aside); err != nil {
 			return err
 		}
 	}

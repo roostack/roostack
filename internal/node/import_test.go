@@ -109,7 +109,8 @@ func TestImportImmich(t *testing.T) {
 	root := t.TempDir()
 	importRoot, libraryRoot = filepath.Join(root, "import"), filepath.Join(root, "library")
 	t.Cleanup(func() { importRoot, libraryRoot = config.ImportRoot, config.LibraryRoot })
-	lab := config.Lab{Paths: config.Paths{ServicesDir: filepath.Join(root, "srv"), MediaDir: filepath.Join(root, "media")}}
+	lab := config.Lab{Paths: config.Paths{ServicesDir: filepath.Join(root, "srv"), MediaDir: filepath.Join(root, "media"),
+		StateDir: filepath.Join(root, "state"), HomeDir: filepath.Join(root, "home")}}
 	sd := &fakeUnits{active: true}
 	ag := &fakeImportAgent{}
 	n := &Local{Lab: lab, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Activity: activity.New(), Units: sd,

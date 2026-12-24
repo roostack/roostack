@@ -86,7 +86,7 @@ func TestRestoreCutShort(t *testing.T) {
 		if _, err := os.Stat(marker); err != nil || !blocked(app) {
 			t.Fatalf("%s: nothing keeps the app stopped: %v", kind, err)
 		}
-		if !RecoverRestores(ctx, store, units, log) {
+		if !RecoverRestores(ctx, store, units, nil, log) {
 			t.Fatalf("%s: not undone", kind)
 		}
 		for _, f := range []string{filepath.Join(data, "a.txt"), filepath.Join(db, "pg"), filepath.Join(dump, "main.dump")} {
@@ -164,7 +164,7 @@ func TestRestoreCutShort(t *testing.T) {
 	if _, err := fail.RestoreService(ctx, svc, ""); !errors.As(err, &de) {
 		t.Fatalf("err = %v", err)
 	}
-	if RecoverRestores(ctx, store, units, log) || !blocked(app) {
+	if RecoverRestores(ctx, store, units, nil, log) || !blocked(app) {
 		t.Error("a restore whose databases didn't load isn't undone: the Owner chooses")
 	}
 	o, err := (&Restores{Restorer: fail}).Outcome(ctx, "app")

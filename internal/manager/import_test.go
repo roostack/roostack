@@ -1,13 +1,16 @@
 package manager
 
 import (
+	"context"
 	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"roostack.cloud/roostack/internal/importer"
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/node"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/state"
 )
 
@@ -84,5 +87,74 @@ func TestSwitchKeepsChangesMadeMeanwhile(t *testing.T) {
 		if err := m.changeInstance(&old, "switching", func(cur *instance.Instance) *instance.Instance { t.Error("changed"); return cur }); err == nil {
 			t.Error("a service changed meanwhile")
 		}
+	}
+}
+
+// switchSteps does a server's steps of a switch, letting the service start
+// as node.Local does.
+type switchSteps struct {
+	node.Imports
+	on     *parkingServer
+	step   string
+	failOn string
+}
+
+func (s *switchSteps) SwitchImport(ctx context.Context, service, step string) error {
+	s.step = step
+	switch step {
+	case node.SwitchUndo, node.SwitchStart:
+		s.on.Unpark(ctx, service, false)
+	}
+	return s.on.did("switch: " + step)
+}
+
+func (s *switchSteps) Import(context.Context, string) (node.ImportView, error) {
+	var v node.ImportView
+	v.Step = &node.SwitchStep{Name: s.step}
+	if s.step == s.failOn {
+		v.Step.Err = "disk full"
+	}
+	return v, nil
+}
+
+type importingServer struct {
+	*parkingServer
+	x *switchSteps
+}
+
+func (s importingServer) Imports() node.Imports { return s.x }
+
+// A switch to the data brought that a restart cut short is undone, unless
+// something is being done to the service, and Needs attention says so.
+func TestSwitchCutShort(t *testing.T) {
+	m, home, vps := setUpParking(t)
+	x := &switchSteps{on: home, failOn: node.SwitchUndo}
+	m.Others = func() []RemoteServer { return []RemoteServer{importingServer{home, x}, vps} }
+	ctx := t.Context()
+	home.stopped["forgejo"] = parked.Service{Service: "forgejo", Kind: parked.Import, Stage: parked.Placing, Lab: true, Since: time.Now()}
+
+	done, err := m.begin("forgejo", "Forgejo", switchingIt)
+	if err != nil || !m.Switching("forgejo") {
+		t.Fatalf("taking it: %v", err)
+	}
+	m.settleStopped(ctx)
+	if len(home.stopped) != 1 {
+		t.Fatal("undone in the middle of the switch")
+	}
+	wantFormError(t, m.MoveService(ctx, "forgejo", "n-0000000003", MoveCopy), "being switched to the data you brought")
+	done()
+
+	m.settleStopped(ctx)
+	if c := m.CutShorts(ctx)["forgejo"]; c.Problem != "disk full" {
+		t.Errorf("while it can't be undone: %+v", c)
+	}
+	home.stopped["forgejo"] = parked.Service{Service: "forgejo", Kind: parked.Import, Stage: parked.Placing, Lab: true, Since: time.Now()}
+	x.failOn = ""
+	m.settleStopped(ctx)
+	if c, ok := m.CutShorts(ctx)["forgejo"]; !ok || c.Problem != "" || c.Kind != parked.Import {
+		t.Errorf("afterwards: %+v", c)
+	}
+	if log := home.logged(); len(home.stopped) != 0 || !slices.Contains(log, "switch: start") {
+		t.Errorf("home did %v", log)
 	}
 }

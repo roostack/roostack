@@ -28,7 +28,7 @@ func TestImportKeys(t *testing.T) {
 	t.Cleanup(func() { importRoot = config.ImportRoot })
 	const token = "roostack-vaultwarden-admin_token"
 	secrets := &memSecrets{m: map[string][]byte{token: []byte("made"), "roostack-vaultwarden-2-admin_token.incoming": []byte("another's")}}
-	lab := config.Lab{Paths: config.Paths{ServicesDir: filepath.Join(root, "srv"), MediaDir: filepath.Join(root, "media")}}
+	lab := config.Lab{Paths: config.Paths{ServicesDir: filepath.Join(root, "srv"), MediaDir: filepath.Join(root, "media"), StateDir: filepath.Join(root, "state"), HomeDir: filepath.Join(root, "home")}}
 	sd := &fakeUnits{active: true}
 	n := &Local{Lab: lab, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Activity: activity.New(), Units: sd, Secrets: secrets,
 		Reconciler: &reconcile.Reconciler{Systemd: sd}, State: &syncKV{m: map[string]string{}}, ImportAgent: &fakeImportAgent{}, Launch: fakePodman(t)}

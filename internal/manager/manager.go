@@ -159,14 +159,12 @@ type Manager struct {
 	mailReady atomic.Pointer[bool]
 
 	// Services: what's being done to each (busy.go), those a restart left
-	// stopped that couldn't be put right yet (stopped.go), those updating
-	// (update.go) and those being switched to their brought data
-	// (import.go).
+	// stopped that couldn't be put right yet (stopped.go), and those
+	// updating (update.go).
 	work      work
 	stuck     atomic.Pointer[map[string]CutShort]
 	askedLoad time.Time // when LoadDumps was last asked by WatchStopped
 	upd       updates
-	switching switchingSet
 	// ssoClients are the services the sign-in page knows, as last read
 	// (at ssoAt), guarded by ssoMu (sso.go).
 	ssoMu      sync.Mutex

@@ -318,7 +318,9 @@ func (r *Restorer) undo(ctx context.Context, svc *generate.Output, swaps []parke
 // can start again at the next apply. The controller is told (parked.Undone).
 // It tries again one whose data couldn't go back, and reports whether any
 // service can start again now.
-func RecoverRestores(ctx context.Context, store parked.Store, units Units, log *slog.Logger) (undone bool) {
+//
+// undoKeys puts back the secrets that were swapped with the data.
+func RecoverRestores(ctx context.Context, store parked.Store, units Units, undoKeys func(context.Context, []parked.Swap) error, log *slog.Logger) (undone bool) {
 	all, err := store.List()
 	if err != nil {
 		log.Error("reading which services are stopped for a restore", "err", err)
@@ -342,6 +344,9 @@ func RecoverRestores(ctx context.Context, store parked.Store, units Units, log *
 		err = units.Stop(ctx, stop...)
 		if err == nil {
 			err = parked.SwapBack(p.Swaps)
+		}
+		if err == nil && len(p.Keys) > 0 {
+			err = undoKeys(ctx, p.Keys)
 		}
 		if err == nil {
 			err = store.Undo(ctx, p)

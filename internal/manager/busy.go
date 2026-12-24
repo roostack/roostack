@@ -14,7 +14,8 @@ import (
 )
 
 // One piece of work on a service at a time (SPEC.md §3.2, "One thing at a
-// time for a service"): an update, a move, a restore, a put back, or a
+// time for a service"): an update, a move, a restore, a put back, a
+// switch to data brought in, or a
 // removal takes the service before it changes anything, and is refused,
 // with what's going on, while something else has it. A restart of
 // Roostack for its settings waits until nothing is being done (CloseWork).
@@ -42,8 +43,6 @@ func (m *Manager) begin(name, title, what string) (done func(), err error) {
 	switch {
 	case busy:
 		return nil, usererr.New("%s is %s, so try again once that's done.", title, now.what)
-	case m.Switching(name):
-		return nil, usererr.New("%s is being switched to the data you brought, so try again once that's done.", title)
 	case w.closed:
 		return nil, usererr.New("Roostack is about to restart, so try again in a minute.")
 	}
@@ -79,12 +78,6 @@ func (m *Manager) workingLocked() string {
 	for _, d := range m.work.on {
 		all = append(all, d.title+" is "+d.what)
 	}
-	// Bringing data in has a list of its own (import.go).
-	m.switching.Lock()
-	for name := range m.switching.m {
-		all = append(all, name+" is being switched to the data you brought")
-	}
-	m.switching.Unlock()
 	if len(all) == 0 {
 		return ""
 	}

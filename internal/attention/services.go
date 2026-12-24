@@ -94,7 +94,7 @@ func (lab *Lab) holds(ctx context.Context, services []Service, l *List) {
 	}
 }
 
-// cutShort is the item for a move or a restore that a restart, or a lost
+// cutShort is the item for a move, a restore, or a switch that a restart, or a lost
 // connection, interrupted.
 func cutShort(svc Service, c manager.CutShort) Item {
 	item := Item{Level: Warning, Key: "cut-short:" + svc.Name + ":" + c.At.Format(time.RFC3339),
@@ -107,6 +107,9 @@ func cutShort(svc Service, c manager.CutShort) Item {
 	case parked.PutBack:
 		work, again = "Putting back "+svc.Title+"'s kept copy", "put it back again if you still want to."
 		item.Link, item.LinkText = "/backups/restore/"+svc.Name, "See its kept copies"
+	case parked.Import:
+		work, again = "Switching "+svc.Title+" to the data you brought", "switch it again if you still want to."
+		item.Link, item.LinkText = "/services/"+svc.Name+"/import", "Switch it again"
 	}
 	if c.Problem == "" {
 		item.Text = work + " was interrupted, so Roostack left it on " + c.ServerName + " as it was before: " + again

@@ -15,6 +15,7 @@ import (
 	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/importer"
+	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/sleep"
 	"roostack.cloud/roostack/internal/state"
 	"roostack.cloud/roostack/internal/store"
@@ -64,12 +65,12 @@ type Imports interface {
 
 // Steps of the switch, in order (SwitchImport).
 const (
-	SwitchStop   = "stop"   // stop the service's units
+	SwitchStop   = "stop"   // stop the service, and keep it stopped (parked)
 	SwitchCopy   = "copy"   // copy what changed, once more
 	SwitchCommit = "commit" // the copy in place, its data set aside
-	SwitchLoad   = "load"   // load the dumps (starting only the databases)
+	SwitchLoad   = "load"   // load the dumps (starting only the databases), and let it start
 	SwitchStart  = "start"  // start what runs now
-	SwitchUndo   = "undo"   // put the data set aside back
+	SwitchUndo   = "undo"   // put the data set aside back, and let it start
 	SwitchFinish = "finish" // unmount the copy, and note the switch
 )
 
@@ -117,8 +118,11 @@ type ImportState struct {
 	// Switched is when the data was switched in, Kept what it set aside
 	// then, Brought what was brought (titles, for its page) and
 	// BroughtLibraries the media libraries shown at old folders.
-	Switched         time.Time          `json:"switched,omitzero"`
-	Kept             []string           `json:"kept,omitempty"`
+	Switched time.Time `json:"switched,omitzero"`
+	Kept     []string  `json:"kept,omitempty"`
+	// Swaps are the folders the switch replaces, from just before it does
+	// until it's finished or undone.
+	Swaps            []parked.Swap      `json:"swaps,omitempty"`
 	Brought          []string           `json:"brought,omitempty"`
 	BroughtLibraries []importer.Library `json:"brought_libraries,omitempty"`
 }

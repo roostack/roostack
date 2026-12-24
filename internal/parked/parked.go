@@ -1,5 +1,5 @@
 // Package parked keeps a service stopped on a server while its data is
-// being moved or restored (SPEC.md §6.9, "Stopped for a move or a
+// being moved, restored, or brought in (SPEC.md §6.9, "Stopped for a move or a
 // restore"): whatever else starts services meanwhile (an apply, a reboot,
 // a script of the package's), nothing of it starts, since its folders may
 // be half copied or half swapped.
@@ -40,6 +40,7 @@ const (
 	Move    Kind = "move"
 	Restore Kind = "restore"
 	PutBack Kind = "put-back" // a kept copy going back in place
+	Import  Kind = "import"   // a switch to the data brought in
 )
 
 // Stage is how far the work is, for putting things right if it's cut
@@ -87,6 +88,8 @@ type Service struct {
 	Kept []string `json:"kept,omitempty"`
 	// Swaps are the folders the server's own restore swaps.
 	Swaps []Swap `json:"swaps,omitempty"`
+	// Keys are the secrets swapped with them, by name, never their values.
+	Keys  []Swap `json:"keys,omitempty"`
 	Error string `json:"error,omitempty"`
 }
 

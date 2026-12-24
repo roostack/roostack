@@ -8,7 +8,6 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"sync"
 	"time"
 
 	"roostack.cloud/roostack/internal/activity"
@@ -51,17 +50,12 @@ func (m *Manager) ImportsOf(service string) (node.Imports, error) {
 	return x, nil
 }
 
-// switching are the services being switched to brought data.
-type switchingSet struct {
-	sync.Mutex
-	m map[string]bool
-}
+// switchingIt is what's being done to a service meanwhile (begin).
+const switchingIt = "being switched to the data you brought"
 
 // Switching says whether a service is being switched to its data.
 func (m *Manager) Switching(service string) bool {
-	m.switching.Lock()
-	defer m.switching.Unlock()
-	return m.switching.m[service]
+	return m.Busy(service) == switchingIt
 }
 
 // SwitchImport starts switching a service to the data brought, in the
@@ -93,17 +87,12 @@ func (m *Manager) SwitchImport(ctx context.Context, service string) error {
 	if up == nil {
 		return usererr.New("Roostack can't reach %s's server.", p.Title)
 	}
-	m.switching.Lock()
-	if m.switching.m[service] {
-		m.switching.Unlock()
-		return usererr.New("%s is being switched already.", p.Title)
-	}
-	if m.switching.m == nil {
-		m.switching.m = map[string]bool{}
-	}
-	m.switching.m[service] = true
-	m.switching.Unlock()
 	title := cmp.Or(in.Title, p.Title)
+	done, err := m.begin(service, title, switchingIt)
+	if err != nil {
+		return err
+	}
+	m.forgetCutShort(ctx, service)
 	act := m.Activity.Start(activity.ImportFor(service), "Switching "+title+" to your data")
 	go func() {
 		ctx := context.Background()
@@ -111,9 +100,7 @@ func (m *Manager) SwitchImport(ctx context.Context, service string) error {
 		if err != nil {
 			m.Log.Error("switching a service to its data", "service", service, "err", err)
 		}
-		m.switching.Lock()
-		delete(m.switching.m, service)
-		m.switching.Unlock()
+		done()
 		act.Finish(err)
 	}()
 	return nil
@@ -167,9 +154,6 @@ func (m *Manager) switchImport(ctx context.Context, act *activity.Log, service, 
 		}
 		return kept, err
 	}
-	if _, err := step(node.SwitchStop, "Stopping %s", title); err != nil {
-		return err
-	}
 	committed, saved := false, false
 	defer func() {
 		if err == nil {
@@ -193,16 +177,19 @@ func (m *Manager) switchImport(ctx context.Context, act *activity.Log, service, 
 			}
 			m.waitApplied(context.WithoutCancel(ctx), m.node(host), service, time.Now().Add(-time.Second))
 		}
-		if !before.AwaitingData {
-			m.runSwitchStep(context.WithoutCancel(ctx), x, service, node.SwitchStart)
-		}
+		m.runSwitchStep(context.WithoutCancel(ctx), x, service, node.SwitchStart)
 		err = fmt.Errorf("%w; %s has its data from before again", err, title)
 	}()
+	if _, err := step(node.SwitchStop, "Stopping %s", title); err != nil {
+		return err
+	}
 	if _, err := step("copy", "Copying what changed since the last copy"); err != nil {
 		return err
 	}
 	kept, err := step(node.SwitchCommit, "Putting your data in place")
-	committed = err == nil || len(kept) > 0
+	// A server that keeps the service stopped knows what was replaced, if
+	// anything was.
+	committed = err == nil || len(kept) > 0 || node.ParkerOf(node.Capability(m.node(host), node.Node.Mover)) != nil
 	for _, k := range kept {
 		act.Printf("Its data from before is kept at %s until you delete it", k)
 	}
