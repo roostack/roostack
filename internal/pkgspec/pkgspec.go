@@ -237,7 +237,29 @@ type Setting struct {
 	// kept so a hook can change its sign-in settings later. Never shown,
 	// and only hooks may use them (SPEC.md §5.2).
 	FromHook bool `yaml:"from_hook"`
+	// Import says what the app itself calls a generated secret, so that a
+	// person bringing their own data in can give the one their old setup
+	// had (SPEC.md §8.4, "The old app's keys").
+	Import *SettingImport `yaml:"import"`
 }
+
+// SettingImport is a generated secret as the app's own setup has it.
+type SettingImport struct {
+	// Env is the app's environment variable for it.
+	Env string `yaml:"env"`
+	// Encoding is how the app wants it written, when the package's
+	// container turns Roostack's 32 bytes in URL-safe base64 into that:
+	// hex or base64. Empty: the app takes it as it is.
+	Encoding string `yaml:"encoding"`
+	// Without is a sentence saying what's lost without the old one.
+	Without string `yaml:"without"`
+}
+
+// How an app wants a key written (SettingImport.Encoding).
+const (
+	EncodingHex    = "hex"
+	EncodingBase64 = "base64" // standard, with or without "base64:" before it
+)
 
 // Link points into the app's own pages, where most of its settings live
 // (e.g. Forgejo's site administration).

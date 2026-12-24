@@ -59,6 +59,7 @@ type importPage struct {
 	Rows  []importRow
 	DBs   []importDBRow
 	Libs  []importLibRow
+	Keys  []importKeyRow
 	Left  []string
 	// Libraries are the server's, to choose for an old media folder.
 	Libraries []libraryOption
@@ -137,6 +138,15 @@ type importDBRow struct {
 type importLibRow struct {
 	importer.Library
 	Title string
+}
+
+// importKeyRow is a key of the old app's in step 3.
+type importKeyRow struct {
+	importer.Key
+	// Given: the person gave it, and it's waiting for the switch.
+	Given bool
+	// Command prints it on the old machine, if the old setup says where.
+	Command string
 }
 
 // libraryOption is one of the server's libraries.
@@ -425,6 +435,16 @@ func (s *Server) importRows(r *http.Request, pg *importPage) {
 		row.WhyText = map[string]string{importer.WhyLeft: "Left out, as you chose.", importer.WhyNotFound: "No dump found in your files."}[db.Why]
 		row.Choices = s.dumpChoices(r, pg)
 		pg.DBs = append(pg.DBs, row)
+	}
+	for _, k := range v.Plan.Keys {
+		row := importKeyRow{Key: k, Given: slices.Contains(v.Keys, k.Setting)}
+		if k.Without != "" {
+			row.Without = strings.TrimSuffix(k.Without, ".") + "."
+		}
+		if k.Old != "" {
+			row.Command = "docker exec " + k.Old + " printenv " + k.Env
+		}
+		pg.Keys = append(pg.Keys, row)
 	}
 	titles := map[string]string{}
 	if s.Libraries != nil {
@@ -815,7 +835,20 @@ func (s *Server) importChoicesSubmit(w http.ResponseWriter, r *http.Request) {
 	if r.PostForm.Has("without_shown") {
 		ch.Without = r.PostForm["without"]
 	}
+	// The old app's keys: one typed in is given, one ticked is forgotten,
+	// and an empty box changes nothing.
+	keys := map[string]string{}
+	for _, k := range v.Plan.Keys {
+		if val := strings.TrimSpace(r.PostFormValue("key." + k.Setting)); val != "" {
+			keys[k.Setting] = val
+		} else if r.PostFormValue("forget."+k.Setting) == "on" {
+			keys[k.Setting] = ""
+		}
+	}
 	err = x.SetImportChoices(r.Context(), name, ch)
+	if err == nil && len(keys) > 0 {
+		err = x.SetImportKeys(r.Context(), name, keys)
+	}
 	if err == nil && r.FormValue("continue") != "" {
 		err = x.CheckImport(r.Context(), name)
 	}

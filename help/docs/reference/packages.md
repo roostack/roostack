@@ -52,6 +52,10 @@ settings:
     type: secret
     generate: true                  # Roostack creates it
     reveal: true                    # Admins can see it on the service page
+    # import:                       # for a key the app encrypts data with:
+    #   env: SECRET_KEY             #   the app's own name for it
+    #   encoding: hex               #   hex or base64, if the app wants that
+    #   without: "…"                #   what's lost without the old one
 
 containers:
   app:
