@@ -248,6 +248,7 @@ type ServiceManager interface {
 	Holds
 	ServiceUpdates
 	BackupJunk
+	BackupDates
 	DataImports
 	// BackupAccess is what a server's own credential can do at one of its
 	// backups: whether they'd survive it being taken over (SPEC.md §10.10).
@@ -579,7 +580,7 @@ func NewServer(st *store.Store, log *slog.Logger, services func(context.Context)
 		"home", "services", "services-updates", "service", "backups", "restore", "error", "settings-server-gone", "settings-server-unreachable", "settings", "account-appearance", "users", "about",
 		"handover", "handover-moving", "replace-add", "replace-plan", "replace-progress", "settings-domain", "settings-vpn", "settings-network", "settings-email", "settings-history", "settings-history-event", "settings-updates", "settings-servers", "move", "settings-storage", "settings-look", "settings-sign-in", "settings-cleanup",
 		"backups-recovery-key", "service-public", "service-settings", "settings-public", "backups-key-change", "settings-cloud", "cloud-open", "cloud-linked", "visitors",
-		"backups-junk", "setup-finished", "settings-media", "settings-media-add", "settings-media-folders", "settings-media-library", "monitoring", "monitoring-check", "monitoring-server",
+		"backups-junk", "backups-dates", "setup-finished", "settings-media", "settings-media-add", "settings-media-folders", "settings-media-library", "monitoring", "monitoring-check", "monitoring-server",
 		"import", "import-folders", "photos", "photos-home", "photos-folders", "pause", "pause-close", "existing", "service-existing"} {
 		t, err := parsePage(page, shared)
 		if err != nil {
@@ -810,6 +811,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("POST /backups/recovery-key/change/confirm", s.requireOwner(s.keyChangeConfirm))
 	mux.Handle("POST /backups/recovery-key/change/cancel", s.requireOwner(s.keyChangeCancel))
 	mux.Handle("POST /backups/keep-this-copy", s.requireOwner(s.keepThisCopySubmit))
+	mux.Handle("GET /backups/dates", s.requireOwner(s.datesPage))
+	mux.Handle("POST /backups/dates/accept", s.requireOwner(s.datesAcceptSubmit))
 	mux.Handle("GET /backups/junk", s.requireOwner(s.junkPage))
 	mux.Handle("POST /backups/junk/dismiss", s.requireOwner(s.junkDismissSubmit))
 	mux.Handle("GET /backups/restore/{name}", s.requireOwner(s.restorePage))

@@ -97,6 +97,7 @@ func (lab *Lab) For(ctx context.Context, u *store.User) []Item {
 	// Files the controller found in backups and couldn't read (junk.go).
 	if owner {
 		lab.junk(ctx, &l)
+		lab.wrongDates(ctx, &l)
 	}
 	// Another lab that stopped storing this lab's backups (it said so).
 	if owner {

@@ -797,9 +797,14 @@ func (m *Manager) pruneJob(only map[string]bool, try int) maintenance.Job {
 				} else if n > 1 {
 					act.Printf("Cleared %d old locks left by backups that didn't finish", n)
 				}
-				n, err := repo.Forget(ctx, backup.DefaultRetention)
-				if n > 0 || err == nil {
-					act.Printf("%s", backup.RemovedText(n))
+				f, err := m.forgetOld(ctx, repo, t)
+				if f.Removed > 0 || err == nil {
+					act.Printf("%s", backup.RemovedText(f.Removed))
+				}
+				if n := len(f.Wrong); n > 0 {
+					act.Printf("%s, so old backups like %s are being kept until the Owner has looked (under Needs attention)",
+						words.Plural(n, "1 backup has a date that doesn't make sense", fmt.Sprintf("%d backups have dates that don't make sense", n)),
+						words.Plural(n, "it", "them"))
 				}
 				switch {
 				case errors.Is(err, backup.ErrLocked) && try < pruneTries && m.Submit != nil:

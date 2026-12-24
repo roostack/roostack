@@ -540,9 +540,25 @@ func (r *Repo) Snapshots(ctx context.Context, tags ...string) ([]Snapshot, error
 // A group that fails doesn't stop the others; its error is returned with
 // theirs.
 func (r *Repo) Forget(ctx context.Context, keep Retention) (int, error) {
+	f, err := r.ForgetChecked(ctx, keep, nil)
+	return f.Removed, err
+}
+
+// Forgotten is what ForgetChecked did.
+type Forgotten struct {
+	Removed int
+	// Kept are the snapshots with right dates that are there now, and
+	// Wrong those with wrong ones, which are there too.
+	Kept, Wrong []Snapshot
+}
+
+// ForgetChecked is Forget, leaving a group alone if wrong (unless nil)
+// says the date of any snapshot in it is wrong: the policy goes by dates,
+// so one wrong date can cost a right one its place.
+func (r *Repo) ForgetChecked(ctx context.Context, keep Retention, wrong func(Snapshot) bool) (f Forgotten, err error) {
 	snaps, err := r.Snapshots(ctx, TagRoostack)
 	if err != nil {
-		return 0, err
+		return f, err
 	}
 	groups := map[string]string{} // the group's tag: what it's of
 	for _, s := range snaps {
@@ -552,16 +568,14 @@ func (r *Repo) Forget(ctx context.Context, keep Retention) (int, error) {
 			groups[TagServer] = "the server itself"
 		}
 	}
-	removed := 0
 	var errs []error
 	for _, tag := range slices.Sorted(maps.Keys(groups)) {
-		n, err := r.forgetGroup(ctx, tag, keep)
-		removed += n
+		err := r.forgetGroup(ctx, tag, keep, wrong, &f)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("removing old backups of %s: %w", groups[tag], err))
 		}
 		if ctx.Err() != nil || errors.Is(err, ErrLocked) {
-			return removed, errors.Join(errs...) // the rest would fail the same way
+			return f, errors.Join(errs...) // the rest would fail the same way
 		}
 	}
 	// Even with nothing removed: a backup or prune that was cut short
@@ -569,31 +583,54 @@ func (r *Repo) Forget(ctx context.Context, keep Retention) (int, error) {
 	if _, err := r.run(ctx, "prune"); err != nil {
 		errs = append(errs, err)
 	}
-	return removed, errors.Join(errs...)
+	return f, errors.Join(errs...)
 }
 
 // forgetGroup applies the policy to the snapshots with a tag (and
-// TagRoostack), as one group, and returns how many it removed. Their data
-// stays until the next prune.
-func (r *Repo) forgetGroup(ctx context.Context, tag string, keep Retention) (int, error) {
-	out, err := r.run(ctx, "forget", "--json", "--tag", TagRoostack+","+tag, "--group-by", "",
+// TagRoostack), as one group, and adds what it did to f. Their data stays
+// until the next prune. It asks restic what it would remove, then removes
+// those, so what it removes follows from the dates it checked and nothing
+// added meanwhile.
+func (r *Repo) forgetGroup(ctx context.Context, tag string, keep Retention, wrong func(Snapshot) bool, f *Forgotten) error {
+	out, err := r.run(ctx, "forget", "--dry-run", "--json", "--tag", TagRoostack+","+tag, "--group-by", "",
 		"--keep-daily", strconv.Itoa(keep.Daily),
 		"--keep-weekly", strconv.Itoa(keep.Weekly),
 		"--keep-monthly", strconv.Itoa(keep.Monthly))
 	if err != nil {
-		return 0, err
+		return err
 	}
-	var groups []struct {
-		Remove []struct{} `json:"remove"`
-	}
+	var groups []struct{ Keep, Remove []Snapshot }
 	if err := json.Unmarshal(out, &groups); err != nil {
-		return 0, fmt.Errorf("restic forget: %w", err)
+		return fmt.Errorf("restic forget: %w", err)
 	}
-	n := 0
+	var all, kept, bad []Snapshot
+	ids := []string{"forget", "--"}
 	for _, g := range groups {
-		n += len(g.Remove)
+		for _, s := range slices.Concat(g.Keep, g.Remove) {
+			if wrong != nil && wrong(s) {
+				bad = append(bad, s)
+			} else {
+				all = append(all, s)
+			}
+		}
+		kept = append(kept, g.Keep...)
+		for _, s := range g.Remove {
+			ids = append(ids, s.ID)
+		}
 	}
-	return n, nil
+	if len(bad) > 0 {
+		f.Kept, f.Wrong = append(f.Kept, all...), append(f.Wrong, bad...)
+		return nil
+	}
+	f.Kept = append(f.Kept, kept...)
+	if len(ids) == 2 {
+		return nil
+	}
+	if _, err := r.run(ctx, ids...); err != nil {
+		return err
+	}
+	f.Removed += len(ids) - 2
+	return nil
 }
 
 // RemovedText says how many old backups Forget removed, for its log.

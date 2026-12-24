@@ -103,5 +103,7 @@ restic snapshots
 
 `restic check --read-data` also reads every file back, which is surer and
 much slower. If `check` finds no errors and `snapshots` lists your backups, you can
-[restore](restore.md) from them. Delete `undo.conf` and the recovery key's
+[restore](restore.md) from them. If Roostack then says some
+[have odd dates](../trouble/index.md#backups-with-odd-dates), it's because
+they've turned up again, and their dates are fine. Delete `undo.conf` and the recovery key's
 file afterwards.

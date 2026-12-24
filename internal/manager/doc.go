@@ -47,6 +47,8 @@
 //     credentials can do, a bucket's versioning and erase protection, and
 //     a new key for an online storage account;
 //   - quarantine.go: junk found in backup repositories;
+//   - backupdates.go: checking that backups' dates make sense before old
+//     ones are removed;
 //   - keychange.go: KeyChanges, changing the recovery key;
 //   - cloudreport.go: which servers back up to Roostack Cloud;
 //   - remotestorage.go: this lab's storage at other labs, as a backup

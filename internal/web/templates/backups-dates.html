@@ -1,0 +1,34 @@
+{{define "title"}}Backups with odd dates{{end}}
+{{define "content"}}
+<div class="page-head">
+  <div>
+    {{back "/backups" "Backups"}}
+    <h1>Backups with odd dates</h1>
+  </div>
+</div>
+<section class="card narrow">
+  {{if .Wrong}}
+  <p>Roostack goes by backups' dates to choose which old ones to remove. The backups below are dated in the future, or weren't there
+    when Roostack last looked although their date is before that. Until you've decided, every old backup of the same service there will be kept.</p>
+  {{range .Wrong}}
+  <div class="section">
+    <h2>{{.Server}}'s backups on {{.Where}}</h2>
+    <p class="hint">In <code>{{shownRepo .Repository}}</code>.</p>
+    <ul class="plain">
+      {{range $i, $b := .Backups}}{{if lt $i 20}}<li>{{$b.Time.Local.Format "2 January 2006 15:04"}}: {{or $b.Service "the server itself"}} <small><code>{{slice $b.ID 0 8}}</code></small></li>{{end}}{{end}}
+    </ul>
+    {{if gt (len .Backups) 20}}<p class="hint">These are the first 20 of {{len .Backups}}.</p>{{end}}
+    <p><strong>If {{.Server}}'s clock was wrong for a while,</strong> or you put these backups there yourself, their dates are fine.
+      Once you've said so, old backups there will be removed every Sunday as usual.</p>
+    <p><strong>If not,</strong> {{.Server}} may have been taken over: check what runs there and who can sign in, and if in doubt, reinstall it
+      and add it to your lab again. Leave this page as it is meanwhile.</p>
+    {{confirm "/backups/dates/accept" (printf "Are the dates of %s's backups on %s fine? Roostack will go by them when it next removes old backups there." .Server .Where) "These dates are fine" "secondary" (printf "repository=%s" .Repository)}}
+  </div>
+  {{end}}
+  {{else}}
+  <p>The dates of all your backups make sense.</p>
+  {{end}}
+</section>
+{{end}}
+
+{{define "page-help"}}{{help "trouble#backups-with-odd-dates" "Backups with odd dates"}}{{end}}

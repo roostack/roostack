@@ -61,6 +61,7 @@ type fakeManager struct {
 	fakeHolds
 	fakeServiceUpdates
 	fakeJunk
+	fakeDates
 	fakeDataImports
 	fakeNode
 
@@ -1286,6 +1287,23 @@ func (f *fakeServiceUpdates) SetUpdatePolicy(_ context.Context, name, policy str
 	}
 	f.policies[name] = policy
 	return nil
+}
+
+// fakeDates is backups whose dates make no sense (backupdates_test.go).
+type fakeDates struct {
+	wrongDates []manager.WrongDates
+}
+
+func (f *fakeDates) WrongDates(context.Context) []manager.WrongDates { return f.wrongDates }
+
+func (f *fakeDates) AcceptDates(_ context.Context, repository string) error {
+	for i, d := range f.wrongDates {
+		if d.Repository == repository {
+			f.wrongDates = append(f.wrongDates[:i:i], f.wrongDates[i+1:]...)
+			return nil
+		}
+	}
+	return manager.ErrNotFound
 }
 
 // fakeJunk is files found in backups and couldn't be read (junk_test.go).

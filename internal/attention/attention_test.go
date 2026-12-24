@@ -48,6 +48,7 @@ func (f *fakeManager) LostMainBackup(context.Context, string) (store.LostBackup,
 	return store.LostBackup{}, false
 }
 func (f *fakeManager) JunkReports(context.Context) []manager.JunkReport { return nil }
+func (f *fakeManager) WrongDates(context.Context) []manager.WrongDates  { return nil }
 func (f *fakeManager) PublicHosts() []string                            { return nil }
 func (f *fakeManager) PublicPauses() (manager.PublicPauses, error)      { return f.pauses, nil }
 func (f *fakeManager) Advisories(context.Context) map[string][]*manager.ServiceAdvisory {

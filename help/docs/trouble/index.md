@@ -52,8 +52,29 @@ Roostack removed files it can't read from *server*'s backups
 :   Something added junk to those backups, which stopped them working. See
     [Files removed from backups](backup-junk.md).
 
+Some of *server*'s backups have dates that don't make sense
+:   See [Backups with odd dates](#backups-with-odd-dates).
+
 Changes Roostack didn't make
 :   See [Updates and restarts](../settings/updates.md#changes-roostack-didnt-make).
+
+## Backups with odd dates
+
+Roostack chooses which old backups to remove by their dates, so a wrong date
+could cost you a good backup. Before removing any, it looks for backups dated
+in the future, and for ones that weren't there the last time it looked
+although their date is more than a day before that. Where it finds some, it
+will keep every old backup of the same service there until you decide.
+
+- **The server's clock was wrong for a while,** or you put backups there
+  yourself, such as with `restic copy` or by
+  [bringing back hidden ones](../backups/taken-over.md): choose **These dates
+  are fine**, and old backups will be removed as usual again.
+- **Neither is true:** the server may have been taken over. Check what runs
+  there and who can sign in to it, and if in doubt, reinstall it and add it to
+  your lab again. Leave the dates as they are meanwhile.
+
+New backups will continue either way.
 
 ## A service shows a chicken instead of itself
 

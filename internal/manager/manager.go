@@ -213,6 +213,9 @@ type Manager struct {
 	// buckets' lifecycle rules (destination.go).
 	junk   junkState
 	hidden hiddenCache
+	// datesMu guards the setting of what's known of backups' dates
+	// (backupdates.go).
+	datesMu sync.Mutex
 	// Storage at other labs: each one's latest answer, by Ref (remoteMu),
 	// and changes to their records one at a time (servers' users are
 	// added as their backups are set up; remotestorage.go).
