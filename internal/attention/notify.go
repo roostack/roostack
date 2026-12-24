@@ -49,7 +49,7 @@ type NotifyGroup struct {
 var NotifyGroups = []NotifyGroup{
 	{GroupProblems, "Problems", "Backups failing, a disk running low, a service or server that stopped working, or updates that failed. Roostack will email you once a problem has lasted a few minutes, then once a day while it lasts, and again when it's fixed.", auth.ManageServices},
 	{GroupWaiting, "Waiting for you", "Something that has needed you for a day, such as a restart to finish updates.", auth.ManageServices},
-	{GroupSecurity, "Security for the lab", "A new Owner or Admin, someone's password or two-factor reset, a server joining the lab, or another lab starting to store backups here.", auth.ManageHost},
+	{GroupSecurity, "Security for the lab", "A new Owner or Admin, someone's password or two-factor reset, a server joining the lab or taking it over, or another lab starting to store backups here.", auth.ManageHost},
 	{GroupWeekly, "Weekly summary", "On Monday mornings: backups, disk space, attacks blocked on your public addresses, and anything still needing attention.", auth.ManageServices},
 }
 
@@ -117,6 +117,10 @@ const (
 	// authenticator app (Your account, SPEC.md §5.3).
 	AuditTwoFactorChanged = "2fa changed"
 	AuditServerJoined     = "server joined"
+	// AuditTookOver: a server took the lab over from its controller, which
+	// was gone ("pi from nuc"), on its own page or, with the recovery key
+	// alone, on its command line (SPEC.md §10.1).
+	AuditTookOver = "lab taken over"
 	// AuditVPNDeviceAdded: someone added a device to the lab's VPN (SPEC.md
 	// §10.11), with its name and what it reaches in the detail; changed
 	// and removed devices are only logged.
@@ -427,6 +431,9 @@ func securityEvent(e store.AuditEntry, internet bool) (own, labWide, subject str
 		}
 	case AuditServerJoined:
 		return "", "A server joined the lab: " + e.Detail + " (" + when + ").", ""
+	case AuditTookOver:
+		to, from, _ := strings.Cut(strings.TrimSuffix(e.Detail, " via command line"), " from ")
+		return "", to + " took over running the lab from " + from + ". This was done " + by + " (" + when + ").", ""
 	case AuditVPNDeviceAdded:
 		return "A device was added to your account on the lab's VPN: " + e.Detail + " (" + when + "). If it wasn't you, remove it on " +
 				"Your account and change your password.",

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"roostack.cloud/roostack/internal/attention"
+	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/handover"
 	"roostack.cloud/roostack/internal/labnet"
@@ -30,10 +32,10 @@ const promoteUsage = `Usage:
 Runs the lab from this server when its controller is gone for good (a
 dead disk, a cancelled cloud server), from this server's copy of the lab
 (docs/CONTROLLER-HANDOVER-PLAN.md, "Promotion"). It asks for the lab's
-recovery key, which opens the copy, and an Owner's username, password,
-and two-factor code. Changes made since the copy (it says how old it is)
-won't be there. The lab's other servers will find this server by
-themselves within about 20 minutes.
+recovery key, which opens the copy, and nothing else, so someone who has
+only the printed key can do it. Changes made since the copy (it says how
+old it is) won't be there. The lab's other servers will find this server
+by themselves within about 20 minutes.
 
 Only do this if the controller won't come back, or once it's turned off.
 If it comes back, turn it off or wipe it: it may not notice that this
@@ -42,14 +44,19 @@ server has taken over, and two servers must never both run the lab.
 Run it on the server taking over, as root.
 `
 
-// promoteAnswers are what the Owner types, passed from the root process,
-// which has the terminal, to the roostack user's on stdin.
+// promoteAnswers are what the person taking over types. On the command
+// line, that's the recovery key alone, passed on stdin from the root
+// process, which has the terminal, to the roostack user's.
 type promoteAnswers struct {
 	RecoveryKey string `json:"recovery_key"`
-	Username    string `json:"username"`
-	Password    string `json:"password"`
-	Code        string `json:"code"`
+	// Owner is the sign-in a server's own page asks for as well, since
+	// anyone on the network can open it. Nil on the command line: root can
+	// already read everything the key opens, and whoever takes over may
+	// have only the printed key (SPEC.md §10.1).
+	Owner *ownerSignIn `json:"-"`
 }
+
+type ownerSignIn struct{ Username, Password, Code string }
 
 func promoteCmd(args []string) error {
 	fs := flag.NewFlagSet("controller promote", flag.ExitOnError)
@@ -73,16 +80,7 @@ func promoteCmd(args []string) error {
 		say("This server's copy of the lab is from %s: changes made since won't be there", info.Made.Local().Format("Mon 2 Jan 15:04"))
 		var a promoteAnswers
 		in := bufio.NewReader(os.Stdin)
-		if a.RecoveryKey, err = ask(in, "The lab's recovery key: ", true); err != nil {
-			return err
-		}
-		if a.Username, err = ask(in, "An Owner's username: ", false); err != nil {
-			return err
-		}
-		if a.Password, err = ask(in, "Their password: ", true); err != nil {
-			return err
-		}
-		if a.Code, err = ask(in, "Their two-factor code (Enter if they have none): ", false); err != nil {
+		if a.RecoveryKey, err = askSecret(in, "The lab's recovery key: "); err != nil {
 			return err
 		}
 		data, _ := json.Marshal(a)
@@ -109,14 +107,11 @@ func promoteCmd(args []string) error {
 	return promote(context.Background(), *labPath, a, say)
 }
 
-// ask reads an answer from the terminal, not shown as it's typed when
-// secret.
-func ask(in *bufio.Reader, prompt string, secret bool) (string, error) {
+// askSecret reads an answer from the terminal, not shown as it's typed.
+func askSecret(in *bufio.Reader, prompt string) (string, error) {
 	fmt.Print(prompt)
-	if secret {
-		if err := stty("-echo"); err == nil {
-			defer func() { stty("echo"); fmt.Println() }()
-		}
+	if err := stty("-echo"); err == nil {
+		defer func() { stty("echo"); fmt.Println() }()
 	}
 	line, err := in.ReadString('\n')
 	if err != nil && line == "" {
@@ -143,7 +138,19 @@ func promote(ctx context.Context, labPath string, a promoteAnswers, say func(str
 		return err
 	}
 	defer st.Close()
-	return promoteWith(ctx, lab, labPath, st, a, say)
+	if err := promoteWith(ctx, lab, labPath, st, a, say); err != nil {
+		return err
+	}
+	// Whoever ran this may not know who the Owners are, or have their
+	// passwords.
+	users, _ := st.ListUsers(ctx)
+	for _, u := range users {
+		if u.Role == auth.RoleOwner {
+			say("%s is an Owner. Without their password or phone, get in with:\n"+
+				"      sudo roostack user reset-password %[1]s\n      sudo roostack user reset-2fa %[1]s", u.Username)
+		}
+	}
+	return nil
 }
 
 // errWrongOwner refuses a promotion whose recovery key was right, but whose
@@ -189,10 +196,12 @@ func promoteWith(ctx context.Context, lab config.Lab, labPath string, st *store.
 	if err != nil {
 		return err
 	}
-	if err := handover.CheckOwner(ctx, dir, a.Username, a.Password, a.Code, time.Now()); errors.Is(err, handover.ErrNotOwner) {
-		return errWrongOwner
-	} else if err != nil {
-		return err
+	if o := a.Owner; o != nil {
+		if err := handover.CheckOwner(ctx, dir, o.Username, o.Password, o.Code, time.Now()); errors.Is(err, handover.ErrNotOwner) {
+			return errWrongOwner
+		} else if err != nil {
+			return err
+		}
 	}
 	say("Taking over from %s, as it was at %s", old.Name, info.Made.Local().Format("Mon 2 Jan 15:04"))
 	note := handover.Note{From: old.Name, To: self.Name, At: time.Now(), Promoted: info.Made, Old: old.ID}
@@ -216,6 +225,15 @@ func promoteWith(ctx context.Context, lab config.Lab, labPath string, st *store.
 	if err := labnet.Promote(stateDir, self.ID, staged2.Name, epoch); err != nil {
 		return err
 	}
+	// In the lab's History, which came with its state, and to its Owners.
+	var by *store.User
+	what := self.Name + " from " + old.Name
+	if a.Owner != nil {
+		by, _ = st.UserByUsername(ctx, strings.TrimSpace(a.Owner.Username))
+	} else {
+		what += " via command line"
+	}
+	st.Audit(ctx, by, attention.AuditTookOver, what)
 	say("%s runs the lab now (epoch %d). The other servers will find it by themselves within about 20 minutes", self.Name, epoch)
 	return nil
 }

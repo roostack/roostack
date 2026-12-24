@@ -130,7 +130,7 @@ func (p *pagePromoter) try(ctx context.Context, req web.PromoteRequest) (tried b
 		return false, usererr.New("Too many wrong tries: wait an hour, then try again.")
 	}
 	err = promoteWith(context.WithoutCancel(ctx), p.lab, p.labPath, p.st, promoteAnswers{RecoveryKey: req.RecoveryKey,
-		Username: req.Username, Password: req.Password, Code: req.Code}, func(format string, args ...any) {
+		Owner: &ownerSignIn{Username: req.Username, Password: req.Password, Code: req.Code}}, func(format string, args ...any) {
 		p.log.Info(fmt.Sprintf(format, args...))
 	})
 	if errors.Is(err, errWrongOwner) {

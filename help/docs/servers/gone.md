@@ -100,6 +100,20 @@ both run the lab.
     controller for 10 minutes tries each of the lab's other servers, and
     follows only one whose certificate the lab's authority signed for a
     newer epoch. The new controller also marks the old one's backups, so
-    that it stands down at its next backup if it can reach them. The same
-    is `sudo roostack controller promote` on the server.
+    that it stands down at its next backup if it can reach them. History
+    says who took over, or that it was done on the command line.
 
+### If nobody can sign in { #nobody-can-sign-in }
+
+On the server's command line, the recovery key alone is enough, such as
+after a fire that took an Owner's phone too, or when you're helping a family
+that has only the printed key. Open a terminal on the server you want to run
+the lab from, with a keyboard and screen or over SSH, and run:
+
+```bash
+sudo roostack controller promote
+```
+
+Once that server runs the lab, the command will list the lab's Owners and
+how to reset their password and two-factor, so that you can sign in as one
+of them.

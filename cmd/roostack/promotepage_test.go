@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"strings"
@@ -10,10 +11,12 @@ import (
 	"time"
 
 	"roostack.cloud/roostack/authkit"
+	"roostack.cloud/roostack/internal/attention"
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/handover"
 	"roostack.cloud/roostack/internal/labnet"
 	"roostack.cloud/roostack/internal/node"
+	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/store/storetest"
 	"roostack.cloud/roostack/internal/web"
@@ -52,13 +55,25 @@ func newPromoter(t *testing.T) (*pagePromoter, lines) {
 	if _, err := st.CreateUser(ctx, store.User{Username: "alice", PasswordHash: hash, Role: "owner"}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := labnet.LoadOrCreateCA(labnet.CADir(old.Paths.StateDir), "Home"); err != nil {
+		t.Fatal(err)
+	}
+	lab, labFile := newLab()
+	self, err := nodeid.LoadOrCreate(lab.Paths.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pi := store.Server{ID: self.ID, Name: "pi", PublicKey: "kpi", Addr: "100.96.0.2"}
+	st.AddJoinCode(ctx, store.JoinCode{TokenHash: "pi", Addr: pi.Addr, PublicKey: pi.PublicKey, Expires: time.Now().Add(time.Hour)})
+	if _, err := st.Join(ctx, "pi", pi, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	sealed, sum, err := handover.MakeReplica(ctx, handover.Source{Paths: old.Paths, LabFile: oldFile, Store: st, Secrets: noSecrets{},
 		Self: "n-0000000001", Old: store.Server{ID: "n-0000000001", Name: "nuc", Addr: "100.96.0.1", PublicKey: "knuc"}}, "the recovery key")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	lab, labFile := newLab()
 	local := &node.Local{Lab: lab}
 	if err := local.SaveReplica(ctx, node.ReplicaInfo{Made: time.Now(), Sum: sum, Controller: "n-0000000001"}, bytes.NewReader(sealed)); err != nil {
 		t.Fatal(err)
@@ -143,5 +158,44 @@ func TestPromoteTurns(t *testing.T) {
 	case p.turn <- struct{}{}:
 	case <-time.After(5 * time.Second):
 		t.Error("a wrong try's pause holds up the next")
+	}
+}
+
+// On the command line the recovery key alone is enough, and the lab's
+// History says that's where it was done. The page still needs an Owner's
+// sign-in, whatever is left out.
+func TestPromoteFromCommandLine(t *testing.T) {
+	ctx := context.Background()
+	p, _ := newPromoter(t)
+	if err := p.Promote(ctx, web.PromoteRequest{RecoveryKey: "the recovery key"}); err == nil {
+		t.Fatal("the page took over with no sign-in")
+	}
+	var said []string
+	say := func(format string, args ...any) { said = append(said, fmt.Sprintf(format, args...)) }
+	if err := promoteWith(ctx, p.lab, p.labPath, p.st, promoteAnswers{RecoveryKey: "nonsense"}, say); err == nil {
+		t.Fatal("took over with the wrong recovery key")
+	}
+	if err := promoteWith(ctx, p.lab, p.labPath, p.st, promoteAnswers{RecoveryKey: "the recovery key"}, say); err != nil {
+		t.Fatal(err)
+	}
+	if m, _, err := labnet.LoadMembership(p.lab.Paths.StateDir); err != nil || m.Role == config.RoleNode {
+		t.Errorf("still a node: %+v %v", m, err)
+	}
+	entries, err := p.st.RecentAudit(ctx, 1)
+	if err != nil || len(entries) != 1 || entries[0].Action != attention.AuditTookOver || entries[0].Username != "system" ||
+		!strings.HasSuffix(entries[0].Detail, " from nuc via command line") {
+		t.Errorf("History: %+v %v", entries, err)
+	}
+}
+
+// From the page, History names the Owner who signed in.
+func TestPromoteFromPage(t *testing.T) {
+	ctx := context.Background()
+	p, _ := newPromoter(t)
+	if err := p.Promote(ctx, web.PromoteRequest{RecoveryKey: "the recovery key", Username: "alice", Password: "a long password"}); err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := p.st.RecentAudit(ctx, 1); len(entries) != 1 || entries[0].Username != "alice" || !strings.HasSuffix(entries[0].Detail, " from nuc") {
+		t.Errorf("History: %+v", entries)
 	}
 }

@@ -155,6 +155,10 @@ func TestSecurityEvents(t *testing.T) {
 		{store.AuditEntry{Action: "user role", Username: "sam", Detail: "kim → member", At: at}, "", "", ""},
 		{store.AuditEntry{Action: AuditGuestJoined, Username: "system", Detail: "Jones lab", At: at},
 			"", "Another lab started storing its backups here: Jones lab (5 October at 09:30).", ""},
+		{store.AuditEntry{Action: AuditTookOver, Username: "system", Detail: "pi from nuc via command line", At: at},
+			"", "pi took over running the lab from nuc. This was done from the server's command line (5 October at 09:30).", ""},
+		{store.AuditEntry{Action: AuditTookOver, Username: "alice", Detail: "pi from nuc", At: at},
+			"", "pi took over running the lab from nuc. This was done by alice (5 October at 09:30).", ""},
 		{store.AuditEntry{Action: AuditPublicPaused, Username: "sam", Detail: "services built with php", At: at},
 			"", "Public access to services built with php was paused by sam (5 October at 09:30). Visitors from the internet are seeing a page " +
 				"saying it's closed. It still works at home.", ""},

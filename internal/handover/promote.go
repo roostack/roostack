@@ -21,9 +21,9 @@ import (
 // Promotion (SPEC.md §10.1; docs/CONTROLLER-HANDOVER-PLAN.md, "Promotion,
 // afterwards"; the maintainer's choices of 2026-12-06): the controller is
 // gone for good, and the Owner runs the lab from another server, from its
-// replica. The recovery key opens the replica (StageReplica), an Owner's
-// username, password, and code are checked against the people in it
-// (CheckOwner), the lab's state is changed as a hand-over's bundle would
+// replica. The recovery key opens the replica (StageReplica), on the
+// server's own page an Owner's username, password, and code are checked
+// against the people in it (CheckOwner), the lab's state is changed as a hand-over's bundle would
 // have been, with the dead controller as one of the lab's servers
 // (PreparePromotion), and Install puts it in place. The caller then makes
 // this server the controller in the next epoch (labnet.Promote) and

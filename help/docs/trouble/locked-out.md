@@ -34,6 +34,11 @@ sudo roostack user reset-2fa <your username>
 
 Sign in with your password, and set two-factor up again with your new phone.
 
+**If the server that ran your lab is gone too**, such as after a fire or a
+theft, and you have another server, you can run the lab from that one with
+only your recovery key: see [If nobody can sign
+in](../servers/gone.md#nobody-can-sign-in).
+
 ## The sign-in page won't open
 
 If your lab uses [single sign-on](../services/single-sign-on.md),
