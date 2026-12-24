@@ -91,7 +91,7 @@ doesn't understand.
 
 ## The workflow — as built (2026-10-28), in roostack/services
 
-`.github/workflows/updates.yml`, hourly (and by hand): it gets the release
+`.github/workflows/updates.yml`, every 6 hours (and by hand): it gets the release
 named by the binary variables (as Publish and Watch do), runs
 `roostack registry updates -write`, and `.github/open-updates.sh` opens a
 pull request for each update from its own branch,
@@ -209,7 +209,7 @@ version, so nothing is looked up. A lookup that fails says so
 ## Stuck updates — as built (2026-11-19), the maintainer's request
 
 Nothing said when an update stopped: Uptime Kuma 2.5.12, a patch, failed
-its test on 2026-11-17 and sat there. Every hour, after opening pull
+its test on 2026-11-17 and sat there. Every 6 hours, after opening pull
 requests, the Updates workflow runs `.github/stuck-updates.sh notify`: an
 update whose test failed, or one that has waited for a person for more
 than three days, is pushed once to the maintainers' phones through ntfy

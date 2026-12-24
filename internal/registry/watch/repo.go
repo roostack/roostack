@@ -47,6 +47,12 @@ type Repo struct {
 	// advisory IDs they're about (from cves and the link), so nothing is
 	// drafted twice.
 	Advisories map[string][]string
+	// Affects are the packages each of those advisories affects, and
+	// Exploited those that say the problem is being used in attacks.
+	Affects   map[string][]string
+	Exploited map[string]bool
+	// Parts are the parts of apps that visitors' requests reach (parts.go).
+	Parts []Part
 	// BOMs are the package URLs, with versions, in each package version's
 	// bills of materials ("ntfy 2.31.1-roostack.1"), and Bills the bills
 	// themselves, one for each image (bom.go).
@@ -68,9 +74,12 @@ func GitHubRepo(source string) string {
 
 // ReadRepo reads a registry repository checkout.
 func ReadRepo(dir string) (*Repo, error) {
-	r := &Repo{Dir: dir, Advisories: map[string][]string{}, BOMs: map[string][]string{}, Bills: map[string][]BOM{}}
+	r := &Repo{Dir: dir, Advisories: map[string][]string{}, Affects: map[string][]string{}, Exploited: map[string]bool{}, BOMs: map[string][]string{}, Bills: map[string][]BOM{}}
 	var err error
 	if r.BuiltWith, err = registry.ReadBuiltWith(dir); err != nil {
+		return nil, err
+	}
+	if r.Parts, err = readParts(dir); err != nil {
 		return nil, err
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "packages"))
@@ -125,8 +134,10 @@ func (r *Repo) readAdvisories() error {
 			return err
 		}
 		var a struct {
-			CVEs []string `yaml:"cves"`
-			Link string   `yaml:"link"`
+			CVEs      []string       `yaml:"cves"`
+			Link      string         `yaml:"link"`
+			Exploited bool           `yaml:"exploited"`
+			Affects   map[string]any `yaml:"affects"`
 		}
 		if err := yaml.Unmarshal(data, &a); err != nil {
 			return fmt.Errorf("%s: %w", f, err)
@@ -135,7 +146,9 @@ func (r *Repo) readAdvisories() error {
 		if id := idInLink(a.Link); id != "" {
 			about = append(about, id)
 		}
-		r.Advisories[strings.TrimSuffix(filepath.Base(f), ".yaml")] = about
+		id := strings.TrimSuffix(filepath.Base(f), ".yaml")
+		r.Advisories[id], r.Exploited[id] = about, a.Exploited
+		r.Affects[id] = slices.Sorted(mapKeys(a.Affects))
 	}
 	return nil
 }
@@ -159,8 +172,19 @@ func (r *Repo) Published(ids ...string) bool {
 	return false
 }
 
+// PublishedFor says whether an advisory about any of ids that affects a
+// package is published.
+func (r *Repo) PublishedFor(pkg string, ids ...string) bool {
+	for adv, about := range r.Advisories {
+		if slices.Contains(r.Affects[adv], pkg) && slices.ContainsFunc(ids, func(id string) bool { return id != "" && slices.Contains(about, id) }) {
+			return true
+		}
+	}
+	return false
+}
+
 // NextID is the next free advisory ID in a year (2026-0007), counting the
-// published ones and those taken already in this run.
+// published ones and those taken: in this run, or by drafts not merged.
 func (r *Repo) NextID(year int, taken []string) string {
 	n := 0
 	for _, id := range append(slices.Collect(mapKeys(r.Advisories)), taken...) {

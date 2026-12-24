@@ -1,7 +1,7 @@
 # The registry's watcher
 
-`roostack registry watch` reads free sources of security problems every
-hour in the service registry's CI. It matches them to the registry's
+`roostack registry watch` reads free sources of security problems every 6
+hours in the service registry's CI. It matches them to the registry's
 packages and drafts advisories for a maintainer to approve
 (docs/RED-BUTTON-PLAN.md §10.1, SPEC.md §6.16 "phase 4"). It never
 publishes anything: a draft is a pull request, and merging it is the
@@ -39,87 +39,142 @@ older versions on the same major line (a release fixes its own line:
 serious each problem is. The update bot reads the same notes to say what
 an update fixes (REGISTRY-UPDATES.md, "Security fixes").
 
-## What it does with them
+## What is drafted
 
-- **A strong match** (a registry version is affected exactly, and it's
-  critical in Roostack's meaning or being used in attacks) is written into
-  `advisories/<YYYY-NNNN>.yaml` with a comment saying it's a draft, and
-  the summary gives its pull request's branch, title and text. When it's
-  critical and being used in attacks it's **urgent**, and the CI sends a
-  push notification through ntfy.
-- **A weaker match** waits in `watch/state.json` for the weekly digest,
-  which `-digest` writes as markdown and then clears (below).
+A draft asks a person to stop what they're doing, so the watcher writes one
+only for a problem that Owners should hear of before the app's next update.
+A problem must affect a version the registry has, exactly, and meet one of
+three rules (`rules.go`):
+
+- **own:** the app's own advisory, critical in Roostack's meaning (anyone on
+  the network can use it, without an account or anyone's help, and it
+  reaches data or the system).
+- **exploited:** it's being used in attacks, wherever in the image it is: it's
+  on CISA's list, or CrowdSec has a virtual-patch rule for it.
+- **soon:** attacks are likely very soon. Anyone on the network can use it
+  without an account or anyone's help, and it lets them run code (its CVSS
+  vector has both confidentiality and integrity high) or read data with
+  nothing else needed (confidentiality high and attack complexity low). As
+  well as that, one of these is true:
+  - it's in **a part that visitors reach** before signing in, and it was
+    published in the last 30 days;
+  - it's in such a part, however old it is, and there's **a sign**: EPSS gives
+    it a 10% chance or more of being exploited in the next 30 days, or an
+    exploit is public (its record links to one, or its CVSS 4 vector says so);
+  - it's in any other library, it was published in the last 30 days, and
+    there's a sign.
+
+**The parts that visitors reach** are the registry's own list,
+`watch/parts.yaml`: languages' runtimes, web servers, web frameworks, and
+sign-in libraries. A runtime counts only in packages whose `built_with:`
+names it, since many images carry a second Node.js or Go program that no
+visitor reaches. OSV knows nothing about PHP, nginx, or Node.js by the
+package URLs that Syft gives them, so the list also says what to ask OSV
+about instead (Bitnami's records). A new part needs only a line there, not a
+Roostack release.
+
+**Why a new problem in such a part needs no sign:** there isn't one yet on the
+day that matters. PHP's CVE-2026-109618 had an EPSS score of 5% on its first
+day and 12% on its second, and was on CISA's list on its fifth. The 30 days
+allow for a record that reaches OSV late (Django's GHSA-c7wh took ten days)
+and for a package added with an old version.
+
+**What isn't drafted:** any other problem in a library inside an image. Only
+the app's project can update it, the update bot will propose the new image
+when it does, and nobody is asked to read it. The watcher remembers it
+(`known` in its state) and drafts it if it's used in attacks later, if its
+EPSS score rises past 10% while it meets the rest of a rule, or if another
+package turns out to have it.
+
+**Tried on the registry's history** (each day from 2026-10-29 to 2026-12-24,
+with that day's packages, lists, and EPSS scores): 45 drafts, 8 of them on the
+first day, instead of the 73 pull requests that drafting every critical match
+had opened. By rule, that's 11 by **own**, 13 by **exploited**, and 21 by
+**soon**. Six of the 15 drafts that were merged had mattered, and all six are
+among the 45; the other nine were about certifi and Pillow. From 2026-10-20,
+the rules drafted PHP's problem of that week on the day it was published, and
+the Brotli decoder's in Node.js four days before CISA listed it.
+
+## What a draft is
+
+- **One problem is one draft,** whichever packages it affects: records that
+  share an ID are one problem (OSV's, Debian's, and Bitnami's of one CVE), and
+  problems found in the same run in one part, or in one library when they're
+  being used in attacks, are drafted together, as one release will fix them.
+- It's written into `advisories/<YYYY-NNNN>.yaml` with a comment saying that
+  it's a draft, and the summary gives its pull request's branch, title, and
+  text, which starts with why it can't wait. The branch is named after the
+  problem (`watch/CVE-2026-109618`), so a draft that someone closed isn't
+  opened again. Its number is never used again either.
+- When it's critical and being used in attacks it's **urgent**, and the CI
+  sends a push notification through ntfy.
 - **Severity** is suggested from the CVSS vector: critical only when
   anyone on the network can use it without an account or anyone's help,
   and it reaches data or the system. The maintainer checks it against how
   Roostack runs the app (its private paths stay private).
-- **Nothing twice:** `watch/state.json` keeps every problem handled, by
-  each of its IDs, and published advisories are matched by their CVEs
-  and link. The first run looks back 30 days (`-since`), and later runs
-  look back to the run before.
+- **Nothing twice:** the state keeps every problem handled, by each of its
+  IDs, with the packages it was drafted for, and published advisories are
+  matched by their CVEs and link. The first run looks back 30 days (`-since`)
+  for the apps' own advisories, and later runs look back to the run before.
 
-## The digest — as built (2026-11-19), the maintainer's request
+## The digest
 
-The digests of 2026-11-09 and 2026-11-16 stayed open with nothing done:
-the second had 439 matches, most needing nothing, such as problems the
-registry's newest versions had fixed since, and DoS bugs in libraries deep
-inside images. Now `-digest` reads the registry as it is that Monday and
-sorts each match (`digest.go`):
+What needs a person's decision and can't be drafted waits in the state's
+`pending` for the digest (`digest.go`):
 
-- **Needs a decision**, listed: the registry's newest version is still
-  affected, or isn't known to be fixed. One entry for each problem, with a
-  line for each package it concerns, giving the newest affected version and
-  how many older ones.
-- **Already fixed in the registry's newest version**, collapsed: the
-  newest version is outside the advisory's ranges (kept with each match
-  since, as `ranges`), past its fixed version, or its image's bill of
-  materials no longer has the library version (`purl`). Labs that update
-  get the fix.
-- **In the background**, collapsed: a library inside an app's image (a
-  base system's package, or one the app uses), neither critical nor being
-  used in attacks. Only the app's project can update it, and the update
-  bot proposes its new image when it does.
+- an app's own advisory that's rated high, or that doesn't say which versions
+  it affects;
+- an advisory about one of Roostack's own parts, since a person decides which
+  Roostack releases it affects;
+- a problem being used in attacks that's matched only by a product's name,
+  or one whose published advisory doesn't say that it's being used in attacks.
 
-Critical problems and those being used in attacks are always listed,
-wherever they come from. Rebuilt this way, the digest of 2026-11-16 had
-26 problems to decide (21 of them in Kan's image), 103 fixed since and
-235 in the background.
+Libraries inside images, and their base systems' packages, are never in it.
+An entry leaves it once an advisory about it is published or the registry's
+newest version isn't affected any more.
 
-**A mis-paired library, fixed (2026-11-19):** one OSV problem in several
-packages' images was given the library version of whichever image was
-read last, so an entry's title ("… (in node-forge 1.4.0)") and its "from
-OSV, for …" could name another package's library: 46 of the 154 OSV
-entries in the digest of 2026-11-09 named a version their package didn't
-carry. Each match now names its own image's library (`purl`), and a match
-still waiting from before isn't taken as fixed when its affected versions'
-bills of materials don't have its library. Its end lists the update bot's pull requests that
-are stuck (REGISTRY-UPDATES.md, "Stuck updates"), and `fit-digest.sh`
-keeps the collapsed sections whole when it cuts. Considered: leaving out
-the fixed and background matches altogether (they'd be invisible, and one
-might still deserve an advisory for labs on older versions).
+It's **one issue**, labelled `security-digest`, that's rewritten each Monday
+(`.github/watch-digest.sh` in the registry), with a comment that links what's
+new, since GitHub tells nobody about an edit. **Closing it says that what it
+lists needs nothing**: it opens again only for something it didn't list, and
+it closes by itself when nothing is left. A problem in it that's being used in
+attacks, or is critical in one of Roostack's own parts, doesn't wait for
+Monday: the issue is rewritten at once, and the maintainers' phones hear of it
+(`tell` in the run's summary). It ends with the update bot's pull requests
+that are stuck (REGISTRY-UPDATES.md, "Stuck updates").
+
+Considered: a new issue each week (they stayed open, each repeating the one
+before), and listing libraries in a collapsed section (hundreds of entries
+that nobody could act on).
 
 ## The workflow in roostack/services
 
-The registry runs it with `.github/workflows/watch.yml` (on the branch
-`watch-workflow` in the maintainer's checkout, 2026-10-23, not pushed
-yet). Every hour it runs the watcher, opens a pull request for each draft
-from its own branch (`watch/<id>`), and pushes an urgent one to ntfy;
-each Monday it opens the digest as an issue instead. Then it commits
-`watch/state.json` to `main`. An issue holds at most 65,536 characters,
-so the registry's `tools/fit-digest.sh` keeps as many matches as fit and
-links the state from before the digest for the rest (since 2026-11-04:
-the digest of 2026-11-02 had 2,888 matches, and its issue was refused).
-Its header says how to set it up:
+`.github/workflows/watch.yml` runs every 6 hours, on Mondays for the digest,
+and by hand (**Run workflow**, choosing the watcher or the digest). Every 6
+hours, it runs the watcher, opens a pull request for each draft, and pushes an
+urgent one to ntfy. Considered: every hour, which found nothing sooner that
+mattered, as the sources themselves take hours or days.
+
+**The state** is `watch/state.json` on a branch of its own, `state`, which
+holds nothing else, so the watcher's commits aren't among `main`'s
+(`.github/watch-state.sh`). The first run finds no branch: it starts from
+`main`'s copy if there's one, or from nothing, and makes the branch. If GitHub
+can't be asked, the run fails rather than start from nothing. The state is kept
+when something in it other than the time changes, or once a day.
+
+An issue holds at most 65,536 characters, so the registry's
+`tools/fit-digest.sh` keeps as many entries as fit and links the state for the
+rest. The workflow's header says how to set it up:
 
 - the variables `ROOSTACK_BINARY_URL` and `ROOSTACK_BINARY_SHA256`, as for
-  Publish, naming a Roostack release that has `roostack registry watch`;
+  Publish, naming a Roostack release newer than 0.2.0 (`-decided`, and the
+  rules above);
 - the secret `NTFY_URL`, the maintainers' topic, such as
   `https://ntfy.sh/<a long random name>`;
 - the secret `WATCH_TOKEN`: a fine-grained token for the repository with
   contents, pull requests and issues write. Pull requests opened with the
   workflow's own token don't start other workflows, so without it
-  Publish's checks won't run on the drafts;
-- `main` accepting the state's commit from that token.
+  Publish's checks won't run on the drafts.
 
 ## Bills of materials
 

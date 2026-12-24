@@ -717,9 +717,9 @@ it. The report says only "paused since …, N services".
 
 **Built (2026-10-23):** `roostack registry watch`, reading GitHub's
 advisories, CISA's list, CrowdSec's rules, EPSS and OSV (for bills of
-materials), drafting strong matches and keeping weaker ones for a weekly
-digest; SPEC §6.16 "phase 4" has what it does, and
-[docs/REGISTRY-WATCH.md](REGISTRY-WATCH.md) the registry's workflow. Not
+materials); [docs/REGISTRY-WATCH.md](REGISTRY-WATCH.md) has what it drafts
+now, which is less than §10.1.3 proposed, its digest, and the registry's
+workflow, and SPEC §6.16 "phase 4" how it's built. Not
 yet: VulnCheck, oss-security, Syft in the registry's CI, the AI pass.
 
 Advisories only help if someone writes them within hours of a zero-day.

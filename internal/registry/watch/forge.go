@@ -149,8 +149,8 @@ func sameLine(a, b string) bool {
 
 // fromForge are the releases on a package's Forgejo host since the cutoff
 // whose notes list security fixes, as findings: the registry's versions on
-// the same line before each are affected. They're weak, as the notes don't
-// say how serious each problem is.
+// the same line before each are affected. They're for the digest, as the
+// notes don't say how serious each problem is.
 func (w *Watcher) fromForge(ctx context.Context, p *Package, host, repo string, cutoff time.Time, note func(string, ...any)) []Finding {
 	releases, err := w.Feeds.ForgeReleases(ctx, host, repo)
 	if err != nil {
@@ -174,8 +174,8 @@ func (w *Watcher) fromForge(ctx context.Context, p *Package, host, repo string, 
 		}
 		ver := strings.TrimPrefix(r.Tag, "v")
 		f := Finding{ID: id, Source: "the release notes on " + host, Link: r.URL, Package: p.Name, FixedUpstream: ">= " + ver, Found: w.Now(),
-			Title: oneLine(fmt.Sprintf("%s %s fixes %s: %s", p.Title, ver, plural(len(fixes), "security problem", "security problems"), fixes[0]), maxTitle),
-			Weak:  "its release notes list security fixes but don't say how serious they are: read them"}
+			Title:   oneLine(fmt.Sprintf("%s %s fixes %s: %s", p.Title, ver, plural(len(fixes), "security problem", "security problems"), fixes[0]), maxTitle),
+			Unclear: true, Weak: "its release notes list security fixes but don't say how serious they are: read them"}
 		for _, v := range p.Versions {
 			up := Upstream(v)
 			switch {
