@@ -29,8 +29,8 @@ Test only with your own account and your own labs. Don't read, change or delete 
 
 ## Supported versions
 
-Roostack hasn't had a release yet. Once it has, fixes will go into the latest release series (SPEC.md §7.2). Roostack Cloud is a service, so it's always the current version.
+Roostack is in early development. It works, but expect rough edges, and keep another copy of anything you can't lose. Fixes go into the latest release series (SPEC.md §7.2). Roostack Cloud is a service, so it's always the current version.
 
 ## Earlier reviews
 
-Before the first release, Roostack and Roostack Cloud had a security review in October 2026: the root boundary, network trust, restore integrity and a set of smaller fixes. The decisions behind the fixes made in Roostack are in [SPEC.md](SPEC.md), and the fixes themselves are in git's history.
+Before 0.1.0, Roostack and Roostack Cloud had a security review in October 2026: the root boundary, network trust, restore integrity and a set of smaller fixes. The decisions behind the fixes made in Roostack are in [SPEC.md](SPEC.md), and the fixes themselves are in git's history.

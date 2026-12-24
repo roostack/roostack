@@ -73,5 +73,5 @@ technical users**.
 
 !!! info "Roostack is in early development"
 
-    Nothing is ready for real use yet, and this help is being written
-    alongside it. Pages marked *still to be written* are coming.
+    It works, but expect rough edges, and keep another copy of anything you
+    can't lose.
