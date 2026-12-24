@@ -75,7 +75,8 @@ func (m *Manager) MonitorChecks(ctx context.Context) []monitor.Check {
 				Key: "service:" + name + ":" + rm.Route, Kind: monitor.KindService, Name: s.Title(), Address: rm.Host,
 				Service: name, Server: st.Server,
 				URL: "https://" + rm.Host + rm.Path, Dial: dial, Statuses: rm.Statuses, Behind: m.behindSignIn(lab, s),
-				Paused: paused, Alert: true, Public: rm.Public, Roots: roots,
+				BadRequestDown: s.Instance.Existing != nil,
+				Paused:         paused, Alert: true, Public: rm.Public, Roots: roots,
 				PublicPaused: rm.Public && generate.Paused(lab, s.Package, s.Instance),
 			})
 		}

@@ -164,6 +164,34 @@ func TestExistingCheck(t *testing.T) {
 	wantAll(t, "a mistake", check("nas"), "notice-error")
 }
 
+func TestHomeAssistant(t *testing.T) {
+	h, fm := existingHarness(t, nil)
+	_, body := h.get("/catalog")
+	wantAll(t, "the catalogue", body, `href="/catalog/home-assistant"`, `data-categories="home"`)
+	wantNone(t, "the catalogue", body, "/install/home-assistant")
+	_, body = h.get("/catalog/home-assistant")
+	wantAll(t, "its page", body, "I already have it", `href="/catalog/existing?for=home-assistant"`, `href="/help/services/home-assistant/"`)
+	_, body = h.get("/catalog/existing?for=home-assistant")
+	wantAll(t, "its form", body, "Connect Home Assistant", `name="for" value="home-assistant"`, `value="Home Assistant"`, `value="home"`, "turn on automatic backups in Home Assistant")
+	wantNone(t, "its form", body, "Ask for the lab's sign-in first")
+
+	check := func(c node.ExistingCheck) string {
+		t.Helper()
+		fm.existingCheck = c
+		_, body := h.post("/catalog/existing/check", url.Values{"for": {"home-assistant"}, "address": {"http://192.168.1.50"}, "host": {"n-0123456789"}}, h.srv.URL)
+		return body
+	}
+	found := node.ExistingCheck{Answered: true, Title: "Home Assistant", HomeAssistant: true, From: "192.168.1.10"}
+	wantAll(t, "trusted", check(found), "it's accepting visitors from your lab")
+	found.RefusesProxy = true
+	wantAll(t, "not trusted", check(found), "it's refusing visitors from your lab", "<code>192.168.1.10</code>", "within 5 minutes")
+	wantAll(t, "something else", check(node.ExistingCheck{Answered: true, Title: "Router"}), "doesn't look like Home Assistant", "a page called “Router”")
+
+	// A mistake shows Home Assistant's form again.
+	_, body = h.post("/catalog/existing", url.Values{"for": {"home-assistant"}, "title": {"Home Assistant"}, "address": {"http://192.168.1.50"}, "subdomain": {"taken"}}, h.srv.URL)
+	wantAll(t, "the form again", body, "already using that address", "Connect Home Assistant")
+}
+
 func TestExistingPage(t *testing.T) {
 	h, fm := existingHarness(t, nil)
 	code, body := h.get("/services/existing-nas")
@@ -274,12 +302,12 @@ func TestExistingPageStates(t *testing.T) {
 
 func TestExistingOwnersOnly(t *testing.T) {
 	h, _ := loggedIn(t, auth.RoleAdmin)
-	for _, path := range []string{"/catalog/existing", "/services/existing-nas/existing"} {
+	for _, path := range []string{"/catalog/existing", "/catalog/home-assistant", "/services/existing-nas/existing"} {
 		if code, _ := h.get(path); code != http.StatusForbidden {
 			t.Errorf("%s for an admin: %d", path, code)
 		}
 	}
-	if _, body := h.get("/catalog"); strings.Contains(body, "/catalog/existing") {
+	if _, body := h.get("/catalog"); strings.Contains(body, "/catalog/existing") || strings.Contains(body, "/catalog/home-assistant") {
 		t.Error("the catalogue offers it to an admin")
 	}
 }

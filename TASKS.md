@@ -218,7 +218,10 @@ Packages go to the registry (`roostack/services`), each checked with `roostack v
   - [x] Making a port public in the UI (the Owner's), and a name of its own for a service with no web address, with a public DNS record (SPEC §8.1, "Public ports")
   - [x] Roostack Cloud's relay: decided 2026-12-20 (the maintainer) that it won't carry service ports, only web addresses and the lab's VPN (SPEC §10.5; Cloud's DESIGN §5 keeps the set-aside design). RustDesk from outside the home is through port forwarding or a cloud server in the lab
   - [x] While the lab is relayed, a public port's card says it needs port forwarding or a cloud server in the lab, since the relay won't carry it (SPEC §8.1, §10.5; 2026-12-20)
-- [ ] **Home Assistant** (a session): finding devices on the home network (host networking, or what's needed instead), within the package policy
+- [ ] **Home Assistant** (docs/HOME-ASSISTANT-PLAN.md; the maintainer chose every recommendation, 2026-12-25)
+  - [x] Stage 1: guided set-up for one on a device of its own, and a check that it trusts the server (SPEC §8.6). Built 2026-12-25
+  - [ ] Stage 2: Home Assistant OS in a virtual machine Roostack sets up and backs up. A prototype first, on a real mini PC with a real Zigbee stick, and with apps installed during a backup
+  - [ ] Stage 3: reaching services on the same server, a warning when a public one is out of date, moving it to another server, and ARM
 - [ ] **Monitoring** (design locked 2026-10-19, built the same day, SPEC §6.15): Roostack's own checks every minute from the controller, history in SQLite, alerts through "needs attention" and the notifier, a public status page Roostack writes. Gatus was tried on VM3 and set aside (SPEC)
   - [ ] Wording: the Owner doesn't like it yet (the status page's subtitle, the uptime card); revisit with them before or while building the pages
   - [ ] Check on a lab with a real address (ASSUMPTIONS U4): a real certificate, the status page through an edge and Roostack Cloud's relay, its DNS record

@@ -1,0 +1,33 @@
+{{define "title"}}Home Assistant{{end}}
+{{define "content"}}
+{{/* Home Assistant (docs/HOME-ASSISTANT-PLAN.md, stage 1): Roostack
+     doesn't run it, so this says how to have it in the lab. */}}
+<div class="page-head">
+  <div class="page-head-title">
+    {{logo "" "home"}}
+    <div>
+      <h1>Home Assistant</h1>
+      <p class="lede">Control lights, heating, sensors, and more, without each maker's cloud</p>
+    </div>
+  </div>
+</div>
+<p>Home Assistant finds devices by listening to your home network, so it needs a place of its own there. Roostack doesn't run it, but can give it a web address in your lab.</p>
+<div class="address-choices">
+  <section class="address-choice">
+    <div class="address-choice-title">I need to set it up</div>
+    <p>Run it on a device of its own: a Home Assistant Green, a Raspberry Pi, or a spare mini PC. Your home will keep working while your lab's server is off.</p>
+    <p class="hint">You'll update it and back it up in Home Assistant.</p>
+    <a class="button" href="/help/services/home-assistant/" target="_blank" rel="noopener">Show me how{{template "new-window"}}</a>
+  </section>
+  <section class="address-choice">
+    <div class="address-choice-title">I already have it</div>
+    <p>Give the Home Assistant you're running a web address in your lab, with a certificate.</p>
+    <a class="button" href="/catalog/existing?for=home-assistant">Connect it</a>
+  </section>
+</div>
+<details class="technical"><summary>Why isn't it installed like other services?</summary>
+  <p>Roostack's services run in containers on private networks, where Home Assistant couldn't hear your devices. Giving its container the server's own network would let it reach every other service without going through the lab's sign-in. The container version has no Home Assistant apps either, which Matter, Thread, and Z-Wave are set up with.</p></details>
+{{end}}
+
+{{define "page-help"}}{{help "services/home-assistant" "Home Assistant"}}{{end}}
+{{define "crumbs"}}<a href="/services">Services</a><a href="/catalog">Add a service</a><strong aria-current="page">Home Assistant</strong>{{end}}

@@ -98,7 +98,17 @@ func (s *Server) catalogPage(w http.ResponseWriter, r *http.Request) {
 			s.Log.Warn("reading the service registry's index", "err", err)
 		}
 	}
-	data["Items"], data["Categories"] = catalogItems(items, listing)
+	guided := false
+	if auth.Can(u.Role, auth.ManageHost) {
+		items, guided = withHomeAssistant(items, listing)
+	}
+	offers, categories := catalogItems(items, listing)
+	for i := range offers {
+		if guided && offers[i].Name == homeAssistant {
+			offers[i].SetUp = "/catalog/home-assistant"
+		}
+	}
+	data["Items"], data["Categories"] = offers, categories
 	// Installed packages with a newer version: the service page has the
 	// update (SPEC.md §7.1), by package.
 	updates := map[string]*manager.Update{}
@@ -146,6 +156,9 @@ type catalogItem struct {
 	// NeedsRoostack is the Roostack release it needs, when it can't be
 	// installed on this one: it's listed, but not offered.
 	NeedsRoostack string
+	// SetUp is the page that says how to set it up, for one that isn't a
+	// package (Home Assistant).
+	SetUp string
 	// IconURL is its logo's; DrawnIcon the icon shown without one.
 	IconURL, DrawnIcon string
 	// CategoryKeys (space-separated) and Search (lower case) are for the

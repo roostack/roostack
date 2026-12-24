@@ -27,6 +27,10 @@ What's new:
   [move a service from Docker Compose](services/bring-data.md), Roostack
   will ask for the key the old one encrypted its data with, for apps that
   have one.
+- **Home Assistant.** **Add a service** now has
+  [the steps for running it on a device of its own](services/home-assistant.md)
+  and giving it an address in your lab. Roostack will check that it's ready
+  to accept visitors, and show you what to change if it isn't.
 
 What will change when you update:
 

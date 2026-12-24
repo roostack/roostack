@@ -95,18 +95,16 @@ HTTPS.
 
 ### Home Assistant { #home-assistant }
 
-Home Assistant refuses visitors from a proxy it hasn't been told about. Open
-**Settings → System → Network** and, under **HTTP server**, turn on **Trust
-X-Forwarded-For** and add your server's address on your home network to
-**Trusted proxies**. Versions before 2026.8 have these in
-`configuration.yaml` instead, as `use_x_forwarded_for` and
-`trusted_proxies` under `http:`.
+Home Assistant refuses visitors from a proxy it hasn't been told about.
+**Check** will say so and show what to change, and
+[Home Assistant](home-assistant.md#trust) has the steps.
 
 ## If it stops answering
 
 Its page will say **Not answering**, and Roostack will tell you as it does
 for any service. Check that the service is running and that its address
-hasn't changed. To give Roostack a new address, or to choose another server,
+hasn't changed. If its page says it's **refusing visitors**, see
+[Settings on the service itself](#its-settings). To give Roostack a new address, or to choose another server,
 choose **Change** next to **Where it's running**.
 
 ## Turning it off, or removing it

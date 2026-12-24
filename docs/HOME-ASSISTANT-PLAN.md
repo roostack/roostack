@@ -1,6 +1,6 @@
 # Home Assistant (plan, 2026-12-25)
 
-The maintainer chose every recommendation below on 2026-12-25, so stage 1 comes next. Nothing in this plan is built yet. Mock-ups: [docs/mockups/home-assistant/](mockups/home-assistant/README.md).
+The maintainer chose every recommendation below on 2026-12-25, and stage 1 was built the same day (SPEC §8.6). Stages 2 and 3 aren't built. Mock-ups: [docs/mockups/home-assistant/](mockups/home-assistant/README.md).
 
 ## Recommendation
 
@@ -96,7 +96,7 @@ What the policy does prevent is a service reaching **the server's own loopback**
 
 **Works:** everything, and the home keeps working while the server is off. **Doesn't:** one mini PC for everything, or backups in Roostack's plan.
 
-**A problem today:** I compared Roostack's **Check** for existing services with Home Assistant's code. Check doesn't send `X-Forwarded-For`, but Caddy does, so Check will say it reached Home Assistant and every visitor will then get "400: Bad Request" until the setting is made.
+**A problem before stage 1:** Roostack's **Check** for existing services didn't send `X-Forwarded-For`, but Caddy does, so Check would say it reached Home Assistant and every visitor would then get "400: Bad Request" until the setting is made.
 
 **Security:** good. It's separate from the server, but keeping it up to date is up to the person.
 

@@ -107,7 +107,7 @@ func (n nav) Section() *crumb {
 // (TestNavTabs checks every template).
 func navTab(page string) string {
 	if tab, ok := map[string]string{
-		"home": "home", "pause": "home", "pause-close": "home", "catalog": "services", "existing": "services", "local-add": "services", "local-editor": "services", "install": "services", "remove": "services", "move": "services", "visitors": "services",
+		"home": "home", "pause": "home", "pause-close": "home", "catalog": "services", "existing": "services", "home-assistant": "services", "local-add": "services", "local-editor": "services", "install": "services", "remove": "services", "move": "services", "visitors": "services",
 		"import": "services", "import-folders": "services",
 		"restore": "backups", "recovery-key": "settings", "users": "settings", "dns-takeover": "settings",
 		"twofactor": "settings", "account-appearance": "account",

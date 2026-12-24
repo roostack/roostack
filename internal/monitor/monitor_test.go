@@ -218,6 +218,8 @@ func TestProbeHTTP(t *testing.T) {
 			http.Redirect(w, r, "/elsewhere", http.StatusFound)
 		case "/locked":
 			w.WriteHeader(http.StatusUnauthorized)
+		case "/refuses":
+			w.WriteHeader(http.StatusBadRequest)
 		default:
 			w.WriteHeader(http.StatusBadGateway)
 		}
@@ -239,6 +241,12 @@ func TestProbeHTTP(t *testing.T) {
 	}
 	if r := check("https://example.com/locked", Check{Statuses: []int{200}}); r.Up || r.Err != "it answered 401 Unauthorized" {
 		t.Errorf("401 when only 200 counts: %+v", r)
+	}
+	if r := check("https://example.com/refuses", Check{}); !r.Up || r.Status != 400 {
+		t.Errorf("400 is an answer: %+v", r)
+	}
+	if r := check("https://example.com/refuses", Check{BadRequestDown: true}); r.Up || r.Err != "it answered 400 Bad Request" {
+		t.Errorf("400 from an existing service: %+v", r)
 	}
 	if r := check("https://example.com/nope", Check{}); r.Up || r.Err != "it answered 502 Bad Gateway" {
 		t.Errorf("502: %+v", r)

@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -44,6 +45,13 @@ type ExistingCheck struct {
 	// OtherScheme: something answered, but it speaks the other of http
 	// and https.
 	OtherScheme bool `json:"other_scheme,omitempty"`
+	// HomeAssistant: it's Home Assistant, which refuses visitors passed on
+	// by a proxy it hasn't been told to trust.
+	HomeAssistant bool `json:"home_assistant,omitempty"`
+	// RefusesProxy: it's refusing them from this server, whose address it
+	// sees as From (both only for Home Assistant).
+	RefusesProxy bool   `json:"refuses_proxy,omitempty"`
+	From         string `json:"from,omitempty"`
 }
 
 var _ Existing = (*Local)(nil)
@@ -152,13 +160,22 @@ func (n *Local) CheckExisting(ctx context.Context, e instance.Existing) (Existin
 }
 
 // probeExisting asks for e's front page. It follows redirects only to the
-// same address and port, so it can't be led anywhere else.
+// same address and port, so it can't be led anywhere else. Home Assistant
+// is then asked as Caddy will ask it, since it answers that differently.
 func probeExisting(ctx context.Context, e instance.Existing) ExistingCheck {
 	ctx, cancel := context.WithTimeout(ctx, existingTimeout)
 	defer cancel()
-	get := func(e instance.Existing) (*http.Response, error) {
+	from := "" // this server's address, as the service sees it
+	get := func(e instance.Existing, path, forwardedFor string) (*http.Response, error) {
 		c := http.Client{
 			Transport: &http.Transport{DisableKeepAlives: true, Proxy: nil,
+				DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+					conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+					if err == nil {
+						from, _, _ = net.SplitHostPort(conn.LocalAddr().String())
+					}
+					return conn, err
+				},
 				// As Caddy will connect: the certificate isn't checked.
 				TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10}},
 			CheckRedirect: func(r *http.Request, via []*http.Request) error {
@@ -168,13 +185,16 @@ func probeExisting(ctx context.Context, e instance.Existing) ExistingCheck {
 				return nil
 			},
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.URL()+"/", nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.URL()+path, nil)
 		if err != nil {
 			return nil, err
 		}
+		if forwardedFor != "" {
+			req.Header.Set("X-Forwarded-For", forwardedFor)
+		}
 		return c.Do(req)
 	}
-	res, err := get(e)
+	res, err := get(e, "/", "")
 	if err != nil {
 		var refused *net.OpError
 		if ctx.Err() != nil || errors.As(err, &refused) && refused.Op == "dial" {
@@ -183,7 +203,7 @@ func probeExisting(ctx context.Context, e instance.Existing) ExistingCheck {
 		// Something is there, but not what was asked for.
 		other := e
 		other.Scheme = map[string]string{"http": "https", "https": "http"}[e.Scheme]
-		if res, err := get(other); err == nil {
+		if res, err := get(other, "/", ""); err == nil {
 			res.Body.Close()
 			return ExistingCheck{OtherScheme: true}
 		}
@@ -197,8 +217,32 @@ func probeExisting(ctx context.Context, e instance.Existing) ExistingCheck {
 		(strings.Contains(text, "https port") || strings.Contains(text, "to an https server")) {
 		return ExistingCheck{OtherScheme: true}
 	}
-	return ExistingCheck{Answered: true, Title: pageTitle(string(body))}
+	out := ExistingCheck{Answered: true, Title: pageTitle(string(body))}
+	if out.Title != homeAssistant {
+		return out
+	}
+	// A page can be called anything, so its manifest has to agree.
+	manifest, err := get(e, "/manifest.json", "")
+	if err != nil {
+		return out
+	}
+	defer manifest.Body.Close()
+	var app struct{ Name string }
+	if json.NewDecoder(io.LimitReader(manifest.Body, 256<<10)).Decode(&app) != nil || app.Name != homeAssistant {
+		return out
+	}
+	out.HomeAssistant, out.From = true, from
+	// As a visitor at this server's own address, which is on the home
+	// network, so nothing in Home Assistant counts it as a stranger.
+	if passed, err := get(e, "/", from); err == nil {
+		passed.Body.Close()
+		out.RefusesProxy = passed.StatusCode == http.StatusBadRequest
+	}
+	return out
 }
+
+// homeAssistant is what Home Assistant calls its pages and itself.
+const homeAssistant = "Home Assistant"
 
 // pageTitle is an HTML page's title, on one line and at most 60
 // characters.

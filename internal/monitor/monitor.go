@@ -57,6 +57,10 @@ type Check struct {
 	URL, Dial string
 	// Statuses count as up; empty: any below 500.
 	Statuses []int
+	// BadRequestDown: 400 doesn't count as up, though it's below 500. An
+	// existing service answers it to everyone when it doesn't trust the
+	// proxy (Home Assistant) or the name it's asked for.
+	BadRequestDown bool
 	// Behind, if set, is asked as well once URL has answered: the service
 	// itself, when URL's answer comes from the lab's sign-in in front of it.
 	// Its certificate isn't checked.

@@ -168,7 +168,7 @@ func existingTitle(title string) (string, error) {
 
 // existingFrom checks a request's name and address, asking its server.
 // What's there needn't answer now: it may be turned off.
-func (m *Manager) existingFrom(ctx context.Context, req ExistingRequest) (title, sub, host string, e *instance.Existing, err error) {
+func (m *Manager) existingFrom(ctx context.Context, req ExistingRequest) (title, sub, host string, e *instance.Existing, check node.ExistingCheck, err error) {
 	if title, err = existingTitle(req.Title); err != nil {
 		return
 	}
@@ -181,8 +181,17 @@ func (m *Manager) existingFrom(ctx context.Context, req ExistingRequest) (title,
 		return
 	}
 	host = cmp.Or(req.Host, m.Lab.NodeID)
-	_, err = m.checkExisting(ctx, host, *e)
+	check, err = m.checkExisting(ctx, host, *e)
 	return
+}
+
+// refusesProxy is why a Home Assistant that would refuse every visitor
+// can't be used yet, or nil.
+func refusesProxy(check node.ExistingCheck) error {
+	if !check.RefusesProxy {
+		return nil
+	}
+	return usererr.New("Home Assistant is refusing visitors from your lab. In its settings, add %s to its trusted proxies, then try again. Check shows each step.", check.From)
 }
 
 // AddExisting gives an existing service a web address, and starts applying
@@ -191,8 +200,11 @@ func (m *Manager) AddExisting(ctx context.Context, req ExistingRequest) (string,
 	if err := m.paused(ctx); err != nil {
 		return "", err
 	}
-	title, sub, host, e, err := m.existingFrom(ctx, req)
+	title, sub, host, e, check, err := m.existingFrom(ctx, req)
 	if err != nil {
+		return "", err
+	}
+	if err := refusesProxy(check); err != nil {
 		return "", err
 	}
 	p := pkgspec.Existing()
@@ -236,7 +248,7 @@ func (m *Manager) ChangeExisting(ctx context.Context, name string, req ExistingR
 	if _, _, err := m.existing(name); err != nil {
 		return err
 	}
-	title, sub, host, e, err := m.existingFrom(ctx, req)
+	title, sub, host, e, check, err := m.existingFrom(ctx, req)
 	if err != nil {
 		return err
 	}
@@ -251,6 +263,12 @@ func (m *Manager) ChangeExisting(ctx context.Context, name string, req ExistingR
 		return ErrNotFound
 	}
 	in, p := services[i].Instance, services[i].Package
+	// Only a new place needs it: its name can change whatever it answers.
+	if in.HostOr(m.Lab.NodeID) != host || *in.Existing != *e {
+		if err := refusesProxy(check); err != nil {
+			return err
+		}
+	}
 	in.Title, in.Existing = title, e
 	route := in.Routes[MainRoute(p)]
 	route.Subdomain = sub
@@ -344,7 +362,8 @@ func (m *Manager) prepareExistingMove(ctx context.Context, name, to string) (fun
 	if err != nil {
 		return nil, err
 	}
-	if _, err := m.checkExisting(ctx, to, *in.Existing); err != nil {
+	check, err := m.checkExisting(ctx, to, *in.Existing)
+	if err != nil {
 		return nil, err
 	}
 	done, err := m.begin(name, p.Title, "being moved to "+m.nameOf(to))
@@ -356,6 +375,9 @@ func (m *Manager) prepareExistingMove(ctx context.Context, name, to string) (fun
 		act := m.Activity.Start(activity.Move, fmt.Sprintf("Moving %s to %s", p.Title, m.nameOf(to)))
 		defer func() { act.Finish(err) }()
 		act.Step("Having %s pass visitors on to %s", m.nameOf(to), in.Existing.HostPort())
+		if check.RefusesProxy {
+			act.Step("Home Assistant will refuse visitors until %s, %s's address, is added to its trusted proxies", check.From, m.nameOf(to))
+		}
 		since := time.Now()
 		if err := m.switchHost(name, to); err != nil {
 			return err
