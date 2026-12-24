@@ -35,7 +35,7 @@
     <p>Caddy is serving both addresses, each with its own certificate, and the old one's is still renewing through
       {{with $.OldProvider}}{{.}}{{else}}its DNS provider{{end}}. Until the old address stops, Roostack will keep its access details for that provider (Podman secrets
       <code>roostack-caddy-dns-old-…</code>), and the DNS records it set for the old address will keep being updated with your home's
-      address, as the new ones are. Then it will delete its own records with them, leaving any you've changed since,
+      address, as the new ones are. After that, Roostack will delete its own records with them, leaving any you've changed since,
       and delete the access details after that.</p>
   </details>
   {{confirm "/settings/domain/old/end" (printf "Stop the old addresses (%s) now? Bookmarks and apps still using them will stop working." .Domain) "Stop the old addresses now" "secondary"}}

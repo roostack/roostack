@@ -136,7 +136,7 @@
       {{range .IdleChoices}}<option value="{{.}}"{{if eq . $.IdleMinutes}} selected{{end}}>{{idleText .}}</option>{{end}}
     </select> without activity</label>
     <p class="hint">Opening a page or sending a form counts as activity; pages refreshing themselves don't. When the time's up,
-      the page will go back to the sign-in page so a screen left open doesn't stay signed in.</p>
+      the page will go back to Roostack's sign-in page so a screen left open doesn't stay signed in.</p>
     <label class="check"><input type="checkbox" class="switch" role="switch" name="remember"{{if .OfferRemember}} checked{{end}}>
       <span>Offer "Keep me signed in" on {{if .SSO}}Roostack's {{else}}the {{end}}sign-in page<small>For someone's own device: they'll stay signed in on that browser for
         30 days without the limit above.</small></span></label>

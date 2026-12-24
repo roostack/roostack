@@ -125,11 +125,11 @@ func TestShowRecoveryKey(t *testing.T) {
 	for range 4 {
 		h.post("/backups/recovery-key", url.Values{"password": {"guess"}, "code": {wrongCode(u.TOTPSecret)}}, h.srv.URL)
 	}
-	if _, body := h.get("/backups"); strings.Contains(body, "<h1>Sign in</h1>") {
+	if _, body := h.get("/backups"); strings.Contains(body, "<h1>Sign in to Roostack</h1>") {
 		t.Error("logged out after four wrong tries")
 	}
 	h.post("/backups/recovery-key", url.Values{"password": {"guess"}, "code": {wrongCode(u.TOTPSecret)}}, h.srv.URL)
-	if _, body := h.get("/backups"); !strings.Contains(body, "<h1>Sign in</h1>") {
+	if _, body := h.get("/backups"); !strings.Contains(body, "<h1>Sign in to Roostack</h1>") {
 		t.Error("five wrong tries should end the session")
 	}
 }

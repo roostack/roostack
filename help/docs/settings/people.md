@@ -122,7 +122,7 @@ People are signed out after a while without activity: 30 minutes, unless
 an Owner chooses otherwise under **Signing in to Roostack** at the bottom
 of **Settings → People** (15 minutes to 4 hours, or never). Opening a page or
 sending a form counts as activity; pages refreshing themselves don't, so
-a screen left open goes back to the sign-in page when the time's up.
+a screen left open goes back to Roostack's sign-in page when the time's up.
 
 On the sign-in page, **Keep me signed in** will keep that browser signed in
 for 30 days, without the time limit. Use it only on a device that's yours

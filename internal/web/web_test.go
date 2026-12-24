@@ -178,7 +178,7 @@ func TestLoginLogout(t *testing.T) {
 	hash := testHash("a long password")
 	h.store.CreateUser(context.Background(), store.User{Username: "mum", PasswordHash: hash, Role: auth.RoleAdmin})
 
-	if _, body := h.get("/"); !strings.Contains(body, "<h1>Sign in</h1>") {
+	if _, body := h.get("/"); !strings.Contains(body, "<h1>Sign in to Roostack</h1>") {
 		t.Fatal("expected a redirect to the login page")
 	}
 	code, body := h.post("/login", url.Values{"username": {"mum"}, "password": {"wrong password!"}}, h.srv.URL)
@@ -197,7 +197,7 @@ func TestLoginLogout(t *testing.T) {
 		t.Error("services partial should render")
 	}
 	h.post("/logout", nil, h.srv.URL)
-	if _, body := h.get("/partials/home"); !strings.Contains(body, "<h1>Sign in</h1>") {
+	if _, body := h.get("/partials/home"); !strings.Contains(body, "<h1>Sign in to Roostack</h1>") {
 		t.Error("should be logged out")
 	}
 }
@@ -315,7 +315,7 @@ func TestHtmxRequestsGetFullPageRedirects(t *testing.T) {
 		t.Error("the login page must not be returned into the partial")
 	}
 	// Normal requests still get a regular redirect.
-	if _, body := h.get("/partials/services"); !strings.Contains(body, "<h1>Sign in</h1>") {
+	if _, body := h.get("/partials/services"); !strings.Contains(body, "<h1>Sign in to Roostack</h1>") {
 		t.Error("plain requests should follow the redirect to the login page")
 	}
 }
@@ -348,7 +348,7 @@ func TestChangePassword(t *testing.T) {
 	if _, body := h.get("/account"); !strings.Contains(body, "Your account") {
 		t.Error("this device should stay logged in")
 	}
-	if _, body := other.get("/partials/home"); !strings.Contains(body, "<h1>Sign in</h1>") {
+	if _, body := other.get("/partials/home"); !strings.Contains(body, "<h1>Sign in to Roostack</h1>") {
 		t.Error("other devices must be logged out")
 	}
 }

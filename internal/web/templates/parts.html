@@ -325,7 +325,7 @@
     <legend>Roostack's own pages</legend>
     <label class="check"><input type="radio" name="ui" value="public" {{if not .UITunnelOnly}}checked{{end}}>
       <span>At {{with .UIHost}}<code>{{.}}</code>{{else}}<code>roost.&lt;your domain&gt;</code>{{end}} (recommended)
-        <small>Anyone can reach the sign-in page. Your password and a code from your authenticator app will protect it,
+        <small>Anyone can reach Roostack's sign-in page. Your password and a code from your authenticator app will protect it,
           CrowdSec will block attackers, and password tries will be limited.</small></span></label>
     <label class="check"><input type="radio" name="ui" value="tunnel" {{if .UITunnelOnly}}checked{{end}}>
       <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the sign-in page.</small></span></label>
@@ -1100,7 +1100,7 @@
       Roostack Cloud's relay, if it uses either, will be turned off{{end}}. Private ones will only be reachable through an SSH tunnel or
       the lab's VPN.</p>
     <label class="check"><input type="radio" name="ui" value="public" {{if ne .Answers.UI "tunnel"}}checked{{end}}>
-      <span>Public, at the lab's address (recommended)<small>Anyone can reach the sign-in page. Your password and a code from your
+      <span>Public, at the lab's address (recommended)<small>Anyone can reach Roostack's sign-in page. Your password and a code from your
         authenticator app will protect it, CrowdSec will block attackers, and password tries will be limited.</small></span></label>
     <label class="check"><input type="radio" name="ui" value="tunnel" {{if eq .Answers.UI "tunnel"}}checked{{end}}>
       <span>Only through an SSH tunnel<small>For technical users: nobody else can even see the sign-in page.</small></span></label>
