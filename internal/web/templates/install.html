@@ -13,6 +13,7 @@
   {{template "project-credit" .Credit}}
   {{/* What to know before installing it (SPEC.md §8.3.6). */}}
   {{with .Credit}}{{with .About.Notice}}{{notice "warn" .}}{{end}}{{end}}
+  {{if .LessTested}}<p class="hint"><b>Less tested:</b> the Roostack project maintains this package, but doesn't try it out in full for each Roostack release as it does the Official ones.</p>{{end}}
   {{/* The package policy (SPEC.md §8.3.4). */}}
   {{if .Policy.Local}}
   {{notice "warn" "You added this package yourself, so nobody has reviewed it. Only install it if you wrote it or trust whoever did."}}

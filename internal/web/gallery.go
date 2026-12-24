@@ -212,7 +212,8 @@ Network=roostack-immich.network</code></pre>
 {{badge "Your own" "warn"}}`},
 			{"Tier badge", "template \"tier-badge\" with anything that has .Local and .Tier (a catalog entry, an installed service): who looks after its package. Beside the title, inside the heading.", `
 <h2>Forgejo {{template "tier-badge" .TierOfficial}}</h2>
-<h2>Paperless-ngx {{template "tier-badge" .TierCommunity}}</h2>
+<h2>Kan {{template "tier-badge" .TierMaintained}}</h2>
+<h2>Someone's app {{template "tier-badge" .TierCommunity}}</h2>
 <h2>My app {{template "tier-badge" .TierLocal}}</h2>`},
 			{"Logo", "logo SRC ICON: a service's logo on a light tile, the same in both modes, since projects draw their logos for light backgrounds; without one (SRC \"\"), the drawn ICON on the same tile. Decorative: the name beside it says what it is.", `
 {{logo .LogoURL ""}}
@@ -267,7 +268,7 @@ Network=roostack-immich.network</code></pre>
 <ul class="services">
   <li class="card offer">{{logo .LogoURL ""}}<div class="offer-text"><h2>Forgejo</h2>{{badge "Official"}}<p class="hint">Hosts your own Git repositories.</p><p class="offer-categories">Developer tools</p></div>
     <div class="offer-action"><a class="button" href="#">Install</a></div></li>
-  <li class="card offer">{{logo "" "documents"}}<div class="offer-text"><h2>Paperless-ngx</h2>{{badge "Community" "warn"}}<p class="hint">Scans, reads and files your paper documents.</p><p class="offer-categories">Documents and notes</p></div>
+  <li class="card offer">{{logo "" "documents"}}<div class="offer-text"><h2>Papra</h2>{{badge "Less tested" "warn"}}<p class="hint">Scans, reads and files your paper documents.</p><p class="offer-categories">Documents and notes</p></div>
     <div class="offer-action"><p class="offer-later">Needs a newer Roostack: 0.9 or newer. <a href="#">Details</a></p></div></li>
   <li class="card offer">{{logo "" "services"}}<div class="offer-text"><h2>My app</h2>{{badge "Your own" "warn"}}<p class="hint">A package you added yourself.</p></div>
     <div class="offer-action">{{confirm "#" "Remove My app from the list?" "Remove" "quiet danger"}}<a class="button" href="#">Install</a></div></li>
@@ -637,6 +638,7 @@ func renderGallery(w io.Writer, static string, standalone bool) error {
 		Website: "https://forgejo.org", Source: "https://codeberg.org/forgejo/forgejo", Support: "https://liberapay.com/forgejo"}}
 	sample["LogoURL"] = static + "apple-touch-icon.png"
 	sample["TierOfficial"] = map[string]any{"Tier": "official", "Local": false}
+	sample["TierMaintained"] = map[string]any{"Tier": "maintained", "Local": false}
 	sample["TierCommunity"] = map[string]any{"Tier": "community", "Local": false}
 	sample["TierLocal"] = map[string]any{"Tier": "", "Local": true}
 	sample["PolicyProblems"] = []string{

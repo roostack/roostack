@@ -141,7 +141,7 @@ func (s *Server) catalogPage(w http.ResponseWriter, r *http.Request) {
 // catalogItem is one service on the catalog page (SPEC.md §8.3.6).
 type catalogItem struct {
 	manager.CatalogItem
-	// Tier is the registry's (registry.TierOfficial or TierCommunity).
+	// Tier is the registry's, as it's shown (registry.Package.ShownTier).
 	Tier string
 	// NeedsRoostack is the Roostack release it needs, when it can't be
 	// installed on this one: it's listed, but not offered.
@@ -155,7 +155,7 @@ type catalogItem struct {
 
 // catalogItems lists the packages the lab can install, with what the
 // registry's index says of them, and the ones needing a newer Roostack,
-// by title; and the categories they're in, for the filter, in
+// Official ones first, then by title; and the categories they're in, for the filter, in
 // pkgspec.Categories' order.
 func catalogItems(items []manager.CatalogItem, listing map[string]registry.Listed) ([]catalogItem, []pkgspec.Category) {
 	var out []catalogItem
@@ -164,7 +164,7 @@ func catalogItems(items []manager.CatalogItem, listing map[string]registry.Liste
 		offered[it.Name] = true
 		c := catalogItem{CatalogItem: it}
 		if l, ok := listing[it.Name]; ok && !it.Local {
-			c.Tier = l.Tier
+			c.Tier = l.ShownTier()
 		}
 		out = append(out, c)
 	}
@@ -172,7 +172,7 @@ func catalogItems(items []manager.CatalogItem, listing map[string]registry.Liste
 		if offered[name] || l.NeedsRoostack == "" {
 			continue
 		}
-		out = append(out, catalogItem{Tier: l.Tier, NeedsRoostack: l.NeedsRoostack, CatalogItem: manager.CatalogItem{
+		out = append(out, catalogItem{Tier: l.ShownTier(), NeedsRoostack: l.NeedsRoostack, CatalogItem: manager.CatalogItem{
 			Name: name, Title: l.Title, Description: l.Description, Categories: l.Categories, Icon: l.Icon}})
 	}
 	used := map[string]bool{}
@@ -193,7 +193,15 @@ func catalogItems(items []manager.CatalogItem, listing map[string]registry.Liste
 		words := append([]string{c.Name, c.Title, c.Description}, titles...)
 		c.Search = strings.ToLower(strings.Join(append(words, c.Keywords...), " "))
 	}
-	slices.SortFunc(out, func(a, b catalogItem) int { return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)) })
+	slices.SortFunc(out, func(a, b catalogItem) int {
+		if ao, bo := a.Tier == registry.TierOfficial, b.Tier == registry.TierOfficial; ao != bo {
+			if ao {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+	})
 	var categories []pkgspec.Category
 	for _, c := range pkgspec.Categories {
 		if used[c.Key] {
@@ -475,6 +483,7 @@ func (s *Server) installData(r *http.Request, p *pkgspec.Package, submitted map[
 	return map[string]any{
 		pageServicesKey: s.sidebarServices(r),
 		"Policy":        policy,
+		"LessTested":    !policy.Local && s.shownTier(p.Name) == registry.TierMaintained,
 		"IsOwner":       owner,
 		"CanInstall":    len(policy.Problems) == 0 || (policy.Local && owner),
 		"Summary":       summary,

@@ -72,7 +72,7 @@ type ServiceView struct {
 	// own", SPEC.md §8.3.4).
 	Local bool
 	// Tier is who looks after its package in the service registry now
-	// (registry.TierOfficial or TierCommunity), for its badge (SPEC.md
+	// (registry.Package.ShownTier), for its badge (SPEC.md
 	// §8.3.4); empty for the Owner's own, or one the registry no longer
 	// lists. Filled in by the web layer (withTiers).
 	Tier string

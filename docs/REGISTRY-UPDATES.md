@@ -172,8 +172,8 @@ every run). The test doesn't sign in to the app: that would need the app to
 trust Caddy's root (SPEC.md §6.6, left for later).
 
 **What merges by itself** (the Owner's choice): an update labelled
-`update:patch` or `update:revision` (a rebuild of the same version), of an
-**official** package, once the update test and Publish's check have passed.
+`update:patch` or `update:revision` (a rebuild of the same version), of a
+package the Roostack project maintains (Official or Less tested), once the update test and Publish's check have passed.
 `.github/update-merge.sh` waits for Publish's check and merges, so GitHub's
 auto-merge and a protected `main` aren't needed for this (a change from the
 first plan). It also regenerates the update from `main` and leaves it for a
@@ -200,7 +200,7 @@ version, so nothing is looked up. A lookup that fails says so
   problems in its description. One already open that turns out to fix a
   problem (an advisory published since) gets the label and a comment, and
   its update test is started again so it can merge.
-- `update-merge.sh` merges a **minor** labelled `security` of an official
+- `update-merge.sh` merges a **minor** labelled `security` of such a
   package once its test and Publish's check have passed. It doesn't trust
   the label: its own run of `registry updates` on `main` must find a fix
   for that version again. Majors still wait for a person, as a major can

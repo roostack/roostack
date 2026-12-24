@@ -189,7 +189,23 @@ const (
 const (
 	TierOfficial  = "official"
 	TierCommunity = "community"
+	// TierMaintained is never in the index: it's what a community package
+	// that the Roostack project maintains is shown as (Package.ShownTier).
+	// The index says community for it because every Roostack up to 0.2.0
+	// refuses a whole index with a tier it doesn't know.
+	TierMaintained = "maintained"
 )
+
+// projectMaintainer is the Roostack project in a package's maintainers.
+const projectMaintainer = "roostack"
+
+// ShownTier is the tier people are shown (SPEC.md §8.3.4).
+func (p *Package) ShownTier() string {
+	if p.Tier == TierCommunity && slices.Contains(p.Maintainers, projectMaintainer) {
+		return TierMaintained
+	}
+	return p.Tier
+}
 
 // Withdrawal is the registry pulling a version or a whole package.
 type Withdrawal struct {

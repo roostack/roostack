@@ -41,7 +41,7 @@ Roostack downloads its web server, which happens once. If a step takes much
 longer than usual, the page will say so, and whether it's still making
 progress.
 
-## Official and community services
+## Official, less tested, and community services
 
 Every service in the list, except [your own](#your-own), comes from
 Roostack's service registry, where each package is reviewed before it's
@@ -51,6 +51,10 @@ after its package:
 Official
 :   Looked after by the Roostack project, which tries it on a real lab
     (install, backup, restore, update, remove) for each Roostack release.
+
+Less tested
+:   Looked after by the Roostack project too, and reviewed in the same way,
+    but not tried in full for each Roostack release.
 
 Community
 :   Written and kept up to date by its author. Roostack's maintainers

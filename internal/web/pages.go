@@ -132,6 +132,23 @@ func navTab(page string) string {
 	return ""
 }
 
+// shownTier is a package's tier as the service registry's index has it now
+// (SPEC.md §8.3.4), or "" when it doesn't list the package.
+func (s *Server) shownTier(pkg string) string {
+	if s.Registry == nil {
+		return ""
+	}
+	listing, err := s.Registry.Listing()
+	if err != nil {
+		s.Log.Warn("reading the service registry's index", "err", err)
+		return ""
+	}
+	if l, ok := listing[pkg]; ok && l.Package != nil {
+		return l.ShownTier()
+	}
+	return ""
+}
+
 // withTiers sets each service's Tier from the service registry's index
 // (SPEC.md §8.3.4): the registry's say now, so a package that becomes
 // Official shows as Official. The Owner's own packages have none.
@@ -146,7 +163,7 @@ func (s *Server) withTiers(services []ServiceView) {
 	}
 	for i := range services {
 		if l, ok := listing[services[i].Package]; ok && !services[i].Local && l.Package != nil {
-			services[i].Tier = l.Tier
+			services[i].Tier = l.ShownTier()
 		}
 	}
 }
