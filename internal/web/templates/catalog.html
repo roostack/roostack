@@ -51,6 +51,7 @@
       <div class="offer-action">
       {{- if and .Local $.IsOwner}}{{confirm (printf "/catalog/%s/remove" .Name) (printf "Remove %s from the list? Services you've installed from it will keep running as they are." .Title) "Remove" "quiet danger"}}{{end}}
       {{- if .NeedsRoostack}}<p class="offer-later">Needs a newer Roostack: {{.NeedsRoostack}} or newer.{{if $.IsOwner}} <a href="/settings/updates#registry">Details</a>{{end}}</p>
+      {{- else if .SetUp}}<a class="button" href="{{.SetUp}}">Set up…</a>
       {{- else if .Installed}}<a class="button secondary" href="/install/{{.Name}}">Add another…</a>
       {{- else}}<a class="button" href="/install/{{.Name}}">Install</a>{{end}}
       </div>

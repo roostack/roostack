@@ -1,0 +1,52 @@
+{{define "title"}}Home Assistant{{end}}
+{{define "content"}}
+{{/* Home Assistant (SPEC.md §8.7; docs/HOME-ASSISTANT-PLAN.md): the ways
+     to have it in the lab. */}}
+<div class="page-head">
+  <div class="page-head-title">
+    {{logo "" "home"}}
+    <div>
+      <h1>Home Assistant</h1>
+      <p class="lede">Control lights, heating, sensors, and more, without each maker's cloud</p>
+    </div>
+  </div>
+</div>
+{{if .Name}}
+<section class="card medium">
+  <p><strong>Your lab is already running Home Assistant.</strong></p>
+  <p><a class="button" href="/services/{{.Name}}">See how it's doing</a></p>
+  <p class="hint">Running another one somewhere else? <a href="/catalog/existing?for=home-assistant">Give it a web address too</a>.</p>
+</section>
+{{else}}
+<p>Home Assistant finds devices by listening to your home network, so it needs a place of its own there.</p>
+<div class="address-choices">
+  <section class="address-choice{{if .Can}} recommended{{end}}">
+    <div class="address-choice-title">On {{if gt (len .Servers) 1}}one of your servers{{else}}this server{{end}}{{if .Can}} {{badge "Recommended" "ok"}}{{end}}</div>
+    {{if .Can}}{{$s := index .Servers 0}}
+    <p>Roostack will run Home Assistant in a virtual machine: a separate computer inside {{$s.Name}}. It will be backed up every night with your other services.</p>
+    <p class="hint">It will use 4 GB of {{$s.Name}}'s {{size $s.Total}} of memory, unless you choose otherwise.</p>
+    <a class="button" href="/catalog/home-assistant/set-up">Set it up here</a>
+    {{else}}
+    {{range .Servers}}<p>{{.Why}}</p>{{with .Detail}}<details class="technical"><summary>Details</summary><p><code>{{.}}</code></p></details>{{end}}{{end}}
+    <a class="button secondary" href="/catalog/home-assistant">Check again</a>
+    {{end}}
+  </section>
+  <section class="address-choice{{if not .Can}} recommended{{end}}">
+    <div class="address-choice-title">On a device of its own</div>
+    <p>A Home Assistant Green, a Raspberry Pi, or a spare mini PC. Your home will keep working while your lab's server is off.</p>
+    <p class="hint">You'll update it and back it up in Home Assistant.</p>
+    <a class="button{{if .Can}} secondary{{end}}" href="/help/services/home-assistant/#a-device-of-its-own" target="_blank" rel="noopener">Show me how{{template "new-window"}}</a>
+  </section>
+  <section class="address-choice">
+    <div class="address-choice-title">I already have it</div>
+    <p>Give the Home Assistant you're running a web address in your lab, with a certificate.</p>
+    <a class="button secondary" href="/catalog/existing?for=home-assistant">Connect it</a>
+  </section>
+</div>
+<details class="technical"><summary>Why isn't it installed like other services?</summary>
+  <p>Roostack's services run in containers on private networks, where Home Assistant couldn't hear your devices. Giving its container the server's own network would let it reach every other service without going through the lab's sign-in. The container version has no Home Assistant apps either, which Matter, Thread, and Z-Wave are set up with.</p></details>
+{{end}}
+{{end}}
+
+{{define "page-help"}}{{help "services/home-assistant" "Home Assistant"}}{{end}}
+{{define "crumbs"}}<a href="/services">Services</a><a href="/catalog">Add a service</a><strong aria-current="page">Home Assistant</strong>{{end}}

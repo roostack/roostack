@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"roostack.cloud/roostack/internal/activity"
+	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/config"
+	"roostack.cloud/roostack/internal/machine"
 	"roostack.cloud/roostack/internal/mailrelay"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/node"
@@ -266,6 +268,16 @@ func (s *Server) renderServiceWith(w http.ResponseWriter, r *http.Request, extra
 	if x := s.Manager.ExistingService(name); x != nil {
 		data["Existing"] = x
 		s.render(w, "service-existing", data)
+		return
+	}
+	if m := s.Manager.MachineService(r.Context(), name); m != nil {
+		// Its notice polls until there's more to show than a new notice.
+		if at := r.URL.Query().Get("setting-up"); r.Header.Get("HX-Request") == "true" &&
+			(at == "1" && m.Status.Stage == machine.Running || at == "2" && !m.Status.NoAccount) {
+			w.Header().Set("HX-Refresh", "true")
+		}
+		data["Machine"], data["MachineDisk"], data["MachinePort"] = m, machine.DiskSize>>20, agent.MachinePort
+		s.render(w, "service-machine", data)
 		return
 	}
 	if data["EditSettings"] == true {

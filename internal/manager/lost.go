@@ -235,6 +235,11 @@ func (m *Manager) restoreNewest(ctx context.Context, act *activity.Log, name, ti
 		}
 		return m.switchHost(name, to)
 	}
+	if _, _, err := m.machineService(name); err == nil {
+		if _, err := m.checkMachineHost(ctx, to); err != nil {
+			return err
+		}
+	}
 	moments, _, err := m.ServiceBackups(ctx, name)
 	if err != nil {
 		return err

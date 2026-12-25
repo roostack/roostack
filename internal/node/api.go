@@ -99,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 	s.settingsRoutes(handle)          // settingswire.go
 	s.hostRoutes(handle)              // hostwire.go
 	s.existingRoutes(handle)          // existing.go
+	s.machineRoutes(handle)           // machine.go
 	s.labDNSRoutes(handle)            // labdns.go
 	s.guestHostRoutes(handle, decode) // guesthost.go
 	s.mediaRoutes(handle, decode)     // media.go

@@ -129,6 +129,9 @@ func (m *Manager) prepareMove(ctx context.Context, name, to, way string) (func(c
 	if in.Existing != nil {
 		return m.prepareExistingMove(ctx, name, to)
 	}
+	if in.Machine != nil {
+		return nil, usererr.New("%s", machineStays)
+	}
 	if why := m.ssoRequiredProblem(p, to); why != "" {
 		return nil, usererr.New("%s", why)
 	}

@@ -28,6 +28,9 @@ func (p *Package) Policy() []string {
 	if p.IsExisting() {
 		add("name: %q is Roostack's own package for existing services, so give this one another name.", ExistingName)
 	}
+	if p.IsMachine() {
+		add("name: %q is Roostack's own package for Home Assistant, so give this one another name.", HomeAssistantName)
+	}
 	p.aboutPolicy(add)
 	for _, name := range slices.Sorted(maps.Keys(p.Containers)) {
 		if p.Containers[name].Memory == "" {

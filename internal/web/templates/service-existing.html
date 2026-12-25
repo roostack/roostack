@@ -26,7 +26,9 @@
   <p><strong>{{$x.HostName}} isn't passing visitors on to {{$t}}.</strong> {{.}}</p>
   {{if $.IsOwner}}<p><a href="/services/{{$.Service.Name}}/existing">Change where it's running</a></p>{{end}}</div>{{end}}{{end}}
 {{if eq .Service.Status "not-answering"}}<div class="notice notice-warn" role="status">
-  <p><strong>{{$t}} isn't answering.</strong> {{with .Uptime}}{{capitalise .Status.Last.Err}}. {{end}}Check that it's running, and that its address is still {{$x.At.Address}}.</p></div>{{end}}
+  {{if and .Uptime (eq .Uptime.Status.Last.Status 400)}}<p><strong>{{$t}} is refusing visitors.</strong> It answered 400 Bad Request, which usually means it hasn't been told to trust {{$x.HostName}}.
+    <a href="/help/services/existing/#its-settings" target="_blank" rel="noopener">Settings on the service itself{{template "new-window"}}</a></p>
+  {{else}}<p><strong>{{$t}} isn't answering.</strong> {{with .Uptime}}{{capitalise .Status.Last.Err}}. {{end}}Check that it's running, and that its address is still {{$x.At.Address}}.</p>{{end}}</div>{{end}}
 {{with .PublicService}}{{if .Paused}}<div id="paused" class="notice notice-warn" role="status">
   <p><strong>Public access to {{$t}} is paused.</strong> Visitors from the internet are seeing a page saying it's closed.{{if not $.Internet}} It still works at home.{{end}}</p>
   {{if $.IsOwner}}{{if .Own}}<form method="post" action="/pause/lift">

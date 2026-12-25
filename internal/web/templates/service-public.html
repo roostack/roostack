@@ -24,7 +24,7 @@
        itself once Cloud allows it. */}}
   {{with .Limit}}
   <p class="notice notice-warn" role="status">
-    {{- if eq .State "own_package"}}You made this address public, but it's staying private: Roostack Cloud only allows public access through free roost.ac names for services from the registry, and {{.Title}} {{if $.Existing}}isn't one{{else}}is from one of your own packages{{end}}.
+    {{- if eq .State "own_package"}}You made this address public, but it's staying private: Roostack Cloud only allows public access through free roost.ac names for services from the registry, and {{.Title}} {{if or $.Existing $.Machine}}isn't one{{else}}is from one of your own packages{{end}}.
     {{- else if eq .State "needs_approval"}}You made this address public, but it's staying private: Roostack Cloud only allows public access for {{.Title}} through roost.ac and its relay for approved accounts.
     {{- else}}Roostack is asking Roostack Cloud whether it allows public access for this address, and it's staying private until Roostack Cloud answers{{if .Registry}}, because Roostack Cloud only allows public access for {{.Title}} through roost.ac for approved accounts{{end}}.{{end}}
     {{- with $.CloudReason}} <em>{{.}}</em>{{end}}</p>
@@ -141,16 +141,34 @@
   </details>
   {{confirm (printf "/services/%s/public/%s" $.Name .Route.Route) (printf "Make %s private? %s" .Route.Host (or (and .Internet "Only an SSH tunnel will reach it.") "Only your home network (or VPN) will reach it, and its DNS record will point back home.")) "Make private" "quiet danger" "public=off"}}
 
+  {{else if and .Machine (not .Machine.TrustsProxy)}}
+  {{/* Home Assistant has to be told about the lab first (SPEC.md §8.7). */}}
+  <h2>{{.Package.Title}} needs to know about your lab first</h2>
+  <p>Without this, {{.Package.Title}} would take every visitor for someone at home, and people it lets in only at home could sign in from anywhere.</p>
+  <ol class="steps">
+    <li>In {{.Package.Title}}, open <strong>Settings → System → Network</strong> and find <strong>HTTP server</strong>.</li>
+    <li>Turn on <strong>Trust X-Forwarded-For</strong>.</li>
+    <li>Add <code>{{.ProxyAddress}}</code> to <strong>Trusted proxies</strong> and save. {{.Package.Title}} will restart.</li>
+    <li><strong>Open {{.Package.Title}} again within 5 minutes and confirm the settings,</strong> or it will undo them.</li>
+  </ol>
+  {{if eq .Trust "refused"}}<div class="notice notice-warn" role="status"><p><strong>Not yet.</strong> {{.Package.Title}} is still refusing visitors' addresses. If you've saved the settings, check that you've confirmed them too.</p></div>
+  {{else if eq .Trust "unknown"}}<div class="notice notice-warn" role="status"><p><strong>{{.Package.Title}} isn't answering just now.</strong> If it's restarting, wait a minute, then check again.</p></div>{{end}}
+  <form method="post" action="/services/{{$.Name}}/machine/check"><button type="submit">Check</button></form>
+  <details class="technical"><summary>Details</summary>
+    <p><code>{{.ProxyAddress}}</code> is this lab's address on a private link between {{.Machine.Server.Name}} and the virtual machine, so nothing on your home network can use it.
+      Until {{.Package.Title}} trusts it, Roostack leaves <code>X-Forwarded-For</code> out, as {{.Package.Title}} answers 400 Bad Request to anything that has it.</p></details>
+
   {{else}}
+  {{if and .Machine (eq .Trust "ok")}}{{notice "ok" (printf "%s trusts your lab now, so you can make it public." .Package.Title)}}{{end}}
   <p>{{if .Internet}}Right now it's only reachable through an SSH tunnel, which is for technical users
     (<a href="/help/services/public/#private-on-a-cloud-server" target="_blank" rel="noopener">how{{template "new-window"}}</a>).
     {{- else}}Right now only devices on your home network (or VPN) can open it.{{end}}</p>
   <p>Making it public will let <strong>anyone on the internet</strong> reach it: its sign-in page and anything it shares without signing in.
     {{template "public-ui" .}} Use strong passwords (and two-factor authentication, if {{.Package.Title}} has it).</p>
   {{with .Limit}}{{if .Registry}}{{notice "info" (printf "Roostack Cloud only allows public access for %s through roost.ac for approved accounts, so if yours isn't approved, this address will stay private after you make it public, and Roostack will make it public by itself once it's approved." .Title)}}
-  {{else}}{{notice "info" (printf "Roostack Cloud only allows public access through free roost.ac names for services from the registry, and %s %s, so if your account isn't approved, this address will stay private after you make it public, and Roostack will make it public by itself once it's approved." .Title (or (and $.Existing "isn't one") "is from one of your own packages"))}}{{end}}{{end}}
-  {{if .Existing}}{{notice "warn" (printf "Roostack can't update %s, so keep it up to date yourself: a security problem in it could be used by anyone on the internet until its maker's update is installed." .Package.Title)}}
-  {{if not .Walled}}{{notice "warn" (printf "To %s, every visitor will look like a device on your home network. If it lets home devices in without a password, anyone on the internet will get in too, so turn that off in %s first. Asking for the lab's sign-in first will keep strangers out." .Package.Title .Package.Title)}}{{end}}{{end}}
+  {{else}}{{notice "info" (printf "Roostack Cloud only allows public access through free roost.ac names for services from the registry, and %s %s, so if your account isn't approved, this address will stay private after you make it public, and Roostack will make it public by itself once it's approved." .Title (or (and (or $.Existing $.Machine) "isn't one") "is from one of your own packages"))}}{{end}}{{end}}
+  {{if or .Existing .Machine}}{{notice "warn" (printf "Roostack can't update %s, so keep it up to date yourself: a security problem in it could be used by anyone on the internet until its maker's update is installed." .Package.Title)}}
+  {{if and .Existing (not .Walled)}}{{notice "warn" (printf "To %s, every visitor will look like a device on your home network. If it lets home devices in without a password, anyone on the internet will get in too, so turn that off in %s first. Asking for the lab's sign-in first will keep strangers out." .Package.Title .Package.Title)}}{{end}}{{end}}
   <form method="post" action="/services/{{$.Name}}/public/{{.Route.Route}}">
     <input type="hidden" name="public" value="on">
     {{with .Route.Unsafe}}

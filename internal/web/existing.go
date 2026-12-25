@@ -5,12 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 
 	"roostack.cloud/roostack/internal/instance"
 	"roostack.cloud/roostack/internal/manager"
 	"roostack.cloud/roostack/internal/monitor"
 	"roostack.cloud/roostack/internal/node"
 	"roostack.cloud/roostack/internal/pkgspec"
+	"roostack.cloud/roostack/internal/registry"
 	"roostack.cloud/roostack/internal/usererr"
 )
 
@@ -62,10 +64,32 @@ func (s *Server) withExisting(ctx context.Context, services []ServiceView) {
 type existingForm struct {
 	Title, Address, Subdomain, Host string
 	SSO, Public, AcceptSeenAsHome   bool
+	// HomeAssistant is the form for one of those: it says what it needs.
+	HomeAssistant bool
+}
+
+// homeAssistant is Home Assistant's name in the catalog, and what the
+// form's "for" says for it.
+const homeAssistant = "home-assistant"
+
+// withHomeAssistant offers Home Assistant beside the packages, though it
+// isn't installed like them (SPEC.md §8.7), unless there's a package with
+// its name. It says whether it did.
+func withHomeAssistant(items []manager.CatalogItem, listing map[string]registry.Listed) ([]manager.CatalogItem, bool) {
+	if _, ok := listing[homeAssistant]; ok || slices.ContainsFunc(items, func(it manager.CatalogItem) bool { return it.Name == homeAssistant }) {
+		return items, false
+	}
+	return append(slices.Clone(items), manager.CatalogItem{Name: homeAssistant, Title: "Home Assistant",
+		Description: "Control lights, heating, sensors, and more, without each maker's cloud",
+		Categories:  []string{"home"}, Keywords: []string{"zigbee", "z-wave", "matter", "thread", "homekit", "automation", "hass"}}), true
 }
 
 func (s *Server) existingAddPage(w http.ResponseWriter, r *http.Request) {
-	s.renderExisting(w, r, existingForm{Host: r.URL.Query().Get("host")}, http.StatusOK, "")
+	f := existingForm{Host: r.URL.Query().Get("host")}
+	if r.URL.Query().Get("for") == homeAssistant {
+		f.HomeAssistant, f.Title, f.Subdomain = true, "Home Assistant", "home"
+	}
+	s.renderExisting(w, r, f, http.StatusOK, "")
 }
 
 func (s *Server) existingChangePage(w http.ResponseWriter, r *http.Request) {
@@ -105,7 +129,8 @@ func (s *Server) renderExisting(w http.ResponseWriter, r *http.Request, f existi
 // existingFormOf reads the form.
 func existingFormOf(r *http.Request) existingForm {
 	return existingForm{Title: r.FormValue("title"), Address: r.FormValue("address"), Subdomain: r.FormValue("subdomain"), Host: r.FormValue("host"),
-		SSO: r.FormValue("sso") == "on", Public: r.FormValue("public") == "on", AcceptSeenAsHome: r.FormValue("accept_seen_as_home") == "on"}
+		SSO: r.FormValue("sso") == "on", Public: r.FormValue("public") == "on", AcceptSeenAsHome: r.FormValue("accept_seen_as_home") == "on",
+		HomeAssistant: r.FormValue("for") == homeAssistant}
 }
 
 func (f existingForm) request() manager.ExistingRequest {
@@ -169,12 +194,14 @@ type existingCheckView struct {
 	node.ExistingCheck
 	// Refused is why it can't be used.
 	Refused string
+	// WantHomeAssistant: it should be Home Assistant.
+	WantHomeAssistant bool
 }
 
 // existingCheckSubmit is the form's Check: the server chosen connects, and
 // a notice says what answered.
 func (s *Server) existingCheckSubmit(w http.ResponseWriter, r *http.Request) {
-	v := existingCheckView{}
+	v := existingCheckView{WantHomeAssistant: r.FormValue("for") == homeAssistant}
 	host := r.FormValue("host")
 	if servers, err := s.Manager.ExistingServers(r.Context()); err == nil {
 		for _, sv := range servers {

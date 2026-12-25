@@ -109,6 +109,23 @@ func TestProbeExisting(t *testing.T) {
 	closed := "http://" + l.Addr().String()
 	l.Close()
 
+	// Home Assistant, refusing proxies as it does until it's told to trust
+	// one, and something else that only has its page's title.
+	ha := func(trusts, manifest bool) string {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Header.Get("X-Forwarded-For") != "" && !trusts:
+				http.Error(w, "400: Bad Request", http.StatusBadRequest)
+			case r.URL.Path == "/manifest.json" && manifest:
+				fmt.Fprint(w, `{"name": "Home Assistant", "short_name": "Home Assistant"}`)
+			default:
+				fmt.Fprint(w, "<title>Home Assistant</title>")
+			}
+		}))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+
 	for _, tt := range []struct {
 		name string
 		e    instance.Existing
@@ -120,6 +137,11 @@ func TestProbeExisting(t *testing.T) {
 		{"https, but it's http", at(plain.URL, "https"), ExistingCheck{OtherScheme: true}},
 		// It answers, but its redirect elsewhere isn't followed.
 		{"redirects elsewhere", at(elsewhere.URL, "http"), ExistingCheck{Answered: true}},
+		{"Home Assistant, not trusting this server", at(ha(false, true), "http"),
+			ExistingCheck{Answered: true, Title: "Home Assistant", HomeAssistant: true, RefusesProxy: true, From: "127.0.0.1"}},
+		{"Home Assistant, trusting it", at(ha(true, true), "http"),
+			ExistingCheck{Answered: true, Title: "Home Assistant", HomeAssistant: true, From: "127.0.0.1"}},
+		{"only called Home Assistant", at(ha(false, false), "http"), ExistingCheck{Answered: true, Title: "Home Assistant"}},
 		{"nothing there", at(closed, "http"), ExistingCheck{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

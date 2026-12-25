@@ -21,11 +21,14 @@ import (
 type fakeExisting struct {
 	asked []instance.Existing
 	err   error
+	check node.ExistingCheck
 }
 
 func (f *fakeExisting) CheckExisting(_ context.Context, e instance.Existing) (node.ExistingCheck, error) {
 	f.asked = append(f.asked, e)
-	return node.ExistingCheck{Answered: f.err == nil}, f.err
+	c := f.check
+	c.Answered = f.err == nil
+	return c, f.err
 }
 
 // setUpExisting is a lab whose controller is in the cloud, with a server
@@ -107,6 +110,34 @@ func TestAddExisting(t *testing.T) {
 	if _, err := m.CheckExisting(ctx, homeID, "http://192.168.1.20"); !errors.As(err, &ue) || !strings.Contains(ue.Msg, "update it first") {
 		t.Errorf("an older server: %v", err)
 	}
+}
+
+// A Home Assistant that refuses visitors from the server can't be added or
+// moved to, but one that's there can still be renamed.
+func TestExistingRefusesProxy(t *testing.T) {
+	m, _, x := setUpExisting(t)
+	ctx := context.Background()
+	x.check = node.ExistingCheck{HomeAssistant: true, RefusesProxy: true, From: "192.168.1.10"}
+	req := ExistingRequest{Title: "Home Assistant", Address: "http://192.168.1.50", Subdomain: "home", Host: homeID}
+	var ue *usererr.Error
+	if _, err := m.AddExisting(ctx, req); !errors.As(err, &ue) || !strings.Contains(ue.Msg, "add 192.168.1.10 to its trusted proxies") {
+		t.Errorf("adding: %v", err)
+	}
+	x.check.RefusesProxy = false
+	id, err := m.AddExisting(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.check.RefusesProxy = true
+	req.Title = "House"
+	if err := m.ChangeExisting(ctx, id, req); err != nil {
+		t.Errorf("renaming: %v", err)
+	}
+	req.Address = "http://192.168.1.51"
+	if err := m.ChangeExisting(ctx, id, req); !errors.As(err, &ue) {
+		t.Errorf("a new address: %v", err)
+	}
+	m.Wait()
 }
 
 func TestChangeExisting(t *testing.T) {

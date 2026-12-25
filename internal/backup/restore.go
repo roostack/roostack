@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"roostack.cloud/roostack/internal/activity"
+	"roostack.cloud/roostack/internal/agent"
 	"roostack.cloud/roostack/internal/generate"
 	"roostack.cloud/roostack/internal/kept"
+	"roostack.cloud/roostack/internal/machine"
 	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/internal/pkgspec"
 )
@@ -155,9 +157,7 @@ func (r *Restorer) RestoreService(ctx context.Context, svc *generate.Output, sna
 		}
 	}
 
-	if len(svc.Backup.Prepare) > 0 {
-		r.Log.Step("Putting the database back")
-	}
+	r.sayLoading(svc)
 	for _, step := range svc.Backup.Prepare {
 		if step.DataDir == "" {
 			continue
@@ -380,6 +380,10 @@ func (r *Restorer) loadDumps(ctx context.Context, svc *generate.Output, keep fun
 			continue
 		}
 		switch step.Type {
+		case generate.StepMachine:
+			if err := machine.Restore(step.Source); err != nil {
+				return err
+			}
 		case pkgspec.DBSQLite:
 			// The live file was excluded from the backup; the consistent copy
 			// becomes the live database.
@@ -527,9 +531,7 @@ func (r *Restorer) PutBack(ctx context.Context, svc *generate.Output, path strin
 		}
 		r.Log.Printf("%s → %s", w.From, w.Dir)
 	}
-	if len(svc.Backup.Prepare) > 0 {
-		r.Log.Step("Putting the database back")
-	}
+	r.sayLoading(svc)
 	if err := r.allowDatabases(ctx, svc); err != nil {
 		return r.undo(ctx, svc, swaps, err)
 	}
@@ -538,6 +540,10 @@ func (r *Restorer) PutBack(ctx context.Context, svc *generate.Output, path strin
 			// Live in the data that went back, unless that's a backup's,
 			// which leaves it out.
 			_, err := os.Stat(step.Source)
+			return err == nil
+		}
+		if step.Type == generate.StepMachine {
+			_, err := os.Stat(filepath.Join(step.Source, agent.MachineDisk))
 			return err == nil
 		}
 		return whole[step.DataDir]
@@ -595,4 +601,15 @@ func SQLiteRestore(ctx context.Context, src, dst string) error {
 		}
 	}
 	return nil
+}
+
+// sayLoading starts the step that puts back what a backup keeps copies of.
+func (r *Restorer) sayLoading(svc *generate.Output) {
+	switch steps := svc.Backup.Prepare; {
+	case len(steps) == 0:
+	case steps[0].Type == generate.StepMachine:
+		r.Log.Step("Putting the virtual machine's disk back")
+	default:
+		r.Log.Step("Putting the database back")
+	}
 }

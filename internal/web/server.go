@@ -86,6 +86,8 @@ type ServiceView struct {
 	// Roostack doesn't run (SPEC.md §8.6). Its Status is whether it answers
 	// (StatusAnswering and the others; withExisting).
 	Existing bool
+	// Machine: it's Home Assistant, in a virtual machine (SPEC.md §8.7).
+	Machine bool
 	// Start is where its Open links go while single sign-on is on and its
 	// package says where the app starts signing in through the lab
 	// (sso.oidc.start_path), "" for its address. Filled in by the web
@@ -238,6 +240,7 @@ type LabSettings struct {
 type ServiceManager interface {
 	ServiceCatalog
 	ExistingServices
+	MachineServices
 	LabServers
 	BackupPlan
 	StorageAtOtherLabs
@@ -581,7 +584,7 @@ func NewServer(st *store.Store, log *slog.Logger, services func(context.Context)
 		"handover", "handover-moving", "replace-add", "replace-plan", "replace-progress", "settings-domain", "settings-vpn", "settings-network", "settings-email", "settings-history", "settings-history-event", "settings-updates", "settings-servers", "move", "settings-storage", "settings-look", "settings-sign-in", "settings-cleanup",
 		"backups-recovery-key", "service-public", "service-settings", "settings-public", "backups-key-change", "settings-cloud", "cloud-open", "cloud-linked", "visitors",
 		"backups-junk", "backups-dates", "setup-finished", "settings-media", "settings-media-add", "settings-media-folders", "settings-media-library", "monitoring", "monitoring-check", "monitoring-server",
-		"import", "import-folders", "photos", "photos-home", "photos-folders", "pause", "pause-close", "existing", "service-existing"} {
+		"import", "import-folders", "photos", "photos-home", "photos-folders", "pause", "pause-close", "existing", "service-existing", "home-assistant", "machine", "service-machine"} {
 		t, err := parsePage(page, shared)
 		if err != nil {
 			return nil, err
@@ -866,6 +869,12 @@ func (s *Server) routes() *http.ServeMux {
 	mux.Handle("GET /catalog/add", s.requireOwner(s.localAddPage))
 	mux.Handle("GET /catalog/editor", s.requireOwner(s.localEditorPage))
 	mux.Handle("POST /catalog/editor/check", s.requireOwner(s.localEditorCheck))
+	mux.Handle("GET /catalog/home-assistant", s.requireOwner(s.homeAssistantPage))
+	mux.Handle("GET /catalog/home-assistant/set-up", s.requireOwner(s.machineAddPage))
+	mux.Handle("POST /catalog/home-assistant/set-up", s.requireOwner(s.machineAddSubmit))
+	mux.Handle("GET /services/{name}/machine", s.requireOwner(s.machineChangePage))
+	mux.Handle("POST /services/{name}/machine", s.requireOwner(s.machineChangeSubmit))
+	mux.Handle("POST /services/{name}/machine/check", s.requireOwner(s.machineCheckSubmit))
 	mux.Handle("GET /catalog/existing", s.requireOwner(s.existingAddPage))
 	mux.Handle("POST /catalog/existing", s.requireOwner(s.existingAddSubmit))
 	mux.Handle("POST /catalog/existing/check", s.requireOwner(s.existingCheckSubmit))

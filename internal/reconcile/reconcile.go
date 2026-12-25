@@ -607,7 +607,8 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 		}
 	}
 
-	// Existing services' forwarders (generate/existing.go). A changed one
+	// Existing services' forwarders (generate/existing.go), and Home
+	// Assistant's virtual machine (generate/machine.go). A changed one
 	// is stopped before its files are written and started again after: a
 	// socket can't listen again while the service it started still runs.
 	wantUnits := map[string]string{}
@@ -620,17 +621,19 @@ func (r *Reconciler) Plan(ctx context.Context, d Desired) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	haveBoot, err := readOwned(filepath.Join(sliceDir, generate.SocketsDropIns), isOwnedForwarder)
-	if err != nil {
-		return nil, err
-	}
-	for name, content := range haveBoot {
-		haveUnits[generate.SocketsDropIns+"/"+name] = content
+	for _, folder := range []string{generate.SocketsDropIns, generate.BootDropIns} {
+		haveBoot, err := readOwned(filepath.Join(sliceDir, folder), isOwnedForwarder)
+		if err != nil {
+			return nil, err
+		}
+		for name, content := range haveBoot {
+			haveUnits[folder+"/"+name] = content
+		}
 	}
 	stopUnit := func(name string) {
 		if base, ok := strings.CutSuffix(strings.TrimSuffix(name, ".service"), ".socket"); ok || strings.HasSuffix(name, ".service") {
 			for _, u := range []string{base + ".socket", base + ".service"} {
-				if !slices.Contains(plan.StopUnits, u) {
+				if _, there := haveUnits[u]; there && !slices.Contains(plan.StopUnits, u) {
 					plan.StopUnits = append(plan.StopUnits, u)
 				}
 			}
@@ -1143,11 +1146,11 @@ func isOwnedSlice(name string) bool {
 	return name == generate.RoostackSlice || strings.HasPrefix(name, "roostack-") && strings.HasSuffix(name, ".slice")
 }
 
-// isOwnedForwarder is an existing service's own unit or its drop-in
-// (generate/existing.go): each is named after a service, and theirs are
-// all named after the built-in package.
+// isOwnedForwarder is an existing service's or Home Assistant's own unit
+// or its drop-in (generate/existing.go, machine.go): each is named after a
+// service, and theirs are all named after the built-in packages.
 func isOwnedForwarder(name string) bool {
-	return strings.HasPrefix(name, "roostack-"+pkgspec.ExistingName+"-") &&
+	return (strings.HasPrefix(name, "roostack-"+pkgspec.ExistingName+"-") || strings.HasPrefix(name, "roostack-"+pkgspec.HomeAssistantName+"-")) &&
 		(strings.HasSuffix(name, ".socket") || strings.HasSuffix(name, ".service") || strings.HasSuffix(name, ".conf"))
 }
 

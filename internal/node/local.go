@@ -112,6 +112,8 @@ type Node interface {
 	// Existing checks services already running on its home network
 	// (existing.go).
 	Existing() Existing
+	// Machine runs Home Assistant's virtual machine (machine.go).
+	Machine() Machine
 }
 
 // Capability is one of n's capabilities, named by a method expression
@@ -1159,7 +1161,7 @@ func (n *Local) ServiceStates(ctx context.Context) (map[string]string, error) {
 				mine = append(mine, st)
 			}
 		}
-		out[name] = Summarize(mine)
+		out[name] = n.machineState(name, Summarize(mine))
 	}
 	return out, nil
 }

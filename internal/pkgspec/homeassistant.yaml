@@ -1,0 +1,19 @@
+# The package behind Home Assistant, which Roostack runs in a virtual machine
+# rather than containers (SPEC.md §8.7). Built into Roostack, not in the
+# service registry. Its memory and USB devices are in the instance's machine:
+# field.
+schema: roostack/v1alpha1
+name: home-assistant
+title: Home Assistant
+description: Control lights, heating, sensors, and more, without each maker's cloud
+version: 1.0.0-roostack.1
+storage:
+  machine:
+    title: Home Assistant, with its apps and history
+    class: critical
+routes:
+  web:
+    subdomain: home
+    public:
+      # Its own sign-in page, for signing in to it and its phone app.
+      login_paths: [/auth/login_flow]

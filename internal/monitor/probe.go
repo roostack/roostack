@@ -118,7 +118,7 @@ func probeHTTP(ctx context.Context, c Check) store.MonitorResult {
 	io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
 	resp.Body.Close()
 	r.Status = resp.StatusCode
-	ok := resp.StatusCode < 500
+	ok := resp.StatusCode < 500 && !(c.BadRequestDown && resp.StatusCode == http.StatusBadRequest)
 	if len(c.Statuses) > 0 {
 		ok = slices.Contains(c.Statuses, resp.StatusCode)
 	}

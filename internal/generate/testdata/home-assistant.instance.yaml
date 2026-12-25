@@ -1,0 +1,9 @@
+package: home-assistant
+version: 1.0.0-roostack.1
+routes:
+  web: { subdomain: home, port: 20006 }
+machine:
+  memory_mb: 4096
+  usb:
+    - { vendor: 10c4, product: ea60, serial: "100% $5 \"x\"", name: Zigbee stick }
+updates: notify

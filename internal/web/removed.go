@@ -82,6 +82,7 @@ func (s *Server) removedRows(r *http.Request) []removedRow {
 			catalog[it.Name] = true
 		}
 	}
+	catalog[homeAssistant] = true // built in (SPEC.md §8.7)
 	nodes := s.serverNodes()
 	found := make([][]node.LeftService, len(nodes))
 	var wg sync.WaitGroup
@@ -98,7 +99,7 @@ func (s *Server) removedRows(r *http.Request) []removedRow {
 			if rec, ok := known[mn.view.ID+"/"+ls.Name]; ok {
 				row.Known, row.Package, row.Title, row.Version, row.At, row.By = true, rec.Package, rec.Title, rec.Version, rec.At, rec.By
 				row.CanInstall = catalog[rec.Package]
-				if row.CanInstall {
+				if row.CanInstall && rec.Package != homeAssistant {
 					row.Logo = "/install/" + rec.Package + "/icon.png"
 				}
 			}

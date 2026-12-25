@@ -26,6 +26,7 @@ import (
 	"sync"
 
 	"roostack.cloud/roostack/internal/fsutil"
+	"roostack.cloud/roostack/internal/usb"
 )
 
 // Default locations. The socket is in the agent's runtime directory, the
@@ -141,6 +142,14 @@ type Host interface {
 	SetSSHKeysOnly(on bool) error
 	UnblockSSH(address string) error
 	SetSSHCommunity(addrs []string) error
+	// InstallMachine installs what runs a virtual machine; StartMachine,
+	// StopMachine, and MachineStatus are Home Assistant's; GiveUSB hands
+	// it a USB device (machine.go).
+	InstallMachine() error
+	StartMachine(m Machine) error
+	StopMachine() error
+	MachineStatus() (MachineStatus, error)
+	GiveUSB(d usb.Device) (USBNode, error)
 }
 
 // Server is the agent's HTTP API.
@@ -280,6 +289,13 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /v1/ssh/community", action(s, "set crowdsec's community blocklist at ssh", 8<<20, func(r CommunityRequest) error {
 		return h.SetSSHCommunity(r.Addresses)
 	}))
+
+	// Home Assistant's virtual machine (SPEC.md §8.7).
+	handle("GET /v1/machine", read(s, h.MachineStatus))
+	handle("POST /v1/machine/install", do(s, "install virtual machine programs", h.InstallMachine))
+	handle("PUT /v1/machine", action(s, "start virtual machine", 4<<10, h.StartMachine))
+	handle("DELETE /v1/machine", do(s, "stop virtual machine", h.StopMachine))
+	handle("POST /v1/machine/usb", route(s, "hand usb device to virtual machine", 4<<10, func(r USBRequest) (USBNode, error) { return h.GiveUSB(r.Device) }))
 	return s.checkCaller(mux)
 }
 
@@ -368,6 +384,9 @@ func (s *Server) logCall(r *http.Request, what string, err error, req, resp any)
 // places. The caller gets it as a 400, where the agent's own failures are
 // 500s.
 type refusal struct{ error }
+
+// Unwrap is why it refused, for a caller in this process (HomeCard).
+func (r refusal) Unwrap() error { return r.error }
 
 // refuse makes a refusal from a sentence, as fmt.Errorf does.
 func refuse(format string, a ...any) error { return refusal{fmt.Errorf(format, a...)} }

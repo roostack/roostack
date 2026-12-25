@@ -30,6 +30,10 @@ func (s *Server) renderMove(w http.ResponseWriter, r *http.Request, errMsg strin
 		redirect(w, r, "/services/"+name+"/existing")
 		return
 	}
+	if p.IsMachine() {
+		redirect(w, r, "/services/"+name) // it can't be moved yet, and its page has no link here
+		return
+	}
 	info, err := s.Manager.MoveInfo(r.Context(), name)
 	if errors.Is(err, manager.ErrNotFound) {
 		http.NotFound(w, r)

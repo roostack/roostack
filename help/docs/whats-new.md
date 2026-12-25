@@ -27,11 +27,16 @@ What's new:
   [move a service from Docker Compose](services/bring-data.md), Roostack
   will ask for the key the old one encrypted its data with, for apps that
   have one.
+- **Home Assistant.** Roostack can now
+  [run it on your server](services/home-assistant.md), in a virtual machine
+  that it will set up and back up every night. If yours is on a device of its
+  own, you can give it an address in your lab instead.
 
 What will change when you update:
 
 - **Several servers:** update them all. A server on an older release can't
-  pass visitors on to an existing service, or take an old service's keys.
+  pass visitors on to an existing service, take an old service's keys, or run
+  Home Assistant.
 
 ## Roostack 0.2 { #roostack-0.2 }
 

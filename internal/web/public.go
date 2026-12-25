@@ -160,6 +160,9 @@ func (s *Server) renderPublic(w http.ResponseWriter, r *http.Request, formErr st
 		// Whether to suggest the lab's sign-in in front of it.
 		data["Walled"] = slices.ContainsFunc(s.SSO.SSOClients(), func(c sso.Client) bool { return c.ID == r.PathValue("name") })
 	}
+	if p.IsMachine() {
+		s.addMachineTrust(data, r, r.PathValue("name"))
+	}
 	s.addPublicUI(data)
 	if !s.onInternet() {
 		if e, ok := s.Manager.Edge(r.Context()); ok {

@@ -26,6 +26,11 @@ esac
 if ! id roostack >/dev/null 2>&1; then
     useradd --system --add-subids-for-system --create-home --home-dir /var/lib/roostack/home --shell /usr/sbin/nologin roostack
 fi
+# Runs Home Assistant's virtual machine, when there is one (SPEC.md §8.7),
+# and owns nothing. No subordinate IDs, home folder, or shell.
+if ! id roostack-vm >/dev/null 2>&1; then
+    useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin roostack-vm
+fi
 # GPU access for rootless containers (docs/ASSUMPTIONS.md A7).
 for g in render video; do
     if getent group "$g" >/dev/null; then usermod -aG "$g" roostack; fi

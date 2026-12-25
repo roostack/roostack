@@ -1,11 +1,11 @@
-{{define "title"}}{{if .Name}}Change {{.Now.Title}}{{else}}Add an existing service{{end}}{{end}}
+{{define "title"}}{{if .Name}}Change {{.Now.Title}}{{else if .Form.HomeAssistant}}Connect Home Assistant{{else}}Add an existing service{{end}}{{end}}
 {{define "content"}}
 {{/* An existing service (SPEC.md §8.6, the maintainer's choice of
      mock-ups, 2026-12-23: docs/mockups/existing-services). */}}
 <div class="page-head">
   <div>
-    <h1>{{if .Name}}Change {{.Now.Title}}{{else}}Add an existing service{{end}}</h1>
-    <p class="lede">{{if .Name}}Where it is on your home network, and what it's called{{else}}Give something already running on your home network, such as a NAS, a camera, or an app on another computer, a web address in your lab{{end}}</p>
+    <h1>{{if .Name}}Change {{.Now.Title}}{{else if .Form.HomeAssistant}}Connect Home Assistant{{else}}Add an existing service{{end}}</h1>
+    <p class="lede">{{if .Name}}Where it is on your home network, and what it's called{{else if .Form.HomeAssistant}}Give the Home Assistant you're running a web address in your lab{{else}}Give something already running on your home network, such as a NAS, a camera, or an app on another computer, a web address in your lab{{end}}</p>
   </div>
 </div>
 {{if not .Servers}}
@@ -22,10 +22,12 @@
     data-sub="{{.Form.Subdomain}}" data-named="{{if .Name}}yes{{end}}" data-public="{{if .Form.Public}}yes{{end}}" data-sso="{{if .Form.SSO}}yes{{end}}"
     x-data="{ sub: $el.dataset.sub, own: $el.dataset.named === 'yes' || $el.dataset.sub !== '', open: $el.dataset.public === 'yes', wall: $el.dataset.sso === 'yes',
       titleChanged(t) { if (!this.own) this.sub = t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '') } }">
-    <h2 class="form-section">The existing service</h2>
+    {{if .Form.HomeAssistant}}<input type="hidden" name="for" value="home-assistant">
+    <p class="hint">Not set up yet? <a href="/help/services/home-assistant/" target="_blank" rel="noopener">Choose a device and install Home Assistant{{template "new-window"}}</a> first, then come back to this page.</p>
+    {{else}}<h2 class="form-section">The existing service</h2>{{end}}
     <label>Its address on your home network
-      <input name="address" value="{{.Form.Address}}" required placeholder="http://192.168.1.20:8111" autocapitalize="off" autocomplete="off" spellcheck="false" inputmode="url">
-      <small>As you'd type it in a browser at home, with its port. Keep it from changing: reserve it for the device in your router's settings.</small></label>
+      <input name="address" value="{{.Form.Address}}" required placeholder="{{if .Form.HomeAssistant}}http://192.168.1.50{{else}}http://192.168.1.20:8111{{end}}" autocapitalize="off" autocomplete="off" spellcheck="false" inputmode="url">
+      <small>{{if .Form.HomeAssistant}}Your router's list of devices has its number. Add <code>:8123</code> if Home Assistant opens on that port, as older ones and containers do.{{else}}As you'd type it in a browser at home, with its port.{{end}} Keep it from changing: reserve it for the device in your router's settings.</small></label>
     <label>Server on the same network
       <select name="host" class="host-select">{{range .Servers}}<option value="{{.ID}}"{{if eq .ID $.Form.Host}} selected{{end}}>{{.Name}}{{if .This}} (this server){{end}}</option>{{end}}</select>
       <small>This server will pass visitors on to it. Servers in the cloud can't be chosen.</small></label>
@@ -59,14 +61,16 @@
       <span>I've checked what it lets people do without a password</span></label>
     {{if not .SharingAsked}}{{template "sharing-question" .}}{{end}}
     {{end}}
-    {{if .SSOOffered}}
+    {{/* Home Assistant's phone app can't get through the sign-in, so it
+         isn't offered here: its page has it. */}}
+    {{if and .SSOOffered (not .Form.HomeAssistant)}}
     <label class="check"><input type="checkbox" class="switch" role="switch" name="sso" x-on:change="wall = $el.checked"{{if .Form.SSO}} checked{{end}}>
       <span>Ask for the lab's sign-in first<small>People will sign in to your lab, then to the service if it has a sign-in of its own.
         Leave it off if you use the service's phone or computer apps with this address: they can't get through the lab's sign-in.</small></span></label>
     {{end}}
     {{end}}
     <hr class="form-rule">
-    <button type="submit">{{if .Name}}Save{{else}}Add existing service{{end}}</button>
+    <button type="submit">{{if .Name}}Save{{else if .Form.HomeAssistant}}Connect Home Assistant{{else}}Add existing service{{end}}</button>
     {{with .Name}}<a class="button secondary" href="/services/{{.}}">Cancel</a>{{end}}
   </form>
 </section>
@@ -75,8 +79,8 @@
   <dl class="facts">
     <dt>Address</dt><dd>Give it one in your lab, with a certificate</dd>
     <dt>Monitoring</dt><dd>Check every minute that it answers</dd>
-    <dt>Backups</dt><dd>None: <strong>Roostack won't back it up</strong></dd>
-    <dt>Updates</dt><dd>None: keep it up to date yourself</dd>
+    <dt>Backups</dt><dd>None: {{if .Form.HomeAssistant}}<strong>turn on automatic backups in Home Assistant</strong>, and keep a copy off the device{{else}}<strong>Roostack won't back it up</strong>{{end}}</dd>
+    <dt>Updates</dt><dd>None: {{if .Form.HomeAssistant}}install them in Home Assistant{{else}}keep it up to date yourself{{end}}</dd>
   </dl>
   <details class="technical"><summary>Details</summary>
     <dl class="facts">
@@ -95,6 +99,21 @@
 {{if .Refused}}<div class="notice notice-error" role="alert"><p>{{.Refused}}</p></div>
 {{else if .OtherScheme}}<div class="notice notice-error" role="alert"><p><strong>{{.Server}} reached something, but not over {{if .At.HTTPS}}HTTPS{{else}}plain HTTP{{end}}.</strong>
   Start its address with <code>{{if .At.HTTPS}}http{{else}}https{{end}}://</code> instead.</p></div>
+{{else if .RefusesProxy}}<div class="notice notice-warn" role="status"><p><strong>{{.Server}} found Home Assistant, but it's refusing visitors from your lab.</strong> Tell it to trust {{.Server}}:</p></div>
+  <ol class="steps">
+    <li>In Home Assistant, open <strong>Settings → System → Network</strong> and find <strong>HTTP server</strong>.</li>
+    <li>Turn on <strong>Trust X-Forwarded-For</strong>, add <code>{{.From}}</code> to <strong>Trusted proxies</strong>, and save. Home Assistant will restart.</li>
+    <li><strong>Open it again within 5 minutes and confirm the settings,</strong> or it will undo them.</li>
+    <li>Choose <strong>Check</strong> again.</li>
+  </ol>
+  <p class="hint">Reserve {{.Server}}'s address in your router's settings too: if it changes, Home Assistant will refuse visitors again.
+    <a href="/help/services/home-assistant/#trust" target="_blank" rel="noopener">Settings before version 2026.8{{template "new-window"}}</a></p>
+{{else if .HomeAssistant}}<div class="notice notice-ok" role="status"><p><strong>{{.Server}} found Home Assistant, and it's accepting visitors from your lab.</strong>
+  If it's asking you to confirm its new settings, do that before you continue.</p></div>
+{{else if and .Answered .WantHomeAssistant (eq .Title "Home Assistant")}}<div class="notice notice-warn" role="status"><p><strong>{{.Server}} found Home Assistant, but it's still getting ready.</strong>
+  The first time it starts, that can take 20 minutes. Once you can open it and create your account, choose <strong>Check</strong> again.</p></div>
+{{else if and .Answered .WantHomeAssistant}}<div class="notice notice-warn" role="status"><p><strong>{{.Server}} reached something, but it doesn't look like Home Assistant.</strong>
+  {{with .Title}}It answered with a page called “{{.}}”. {{end}}Check the address and port.</p></div>
 {{else if .Answered}}<div class="notice notice-ok" role="status"><p><strong>{{.Server}} reached it.</strong>
   {{with .Title}}It answered with a page called “{{.}}”.{{else}}It answered.{{end}}
   {{- if .At.HTTPS}} Roostack will connect without checking its certificate, since services at home nearly always make their own.{{end}}</p></div>
@@ -102,5 +121,5 @@
   Check that it's running and that its address and port are right.</p></div>{{end}}
 {{end}}
 
-{{define "page-help"}}{{help "services/existing" "Existing services"}}{{end}}
-{{define "crumbs"}}<a href="/services">Services</a>{{if .Name}}<a href="/services/{{.Name}}">{{.Now.Title}}</a><strong aria-current="page">Change</strong>{{else}}<a href="/catalog">Add a service</a><strong aria-current="page">Add an existing service</strong>{{end}}{{end}}
+{{define "page-help"}}{{if .Form.HomeAssistant}}{{help "services/home-assistant" "Home Assistant"}}{{else}}{{help "services/existing" "Existing services"}}{{end}}{{end}}
+{{define "crumbs"}}<a href="/services">Services</a>{{if .Name}}<a href="/services/{{.Name}}">{{.Now.Title}}</a><strong aria-current="page">Change</strong>{{else}}<a href="/catalog">Add a service</a>{{if .Form.HomeAssistant}}<a href="/catalog/home-assistant">Home Assistant</a><strong aria-current="page">Connect</strong>{{else}}<strong aria-current="page">Add an existing service</strong>{{end}}{{end}}{{end}}

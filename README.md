@@ -23,6 +23,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the details.
 | `/var/lib/roostack/services/<name>.yaml` | Your installed services and their settings |
 | `/var/lib/roostack/packages/<name>/<version>.yaml` | The package file each installed service runs from, copied from the catalog at install |
 | `/srv/roostack/services/<name>/` | Each service's data |
+| `/srv/roostack/services/home-assistant/machine/` | Home Assistant's virtual machine, if you have it (SPEC.md §8.7): its disk (`disk.qcow2`), its firmware's settings, and `status.json`, which says how it's doing |
 | `/srv/roostack/media/<name>/` | Large data (photos, videos); can be a separate disk |
 | `/var/lib/roostack/home/.config/containers/systemd/` | Generated Quadlet files (`roostack-*`) |
 | `/var/lib/roostack/home/.config/systemd/user/` | Generated slices (`roostack-*.slice`): Caddy's, which the kernel keeps in memory ahead of the services, the services' together, with their memory limit, and each service's own (SPEC.md §6.1, "Memory") |
