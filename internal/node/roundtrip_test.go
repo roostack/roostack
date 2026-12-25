@@ -24,10 +24,12 @@ import (
 	"roostack.cloud/roostack/internal/kept"
 	"roostack.cloud/roostack/internal/labdns"
 	"roostack.cloud/roostack/internal/labnet"
+	"roostack.cloud/roostack/internal/machine"
 	"roostack.cloud/roostack/internal/nodeid"
 	"roostack.cloud/roostack/internal/osupdate"
 	"roostack.cloud/roostack/internal/store"
 	"roostack.cloud/roostack/internal/testwait"
+	"roostack.cloud/roostack/internal/usb"
 )
 
 // The lab API, end to end: every Remote method against a Server wrapping
@@ -187,6 +189,7 @@ func (f rtNode) Linked() Linked         { return f }
 func (f rtNode) GuestHost() GuestHost   { return f }
 func (f rtNode) Replica() ReplicaKeeper { return f }
 func (f rtNode) Existing() Existing     { return f }
+func (f rtNode) Machine() Machine       { return f }
 func (f rtNode) SaveReplica(_ context.Context, info ReplicaInfo, r io.Reader) error {
 	data, err := io.ReadAll(r)
 	f.rec("SaveReplica", info.Made.Unix(), info.Sum, info.Controller, info.Epoch, string(data))
@@ -341,6 +344,18 @@ func (f rtNode) Usage(context.Context) (Usage, error) {
 func (f rtNode) LeftDataDirs(_ context.Context, s string) ([]string, error) {
 	f.rec("LeftDataDirs", s)
 	return []string{"/srv/old"}, nil
+}
+func (f rtNode) MachineHost(context.Context) (MachineHost, error) {
+	f.rec("MachineHost")
+	return rtMachineHost, nil
+}
+func (f rtNode) MachineStatus(_ context.Context, service string) (machine.Status, error) {
+	f.rec("MachineStatus", service)
+	return rtMachine, nil
+}
+func (f rtNode) CheckMachine(_ context.Context, service string) (ExistingCheck, error) {
+	f.rec("CheckMachine", service)
+	return ExistingCheck{Answered: true, HomeAssistant: true, RefusesProxy: true}, nil
 }
 func (f rtNode) CheckExisting(_ context.Context, e instance.Existing) (ExistingCheck, error) {
 	f.rec("CheckExisting", e)
@@ -613,6 +628,12 @@ var (
 	_ Linked    = rtNode{}
 	_ Processor = rtNode{}
 	_ Existing  = rtNode{}
+)
+
+var (
+	rtMachineHost = MachineHost{Problem: MachineMemory, Total: 4 << 30, Free: 1 << 30,
+		USB: []usb.Plugged{{Device: usb.Device{Vendor: "10c4", Product: "ea60", Serial: "abc"}, Name: "Zigbee", Node: "/dev/bus/usb/001/002"}}}
+	rtMachine = machine.Status{Stage: machine.Running, HomeIP: "192.168.1.50", Version: "2026.12.1", Latest: "2026.12.3"}
 )
 
 var rtExisting = instance.Existing{Scheme: "http", Address: "192.168.1.20", Port: 8111}
@@ -899,6 +920,10 @@ func TestRoundTrip(t *testing.T) {
 		{"LeftDataDirs", func() (any, error) { return r.LeftDataDirs(ctx, "immich") }, []rtCall{call("LeftDataDirs", "immich")}, []string{"/srv/old"}},
 		{"CheckExisting", func() (any, error) { return r.CheckExisting(ctx, rtExisting) }, []rtCall{call("CheckExisting", rtExisting)},
 			ExistingCheck{Answered: true, Title: "NAS"}},
+		{"MachineHost", func() (any, error) { return r.MachineHost(ctx) }, []rtCall{call("MachineHost")}, rtMachineHost},
+		{"MachineStatus", func() (any, error) { return r.MachineStatus(ctx, "home-assistant") }, []rtCall{call("MachineStatus", "home-assistant")}, rtMachine},
+		{"CheckMachine", func() (any, error) { return r.CheckMachine(ctx, "home-assistant") }, []rtCall{call("CheckMachine", "home-assistant")},
+			ExistingCheck{Answered: true, HomeAssistant: true, RefusesProxy: true}},
 		{"LeftServices", func() (any, error) { return r.LeftServices(ctx) }, []rtCall{call("LeftServices")}, rtLeft},
 		{"CleanUpReport", func() (any, error) { return r.CleanUpReport(ctx) }, []rtCall{call("CleanUpReport")}, rtCleanUp},
 		{"RemoveImages", func() (any, error) { return r.RemoveImages(ctx, []string{"sha256:abc"}) }, []rtCall{call("RemoveImages", []string{"sha256:abc"})}, RemovedImages{Removed: 1, Freed: 99}},
@@ -988,7 +1013,7 @@ func TestRoundTrip(t *testing.T) {
 	local := map[string]bool{"Identity": true, "Address": true, "Close": true, "Pending": true, "SetUpWaiting": true, "DataDirs": true,
 		"Backups": true, "Restores": true, "Updates": true, "Settings": true, "Media": true, "Imports": true,
 		"Mover": true, "Updater": true, "Disks": true, "Memory": true, "LeftData": true, "CleanUp": true, "History": true,
-		"Linked": true, "GuestHost": true, "Processor": true, "Photos": true, "LabDNS": true, "Replica": true, "Existing": true,
+		"Linked": true, "GuestHost": true, "Processor": true, "Photos": true, "LabDNS": true, "Replica": true, "Existing": true, "Machine": true,
 		// From the server's status, as Linked's are.
 		"VPNStatus": true, "RelayStatus": true, "Vitals": true, "RoostackRelease": true, "PublicIPv4": true}
 	for prefix, v := range map[string]any{"": r, "Backups.": remoteBackups{}, "Restores.": remoteRestores{},
@@ -1027,6 +1052,7 @@ func (bareNode) Linked() Linked         { return nil }
 func (bareNode) GuestHost() GuestHost   { return nil }
 func (bareNode) Replica() ReplicaKeeper { return nil }
 func (bareNode) Existing() Existing     { return nil }
+func (bareNode) Machine() Machine       { return nil }
 func (bareNode) Processor() Processor   { return nil }
 func (bareNode) LabDNS() LabDNS         { return nil }
 func (bareNode) Photos() Photos         { return nil }
@@ -1123,6 +1149,9 @@ func TestRoundTripWithout(t *testing.T) {
 		"Usage":            func() error { _, err := r.Usage(ctx); return err },
 		"LabDNSStatus":     func() error { _, err := r.LabDNSStatus(ctx); return err },
 		"LeftDataDirs":     func() error { _, err := r.LeftDataDirs(ctx, "immich"); return err },
+		"MachineHost":      func() error { _, err := r.MachineHost(ctx); return err },
+		"MachineStatus":    func() error { _, err := r.MachineStatus(ctx, "home-assistant"); return err },
+		"CheckMachine":     func() error { _, err := r.CheckMachine(ctx, "home-assistant"); return err },
 		"CheckExisting":    func() error { _, err := r.CheckExisting(ctx, rtExisting); return err },
 		"DeleteLeftData":   func() error { return r.DeleteLeftData(ctx, "immich") },
 		"CleanUpReport":    func() error { _, err := r.CleanUpReport(ctx); return err },

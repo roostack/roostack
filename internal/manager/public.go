@@ -110,6 +110,9 @@ func (m *Manager) SetPublic(ctx context.Context, name string, req PublicRequest)
 	if req.Public && in.Existing != nil && !generate.SSOOn(m.Lab, p, in) && !req.AcceptSeenAsHome {
 		return seenAsHome(in.Title)
 	}
+	if req.Public && in.Machine != nil && !in.Machine.TrustsProxy {
+		return machineNotTrusting()
+	}
 	if in.Routes == nil {
 		in.Routes = map[string]instance.RouteOverride{}
 	}

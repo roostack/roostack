@@ -86,9 +86,10 @@ func templateFuncs() template.FuncMap {
 		// joinAnd lists names for people: "Films, TV and Music".
 		"joinAnd": words.And,
 		// list makes a slice, e.g. {{range list "light" "dark"}}.
-		"list": func(items ...string) []string { return items },
-		"size": units.Bytes,
-		"gb":   func(b int64) int64 { return b / units.GB },
+		"list":   func(items ...string) []string { return items },
+		"size":   units.Bytes,
+		"sizeMB": func(mb int) string { return fmt.Sprintf("%g GB", float64(mb)/1024) }, // as memory is sold
+		"gb":     func(b int64) int64 { return b / units.GB },
 		// gb1 is gigabytes to one decimal ("5.1"), and sub64 a difference.
 		"gb1":   func(b int64) string { return fmt.Sprintf("%.1f", float64(b)/float64(units.GB)) },
 		"sub64": func(a, b int64) int64 { return a - b },

@@ -106,6 +106,8 @@ func (m *Manager) ReplaceFacts(ctx context.Context, old, new string) (ReplaceFac
 			if _, err := m.checkExisting(ctx, new, *s.Instance.Existing); err != nil {
 				rs.Problem = err.Error()
 			}
+		case s.Instance.Machine != nil:
+			rs.Problem = machineStays
 		case s.Package != nil:
 			if err := m.checkArch(ctx, s.Package, s.Title(), new); err != nil {
 				rs.Problem = err.Error()

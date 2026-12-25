@@ -231,7 +231,7 @@ func (m *Manager) AddExisting(ctx context.Context, req ExistingRequest) (string,
 	if err := m.allocateAndSave(services); err != nil {
 		return "", err
 	}
-	if err := m.saveExisting(append(services, state.Service{Instance: in, Package: p}), in, p); err != nil {
+	if err := m.saveBuiltIn(append(services, state.Service{Instance: in, Package: p}), in, p); err != nil {
 		return "", err
 	}
 	m.startApplyLocked("Adding " + title)
@@ -280,16 +280,17 @@ func (m *Manager) ChangeExisting(ctx context.Context, name string, req ExistingR
 		in.Routes = map[string]instance.RouteOverride{}
 	}
 	in.Routes[MainRoute(p)] = route
-	if err := m.saveExisting(services, in, p); err != nil {
+	if err := m.saveBuiltIn(services, in, p); err != nil {
 		return err
 	}
 	m.startApplyLocked("Changing " + title)
 	return nil
 }
 
-// saveExisting gives in, one of services, its port, checks that its server
+// saveBuiltIn gives in, one of services and of a package built into
+// Roostack, its port, checks that its server
 // would still generate, and saves it. Callers hold mu.
-func (m *Manager) saveExisting(services []state.Service, in *instance.Instance, p *pkgspec.Package) error {
+func (m *Manager) saveBuiltIn(services []state.Service, in *instance.Instance, p *pkgspec.Package) error {
 	if err := in.Validate(p); err != nil {
 		return usererr.New("%s", err)
 	}

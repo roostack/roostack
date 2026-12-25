@@ -126,54 +126,7 @@
     {{end}}
   </div>
   {{end}}{{end}}
-  {{with .Held}}{{$t := $.Service.Title}}
-  {{/* Held after a restore (or a move through a backup) that didn't
-       finish (SPEC.md §6.9, "A restore that didn't finish"): the Owner's
-       wording, 2026-10-22. */}}
-  <div id="held" class="notice notice-error" role="alert">
-    {{with $.HeldError}}<p class="error">{{.}}</p>{{end}}
-    {{if .MovedFrom}}
-    <p><strong>{{$t}} is stopped on {{.On}}: its database didn't load there, and moving it back to {{.From}} failed too:</strong>
-      <em>{{firstLine .Error}}</em>. Roostack will keep it stopped until you choose.</p>
-    <p><a href="/services/{{$.Service.Name}}/move">See the move's log</a></p>
-    {{else if .NoBackup}}
-    <p><strong>{{$t}} is stopped: Roostack found no backup of it when it restored the lab,</strong> so it was restored without its files
-      and database: <em>{{firstLine .Error}}</em>.</p>
-    <p>If it started now, {{$t}} would set itself up as new, and the next backup would save that. It will stay stopped until you
-      restore it from a backup that has it or start it as new.</p>
-    {{else}}
-    <p><strong>{{$t}} is stopped: its restore didn't finish.</strong> Its files were put back from the backup of {{.TakenText}}, but its
-      database couldn't be loaded: <em>{{firstLine .Error}}</em>.</p>
-    <p>Without its database, {{$t}} could lose track of its files or let whoever opens it first set it up again. It will stay
-      stopped until you choose what to do.</p>
-    <p><a href="/backups/restore/{{$.Service.Name}}">See the restore's log</a></p>
-    {{end}}
-    {{if $.IsOwner}}
-    <div class="held-choices">
-      {{if .MovedFrom}}
-      <p><a class="button" href="/services/{{$.Service.Name}}/move">Move it again…</a></p>
-      {{else}}
-      {{if .NoBackup}}<p><a class="button" href="{{.RestoreAgain $.Service.Name}}">Restore from a backup…</a><br>
-        <small class="hint">Choose a backup that has it, perhaps from another backup place.</small></p>
-      {{else}}<p><a class="button" href="{{.RestoreAgain $.Service.Name}}">Restore again…</a><br>
-        <small class="hint">Fix the cause first, such as a full disk, or choose an older backup.</small></p>{{end}}
-      {{if .Kept}}<p>{{confirm (printf "/services/%s/held/put-back" $.Service.Name)
-        (printf "Put back %s's data from before the restore, as it was at %s? %s will start again as it was before you restored it. The files from the backup will be kept, so you can try the restore again." $t .AtText $t)
-        "Put back what was there…" "secondary"}}</p>{{end}}
-      {{end}}
-      <details>
-        <summary>Start {{$t}} anyway…</summary>
-        <form method="post" action="/services/{{$.Service.Name}}/held/start">
-          {{confirmSubmit (printf "Start %s anyway, without its database from the backup? It will run on the backup's files with whatever is in its database now, which may be empty or half loaded. %s may offer to set itself up again or lose track of its files. Do this only if you'll put its database right yourself." $t $t)
-            "Start it anyway" "danger"}}
-        </form>
-      </details>
-    </div>
-    {{else}}
-    <p class="hint">The Owner can restore it again or start it anyway.</p>
-    {{end}}
-  </div>
-  {{end}}
+  {{template "service-held" .}}
   {{template "service-update" .}}
   {{if eq .Service.Status "awaiting-data"}}
   {{/* Installed to wait for its data (SPEC.md §8.4). */}}

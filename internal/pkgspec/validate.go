@@ -68,6 +68,8 @@ func (p *Package) Validate() error {
 	}
 	if p.IsExisting() {
 		p.validateExisting(v)
+	} else if p.IsMachine() {
+		p.validateMachine(v)
 	} else if len(p.Containers) == 0 {
 		v.addf("containers: at least one container is required")
 	}
@@ -526,8 +528,9 @@ func (p *Package) validateRoute(v *validator, name string, r *Route) {
 		v.addf("%s: container and port are required", at)
 		return
 	}
-	// An existing service's route leads to where its instance says.
-	if !p.IsExisting() {
+	// An existing service's route leads to where its instance says, and
+	// Home Assistant's to its virtual machine.
+	if p.Contained() {
 		if p.Containers[r.Container] == nil {
 			v.addf("%s.container: unknown container %q", at, r.Container)
 		}

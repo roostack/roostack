@@ -789,6 +789,58 @@ func TestForwarders(t *testing.T) {
 	}
 }
 
+// Home Assistant's supervisor (generate/machine.go) starts at boot, is
+// stopped before it starts again with other choices, and is removed with
+// its service.
+func TestMachineUnits(t *testing.T) {
+	e := newEnv(t)
+	sys, err := generate.System(e.lab, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	desired := func(mb int) Desired {
+		out, err := generate.Service(e.lab, pkgspec.HomeAssistant(), &instance.Instance{Package: pkgspec.HomeAssistantName,
+			Version: pkgspec.HomeAssistant().Version, Updates: "notify", Machine: &instance.Machine{MemoryMB: mb},
+			Routes: map[string]instance.RouteOverride{"web": {Subdomain: "home", Port: 20001}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Desired{System: sys, Services: []*generate.Output{out}}
+	}
+	const unit = "roostack-home-assistant-machine.service"
+	files := []string{unit, "default.target.d/roostack-home-assistant-machine.conf", "roostack-home-assistant-web.socket"}
+	index := func(verb string) int {
+		return slices.IndexFunc(e.systemd.calls, func(c string) bool { return strings.HasPrefix(c, verb+" ") && strings.Contains(c, unit) })
+	}
+	e.apply(t, desired(4096))
+	for _, f := range files {
+		if _, err := os.Stat(filepath.Join(e.lab.Paths.UserUnitDir(), f)); err != nil {
+			t.Error(err)
+		}
+	}
+	if index("start") < 0 || index("stop") >= 0 {
+		t.Errorf("a new one: %v", e.systemd.calls)
+	}
+	if plan := e.apply(t, desired(4096)); !plan.Empty() || plan.DaemonReload {
+		t.Errorf("nothing changed, but:\n%s", plan)
+	}
+	e.systemd.calls = nil
+	e.apply(t, desired(6144))
+	if stop := index("stop"); stop < 0 || index("start") < stop {
+		t.Errorf("a changed one isn't stopped and then started: %v", e.systemd.calls)
+	}
+	e.systemd.calls = nil
+	e.apply(t, Desired{System: sys})
+	if index("stop") < 0 {
+		t.Errorf("a removed one isn't stopped: %v", e.systemd.calls)
+	}
+	for _, f := range files {
+		if _, err := os.Stat(filepath.Join(e.lab.Paths.UserUnitDir(), f)); err == nil {
+			t.Errorf("%s is still there", f)
+		}
+	}
+}
+
 // downSystemd has units that never start, whatever happens to the others.
 type downSystemd struct {
 	fakeSystemd

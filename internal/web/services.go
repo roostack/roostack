@@ -225,6 +225,12 @@ func catalogItems(items []manager.CatalogItem, listing map[string]registry.Liste
 }
 
 func (s *Server) installPage(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("name") == homeAssistant && auth.Can(currentUser(r).Role, auth.ManageHost) {
+		if _, err := s.Manager.Package(homeAssistant); err != nil {
+			redirect(w, r, "/catalog/home-assistant") // built in (SPEC.md §8.7)
+			return
+		}
+	}
 	p, ok := s.pkg(w, r)
 	if !ok {
 		return

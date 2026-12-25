@@ -72,9 +72,9 @@ type existingForm struct {
 // form's "for" says for it.
 const homeAssistant = "home-assistant"
 
-// withHomeAssistant offers Home Assistant beside the packages, though
-// Roostack doesn't run it (docs/HOME-ASSISTANT-PLAN.md), unless there's a
-// package with its name. It says whether it did.
+// withHomeAssistant offers Home Assistant beside the packages, though it
+// isn't installed like them (SPEC.md §8.7), unless there's a package with
+// its name. It says whether it did.
 func withHomeAssistant(items []manager.CatalogItem, listing map[string]registry.Listed) ([]manager.CatalogItem, bool) {
 	if _, ok := listing[homeAssistant]; ok || slices.ContainsFunc(items, func(it manager.CatalogItem) bool { return it.Name == homeAssistant }) {
 		return items, false
@@ -82,11 +82,6 @@ func withHomeAssistant(items []manager.CatalogItem, listing map[string]registry.
 	return append(slices.Clone(items), manager.CatalogItem{Name: homeAssistant, Title: "Home Assistant",
 		Description: "Control lights, heating, sensors, and more, without each maker's cloud",
 		Categories:  []string{"home"}, Keywords: []string{"zigbee", "z-wave", "matter", "thread", "homekit", "automation", "hass"}}), true
-}
-
-// homeAssistantPage says how to have Home Assistant in the lab.
-func (s *Server) homeAssistantPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, homeAssistant, s.pageData(r))
 }
 
 func (s *Server) existingAddPage(w http.ResponseWriter, r *http.Request) {

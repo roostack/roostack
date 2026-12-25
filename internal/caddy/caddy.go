@@ -108,6 +108,10 @@ type Route struct {
 	// service, which Caddy otherwise replaces with the upstream's: an
 	// existing service (SPEC.md §8.6) may build links and redirects from it.
 	KeepHost bool
+	// HideVisitors leaves visitors' addresses out of what the service is
+	// told: Home Assistant refuses every request that has them until it
+	// trusts Roostack (SPEC.md §8.7).
+	HideVisitors bool
 	// On a public route (SPEC.md §6.11): PrivatePaths (and everything
 	// under them) stay home-only, LoginPaths get a strict rate limit, and
 	// TokenPaths a moderate one (apps swapping codes for tokens, which
@@ -445,6 +449,9 @@ func (r Route) proxyTo(indent, matcher, extra string) string {
 	var ups []string
 	if r.ClientIPHeader != "" {
 		ups = append(ups, fmt.Sprintf("header_up %s {remote_host}", r.ClientIPHeader))
+	}
+	if r.HideVisitors {
+		ups = append(ups, "header_up -X-Forwarded-For")
 	}
 	if r.Wall != nil {
 		// The service's single sign-on cookie stays between the browser

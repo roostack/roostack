@@ -20,7 +20,7 @@ and Admins can add, change, and remove them.
 - [Add a service](add.md)
 - [Use it on your phone](phone.md)
 - [Add an existing service](existing.md), such as your NAS
-- [Home Assistant](home-assistant.md), on a device of its own
+- [Home Assistant](home-assistant.md), on your server or a device of its own
 - [Change a service](settings.md)
 - [Remove a service](remove.md)
 

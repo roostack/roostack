@@ -15,5 +15,10 @@ if [ "$1" = remove ]; then
         loginctl disable-linger roostack >/dev/null 2>&1 || rm -f /var/lib/systemd/linger/roostack || true
         timeout 180 systemctl stop "user@$uid.service" >/dev/null 2>&1 || true
     fi
+    # Home Assistant's virtual machine (SPEC.md §8.7) is a system unit. The
+    # roostack user's part has asked it to shut down by now, so this only
+    # ends one that couldn't be asked.
+    systemctl stop roostack-home-assistant.service >/dev/null 2>&1 || true
+    ip link delete ha-vm >/dev/null 2>&1 || true
 fi
 exit 0

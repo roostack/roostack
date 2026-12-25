@@ -23,9 +23,12 @@ import (
 
 	"roostack.cloud/roostack/internal/testwait"
 	"roostack.cloud/roostack/internal/trust"
+	"roostack.cloud/roostack/internal/usb"
 )
 
 type fakeHost struct {
+	machine   *Machine
+	given     usb.Device
 	joinOpen  bool
 	portsSet  bool
 	ruleset   string
@@ -145,6 +148,23 @@ func (f *fakeHost) SSHStatus() (SSHStatus, error) {
 	return SSHStatus{Installed: true, KeysOnly: f.keysOnly, Passwords: !f.keysOnly}, nil
 }
 func (f *fakeHost) SetSSHKeysOnly(on bool) error { f.keysOnly = on; return nil }
+func (f *fakeHost) InstallMachine() error        { return nil }
+func (f *fakeHost) StartMachine(m Machine) error {
+	f.machine = &m
+	return nil
+}
+func (f *fakeHost) StopMachine() error {
+	f.machine = nil
+	return nil
+}
+func (f *fakeHost) MachineStatus() (MachineStatus, error) {
+	return MachineStatus{Installed: true, Running: f.machine != nil}, nil
+}
+func (f *fakeHost) GiveUSB(d usb.Device) (USBNode, error) {
+	f.given = d
+	return USBNode{Path: "/dev/bus/usb/001/005"}, nil
+}
+
 func (f *fakeHost) UnblockSSH(address string) error {
 	f.unblocked = append(f.unblocked, address)
 	return nil

@@ -50,9 +50,12 @@ type fakeRemote struct {
 	setup node.HookStatus
 	// existing checks existing services on its network (existing_test.go).
 	existing node.Existing
+	// machine runs Home Assistant there (machine_test.go).
+	machine node.Machine
 }
 
 func (f *fakeRemote) Existing() node.Existing { return f.existing }
+func (f *fakeRemote) Machine() node.Machine   { return f.machine }
 
 func (f *fakeRemote) InstallStatus(context.Context, string) node.HookStatus {
 	f.mu.Lock()

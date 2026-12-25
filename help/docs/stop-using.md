@@ -56,6 +56,11 @@ PostgreSQL dumps are in PostgreSQL's custom format, so load them with
 MariaDB and MySQL dumps are ordinary SQL, and a `.sqlite3` file in `db-dump`
 is a copy of an SQLite database.
 
+**Home Assistant in a virtual machine** needs no dump. In Home Assistant,
+make a backup under **Settings → System → Backups** and download it with its
+encryption key: a new Home Assistant will offer to restore it when you first
+open it.
+
 ## 2. Remove Roostack
 
 ```bash

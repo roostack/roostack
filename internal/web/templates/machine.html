@@ -1,0 +1,77 @@
+{{define "title"}}{{if .Name}}Change Home Assistant{{else}}Set up Home Assistant{{end}}{{end}}
+{{define "content"}}
+{{/* Home Assistant's virtual machine (SPEC.md §8.7; the maintainer's
+     choice of mock-ups, 2026-12-25: docs/mockups/home-assistant). */}}
+<div class="page-head">
+  <div class="page-head-title">
+    {{logo "" "home"}}
+    <div>
+      <h1>{{if .Name}}Change Home Assistant{{else}}Set up Home Assistant{{end}}</h1>
+      <p class="lede">{{if .Name}}Its memory and USB devices, on {{.Server.Name}}{{else}}In a virtual machine: a separate computer inside your server{{end}}</p>
+    </div>
+  </div>
+</div>
+<div class="grid install-grid">
+<section class="card span-7">
+  {{with .Error}}<p class="error" role="alert">{{.}}</p>{{end}}
+  <form method="post" action="{{if .Name}}/services/{{.Name}}/machine{{else}}/catalog/home-assistant/set-up{{end}}" id="machine-form">
+    {{if not .Name}}
+    {{if gt (len .Servers) 1}}
+    <label>Server
+      <select name="host" class="host-select" hx-get="/catalog/home-assistant/set-up" hx-include="#machine-form" hx-target="#machine-server" hx-select="#machine-server" hx-swap="outerHTML">
+        {{range .Servers}}{{if .Can}}<option value="{{.ID}}"{{if eq .ID $.Server.ID}} selected{{end}}>{{.Name}}{{if .This}} (this server){{end}}</option>{{end}}{{end}}</select></label>
+    {{range .Servers}}{{with .Why}}<p class="hint">{{.}}</p>{{end}}{{end}}
+    {{else}}<input type="hidden" name="host" value="{{.Server.ID}}">{{end}}
+    {{end}}
+    <div id="machine-server">
+    <label>Memory
+      <select name="memory" class="name-select">{{range .Memory}}<option value="{{.}}"{{if eq . $.Form.MemoryMB}} selected{{end}}>{{sizeMB .}}{{if eq . $.Least}} (the least it can use){{else if eq . $.Default}} (recommended){{end}}</option>{{end}}</select>
+      <small>{{.Server.Name}} has {{size .Server.Total}} in all, and {{size .Server.Free}} free now.{{if not .Name}} You can change it later.{{end}}</small></label>
+    <h2 class="form-section">Zigbee, Z-Wave, or Thread</h2>
+    <div id="machine-devices" hx-get="{{if .Name}}/services/{{.Name}}/machine{{else}}/catalog/home-assistant/set-up{{end}}" hx-include="#machine-form"
+      hx-trigger="every 5s [document.visibilityState === 'visible']" hx-select="#machine-devices" hx-swap="outerHTML">
+      {{range .Devices}}
+      <label class="check"><input type="checkbox" name="usb" value="{{.Key}}"{{if .Chosen}} checked{{end}}>
+        <span>{{.Name}}<small>{{if .Away}}Not plugged in to {{$.Server.Name}} now.{{else}}Plugged in to {{$.Server.Name}}. If you tick it, only Home Assistant will be able to use it.{{end}}</small></span></label>
+      {{end}}
+      <p class="hint">{{if .Devices}}Not there?{{else}}No USB devices are plugged in to {{.Server.Name}}.{{end}} Plug yours in, and it will appear here.{{if not .Name}} You can also add it later.{{end}}</p>
+    </div>
+    </div>
+    {{if not .Name}}
+    <hr class="form-rule">
+    <label>Web address
+      <span class="with-suffix">
+        <input name="subdomain" value="{{.Form.Subdomain}}" required pattern="[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?" autocapitalize="off" spellcheck="false">
+        <span>.{{or .Domain "your lab's address"}}</span></span>
+      <small>{{if .Domain}}Only your home network (or VPN) will be able to reach it.{{else}}Your lab has no address yet: it will get this one once your lab has one.{{end}}</small></label>
+    {{else}}
+    <p class="hint">Home Assistant will restart if you change either. That usually takes a minute or two.</p>
+    {{end}}
+    <button type="submit">{{if .Name}}Save{{else}}Set up Home Assistant{{end}}</button>
+    {{with .Name}}<a class="button secondary" href="/services/{{.}}">Cancel</a>{{end}}
+  </form>
+</section>
+{{if not .Name}}
+<aside class="card span-5 install-aside">
+  <h2>What Roostack will do</h2>
+  <dl class="facts">
+    <dt>Download</dt><dd>Home Assistant OS ({{size .Download}}), and the programs that run virtual machines, from Debian. Home Assistant OS will then download the rest, about 1 GB.</dd>
+    <dt>Disk</dt><dd>About 5 GB to start with, and at most {{sizeMB .Disk}}</dd>
+    <dt>Network</dt><dd>Home Assistant will appear on your home network as a device of its own, called homeassistant</dd>
+    <dt>Backups</dt><dd>Every night, with your other services</dd>
+    <dt>Updates</dt><dd>You'll install them in Home Assistant</dd>
+  </dl>
+  <details class="technical"><summary>Details</summary>
+    <dl class="facts">
+      <dt>Runs</dt><dd><code>roostack-home-assistant.service</code> (QEMU with KVM), as the user <code>roostack-vm</code></dd>
+      <dt>Installs</dt><dd><code>qemu-system-x86</code> and <code>ovmf</code></dd>
+      <dt>Network</dt><dd>A <code>macvtap</code> device, <code>ha-vm</code>, on the server's network card</dd>
+      <dt>Path</dt><dd>Caddy → a port on the server → the virtual machine</dd>
+    </dl></details>
+</aside>
+{{end}}
+</div>
+{{end}}
+
+{{define "page-help"}}{{help "services/home-assistant" "Home Assistant"}}{{end}}
+{{define "crumbs"}}<a href="/services">Services</a>{{if .Name}}<a href="/services/{{.Name}}">Home Assistant</a><strong aria-current="page">Change</strong>{{else}}<a href="/catalog">Add a service</a><a href="/catalog/home-assistant">Home Assistant</a><strong aria-current="page">Set up</strong>{{end}}{{end}}

@@ -24,14 +24,31 @@ const SocketsDropIns = "sockets.target.d"
 // existingUnit is the name an existing service's units share.
 func existingUnit(svc, route string) string { return "roostack-" + svc + "-" + route }
 
-// existing generates an existing service's units.
-func (g *gen) existing() error {
+// userUnit is a unit's file, before it's written out.
+type userUnit struct {
+	name string
+	u    *quadlet.Unit
+}
+
+// addUserUnits checks units and adds them to the output.
+func (g *gen) addUserUnits(units ...userUnit) error {
+	for _, f := range units {
+		if err := f.u.Validate(); err != nil {
+			return fmt.Errorf("%s: %w", f.name, err)
+		}
+		g.out.UserUnits = append(g.out.UserUnits, File{Name: f.name, Content: f.u.String()})
+	}
+	return nil
+}
+
+// forwarder generates the units that pass visitors on to the address to.
+func (g *gen) forwarder(to string) error {
 	for name := range g.pkg.Routes {
 		port := g.ctx.Routes[name].Port
 		if port == 0 {
 			return fmt.Errorf("routes.%s: no host port allocated (run roostack apply)", name)
 		}
-		unit, to := existingUnit(g.name, name), g.inst.Existing.HostPort()
+		unit := existingUnit(g.name, name)
 
 		var socket quadlet.Unit
 		socket.Section("Unit").Add("Description", fmt.Sprintf("Roostack %s: passes visitors on to %s", g.name, to))
@@ -59,14 +76,9 @@ func (g *gen) existing() error {
 
 		var boot quadlet.Unit
 		boot.Section("Unit").Add("Wants", unit+".socket")
-		for _, f := range []struct {
-			name string
-			u    *quadlet.Unit
-		}{{unit + ".socket", &socket}, {unit + ".service", &service}, {SocketsDropIns + "/" + unit + ".conf", &boot}} {
-			if err := f.u.Validate(); err != nil {
-				return fmt.Errorf("%s: %w", f.name, err)
-			}
-			g.out.UserUnits = append(g.out.UserUnits, File{Name: f.name, Content: f.u.String()})
+		if err := g.addUserUnits(userUnit{unit + ".socket", &socket}, userUnit{unit + ".service", &service},
+			userUnit{SocketsDropIns + "/" + unit + ".conf", &boot}); err != nil {
+			return err
 		}
 		g.out.Units = append(g.out.Units, unit+".socket")
 	}

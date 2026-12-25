@@ -80,6 +80,8 @@ func run(cmd string, args []string) error {
 		return waitOnline(args)
 	case "dns": // internal: roostack-dns.service
 		return dnsCmd(args)
+	case "machine": // internal: Home Assistant's virtual machine's unit
+		return machineCmd(args)
 	case "render":
 		return render(args)
 	case "validate":

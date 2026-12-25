@@ -214,7 +214,7 @@ func (m *Manager) AvailableUpdates(ctx context.Context) map[string]*Update {
 	out := map[string]*Update{}
 	for _, s := range services {
 		in := s.Instance
-		if in.Waiting || in.Existing != nil {
+		if in.Waiting || !s.Package.Contained() {
 			continue // runs nowhere; restoring it comes first. Or Roostack doesn't run it
 		}
 		p := m.updateSource(in)

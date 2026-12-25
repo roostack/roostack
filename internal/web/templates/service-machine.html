@@ -1,0 +1,146 @@
+{{define "title"}}{{.Service.Title}}{{end}}
+{{define "content"}}
+{{/* Home Assistant's page (SPEC.md §8.7): Roostack runs and backs up its
+     virtual machine, and Home Assistant looks after what's in it. */}}
+{{$t := .Service.Title}}{{$m := .Machine}}{{$st := $m.Status}}{{$off := .Service.Off}}{{$gone := eq .Service.Status "waiting"}}
+{{$stopped := or $off $gone .Held (eq .Service.Status "restoring")}}{{$ready := and (not $stopped) (eq $st.Stage "running")}}
+<div class="page-head">
+  <div class="page-head-title">
+    {{logo .Service.IconURL .Service.DrawnIcon}}
+    <div>
+      <div class="title-line"><h1>{{$t}}</h1>{{status .Service.Status}}</div>
+      <p class="lede">In a virtual machine{{if not $gone}} on {{$m.Server.Name}}{{end}}</p>
+    </div>
+  </div>
+  <div class="page-head-actions">
+    {{if and $off .CanManage}}<form method="post" action="/services/{{.Service.Name}}/on"><button type="submit">Turn it on</button></form>
+    {{- else if and .Service.URLs $ready (not .Service.NoAddress)}}<a class="button" href="{{index .Service.URLs 0}}" target="_blank" rel="noopener">Open {{$t}}{{template "new-window"}}</a>{{end}}
+  </div>
+</div>
+{{with $off}}<div id="off" class="notice notice-warn" role="status">
+  <p><strong>{{$t}} is turned off.</strong> {{with .By}}{{.}} turned it off{{else}}It was turned off from the server's command line{{end}} {{when .Since}},
+    and it will stay off until someone turns it on again. Its automations aren't running.</p></div>{{end}}
+{{if $gone}}{{notice "warn" (printf "%s isn't running: its server, %s, is gone. Restore it from its backups onto another server that can run it." $t (or .Service.WasOn "a server that's gone")) (printf "link=/backups/restore/%s" .Service.Name) "linkText=Restore…"}}{{end}}
+{{template "service-held" .}}
+{{/* Polls this only, and reloads the page once Home Assistant is ready. */}}
+{{if and (not $stopped) (not $ready)}}
+<div id="machine-status" class="notice{{if eq $st.Stage "failed"}} notice-error{{end}}" role="status"
+  hx-get="/services/{{.Service.Name}}?setting-up=1" hx-trigger="every 3s [document.visibilityState === 'visible']" hx-select="#machine-status" hx-swap="outerHTML">
+  {{if eq $st.Stage "failed"}}<p><strong>{{$t}}'s virtual machine isn't running.</strong> Roostack is trying again every 20 seconds.</p>
+  <pre class="output">{{$st.Error}}</pre>
+  {{else if eq $st.Stage "downloading"}}<p><strong>Downloading Home Assistant OS{{with $st.Percent}}: {{.}}%{{end}}.</strong> You can leave this page, and it will continue.</p>
+  {{else if eq $st.Stage "installing"}}<p><strong>Installing the programs that run virtual machines.</strong> You can leave this page, and it will continue.</p>
+  {{else if eq $st.Stage "setting-up"}}<p><strong>{{$t}} is setting itself up.</strong> It's downloading the rest of itself, which usually takes 5 to 10 minutes. You can leave this page, and it will continue.</p>
+  {{else if eq $st.Stage "stopping"}}<p><strong>{{$t}} is shutting down.</strong></p>
+  {{else if eq $st.Stage "stopped"}}<p><strong>{{$t}} has been shut down from its own settings.</strong> To start it, turn it off here, then on again.</p>
+  {{else if $st.Version}}<p><strong>{{$t}} is starting.</strong> That usually takes a minute or two.</p>
+  {{else}}<p><strong>{{$t}} is starting for the first time.</strong> It will download the rest of itself, which usually takes 5 to 10 minutes. You can leave this page, and it will continue.</p>{{end}}
+</div>
+{{else if and $ready $st.NoAccount}}
+<div id="machine-status" class="notice notice-warn" role="status" hx-get="/services/{{.Service.Name}}?setting-up=2" hx-trigger="every 5s [document.visibilityState === 'visible']" hx-select="#machine-status" hx-swap="outerHTML">
+  <p><strong>{{$t}} is ready. Create your account in it now:</strong> until you do, anyone on your home network could create the first one.</p>
+</div>
+<section class="card">
+  <div class="card-head"><h2>Two things to do in {{$t}}</h2></div>
+  <ol class="steps">
+    <li><strong>Create your account.</strong> {{$t}} has accounts of its own, separate from your lab's.{{if and .Service.URLs (not .Service.NoAddress)}}<br>
+      <a class="button" href="{{index .Service.URLs 0}}" target="_blank" rel="noopener">Open {{$t}}{{template "new-window"}}</a>{{else if $st.HomeIP}}<br>
+      Your lab has no address yet, so open <code>http://{{$st.HomeIP}}</code> at home.{{end}}</li>
+    <li><strong>Put its app on your phone.</strong> Install “Home Assistant” from your phone's app store{{if and .Service.URLs (not .Service.NoAddress)}} and enter <code>{{index .Service.URLs 0}}</code>{{end}}.</li>
+  </ol>
+  <p class="hint">Roostack is checking whether the account has been made, and this list will disappear once it has.</p>
+</section>
+{{end}}
+{{with .PublicService}}{{if .Paused}}<div id="paused" class="notice notice-warn" role="status">
+  <p><strong>Public access to {{$t}} is paused.</strong> Visitors from the internet are seeing a page saying it's closed. It still works at home.</p>
+  {{if $.IsOwner}}{{if .Own}}<form method="post" action="/pause/lift">
+    <input type="hidden" name="service" value="{{$.Service.Name}}"><input type="hidden" name="next" value="/services/{{$.Service.Name}}">
+    {{confirmSubmit (printf "Open %s to the internet again? Anyone on the internet will be able to reach it straight away." $t) "Open it again" ""}}
+  </form>{{end}}
+  {{if .ByAll}}<p><a href="/settings/public#paused">{{if .Own}}Open the rest again{{else}}Open it again{{end}} in Settings → Public access</a></p>{{end}}{{end}}</div>{{end}}{{end}}
+{{if and $ready .Uptime (eq .Uptime.Status.State "down") (eq .Uptime.Status.Last.Status 400)}}<div class="notice notice-error" role="alert">
+  <p><strong>{{$t}} is refusing visitors.</strong> It no longer trusts Roostack to say who they are.</p>
+  {{if .IsOwner}}<form method="post" action="/services/{{.Service.Name}}/machine/check"><button type="submit">Put it right…</button></form>{{end}}</div>{{end}}
+<div class="grid">
+  <div class="span-8 grid-column">
+  <section class="card">
+    <div class="card-head"><h2>Address</h2></div>
+    {{if .Service.NoAddress}}<p>{{template "address-waiting" $}}</p>{{end}}
+    {{range $u := .Service.URLs}}{{range $.Access}}{{$kept := and $.CloudKept (has $.CloudKept.Hosts .Host)}}
+    <p>{{if $ready}}<a href="{{$u}}" target="_blank" rel="noopener">{{trimScheme $u}}{{template "new-window"}}</a>{{else}}<span class="address-pending">{{trimScheme $u}}</span>{{end}} {{if $kept}}{{badge "Kept private" "warn"}}{{else if .Public}}{{badge "Public" "highlight"}}{{else}}{{badge "Private"}}{{end}}
+      {{- with $.Old}}{{with .URL $u}}<br><small class="hint">Until {{date $.Old.Until}} also at its old address, {{.}}</small>{{end}}{{end}}</p>
+    <p>{{if $kept}}You made it public, but Roostack Cloud doesn't allow its public access, so it's staying private.
+      {{- else if .Public}}Anyone on the internet can reach it.{{else}}Reachable from: {{template "private-where" $.Internet}}.{{end}}
+      {{- if $.IsOwner}} <a href="/services/{{$.Service.Name}}/public/{{.Route}}">{{if .Public}}Public access…{{else}}Make public…{{end}}</a>{{end}}</p>
+    {{end}}{{end}}
+    {{with $st.HomeIP}}<p class="hint">At home, <code>http://homeassistant.local</code> and <code>http://{{.}}</code> work too, even while Roostack isn't running.</p>{{end}}
+    {{with .PublicService}}{{if and $.CanManage (not .Paused)}}<p><a class="button outline-danger small" href="/pause?scope=some&amp;service={{$.Service.Name}}&amp;next=/services/{{$.Service.Name}}">{{icon "pause"}}Pause public access to {{$t}}…</a></p>{{end}}{{end}}
+  </section>
+  <section class="card" id="usb">
+    <div class="card-head"><h2>USB devices</h2>{{if and .IsOwner (not $gone)}}<a class="more" href="/services/{{.Service.Name}}/machine">Change</a>{{end}}</div>
+    {{range $i, $u := $m.USB}}{{$now := false}}{{$why := ""}}{{range $st.USB}}{{if eq .Device $u.Device}}{{$now = .Connected}}{{$why = .Error}}{{end}}{{end}}
+    <p><strong>{{$u.Name}}</strong> {{if $stopped}}{{else if $now}}{{badge "Connected" "ok"}}{{else if $st.USB}}{{badge "Not connected" "warn"}}{{end}}
+      {{- if and (not $stopped) $st.USB (not $now)}}<br><small class="hint">{{if $why}}{{$why}}{{else}}Plug it in to {{$m.Server.Name}}, and Roostack will hand it over within a few seconds.{{end}}</small>{{end}}</p>
+    {{else}}<p>None. A Zigbee, Z-Wave, or Thread stick plugged in to {{$m.Server.Name}} can be handed over to {{$t}}.</p>{{end}}
+    {{if $m.USB}}<p class="hint">In {{$t}}, they're under Settings → Devices &amp; services.</p>{{end}}
+  </section>
+  <section class="card" id="machine">
+    <div class="card-head"><h2>Virtual machine</h2>{{if and .IsOwner (not $gone)}}<a class="more" href="/services/{{.Service.Name}}/machine">Change</a>{{end}}</div>
+    <dl class="facts">
+      <dt>Memory</dt><dd>{{sizeMB $m.MemoryMB}}</dd>
+      {{with $st.Disk}}<dt>Disk</dt><dd>{{size .}} used, of at most {{sizeMB $.MachineDisk}}</dd>{{end}}
+      {{with $st.HomeIP}}<dt>On your home network</dt><dd><code>{{.}}</code></dd>{{end}}
+    </dl>
+    <details class="technical"><summary>Details</summary>
+      <dl class="facts">
+        <dt>Runs</dt><dd><code>roostack-home-assistant.service</code> (QEMU), started by <code>{{$m.Supervisor}}</code> of the <code>roostack</code> user</dd>
+        <dt>Its files</dt><dd><code>{{$m.Dir}}</code></dd>
+        {{range .Service.Routes}}<dt>Path</dt><dd><code>{{.}}</code> → <code>127.0.0.1:{{$.MachinePort}}</code> → the virtual machine</dd>{{end}}
+        <dt>Its logs</dt><dd><code>journalctl -u roostack-home-assistant</code> and <code>journalctl --user -u {{$m.Supervisor}}</code></dd>
+      </dl></details>
+  </section>
+  {{with .SSO}}{{template "sso-card" .}}{{end}}
+  </div>
+  <div class="span-4 grid-column">
+    <section class="card">
+      <div class="card-head"><h2>Backups</h2>{{if .IsOwner}}<a class="more" href="/backups">Backups</a>{{end}}</div>
+      {{if not .Service.LastBackup.IsZero}}{{$w := whenParts .Service.LastBackup}}<span class="big-figure">{{index $w 1}}<small>{{index $w 0}}</small></span>
+      <p class="hint">Its server's last backup, with everything in {{$t}}, including its apps and history.</p>
+      {{else}}<p>Not backed up yet.</p>{{end}}
+      {{if .IsOwner}}<p><a class="button secondary" href="/backups/restore/{{.Service.Name}}">Restore {{$t}}…</a></p>{{end}}
+      <p class="hint"><a href="/help/services/home-assistant/#backups" target="_blank" rel="noopener">What's in a backup, and keeping it small{{template "new-window"}}</a></p>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Updates</h2></div>
+      {{if $st.Version}}<p>Version {{$st.Version}} {{if and $st.Latest (ne $st.Latest $st.Version)}}{{badge (printf "%s is available" $st.Latest) "warn"}}{{end}}</p>{{end}}
+      <p class="hint">Install updates in {{$t}}, under Settings. Roostack doesn't update it.</p>
+    </section>
+    {{with .Uptime}}
+    <section class="card">
+      <div class="card-head"><h2>Uptime</h2><a class="more" href="{{.Href}}">Details</a></div>
+      {{with .History.Month.Text}}<span class="big-figure">{{.}}<small>last 30 days</small></span>{{end}}
+      {{uptimeBar .History.Days}}
+      <div class="bar-ends hint"><span>30 days ago</span><span>Today</span></div>
+      <p class="hint">{{checkState .Status.State}}
+        {{if eq .Status.State "down"}}Not answering since {{when .Status.DownSince}}: {{.Status.Last.Err}}.
+        {{- else if eq .Status.State "paused"}}Not checked while {{.Status.Last.Err}}.
+        {{- else if eq .Status.State "up"}}Answers in {{.Status.Last.Millis}} ms, checked {{when .Status.Last.At}}.
+        {{- else}}Roostack will check it within a minute.{{end}}</p>
+    </section>
+    {{end}}
+    <section class="card" id="turn-off">
+      <div class="card-head"><h2>Turn off or remove</h2></div>
+      {{with .OffError}}<p class="error" role="alert">{{.}}</p>{{end}}
+      {{if and .CanManage (not $stopped)}}<p>Turning it off will shut {{$t}} down until you turn it on again, so its automations won't run. Nothing in it will be lost.</p>
+      <form method="post" action="/services/{{.Service.Name}}/off"><button type="submit" class="secondary">Turn off</button></form>{{end}}
+      {{if $gone}}{{if .IsOwner}}<p>{{confirm (printf "/services/%s/remove-waiting" .Service.Name)
+        (printf "Remove %s and delete all its backups? It can't be restored after this." $t)
+        (printf "Remove %s and delete its backups…" $t) "quiet danger"}}</p>{{end}}
+      {{else}}<p><a class="danger-link" href="/services/{{.Service.Name}}/remove">Remove {{$t}}…</a></p>{{end}}
+    </section>
+  </div>
+</div>
+{{end}}
+
+{{define "page-help"}}{{help "services/home-assistant" "Home Assistant"}}{{end}}
+{{define "crumbs"}}<a href="/services">Services</a><strong aria-current="page">{{.Service.Title}}</strong>{{end}}

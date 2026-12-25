@@ -18,6 +18,7 @@ import (
 	"roostack.cloud/roostack/internal/config"
 	"roostack.cloud/roostack/internal/fsutil"
 	"roostack.cloud/roostack/internal/generate"
+	"roostack.cloud/roostack/internal/machine"
 	"roostack.cloud/roostack/internal/parked"
 	"roostack.cloud/roostack/units"
 )
@@ -302,12 +303,21 @@ func Run(ctx context.Context, d JobDeps, r Reporter) (summary *Summary, err erro
 			return true
 		}
 		err := d.prepare(ctx, sp)
+		if errors.Is(err, machine.ErrNotSetUp) {
+			d.Log.Printf("Not backing up %s yet: %v", sp.Name, err)
+			return true
+		}
 		if err != nil && ctx.Err() == nil {
-			d.Log.Printf("Not backing up %s this time, as its database couldn't be copied: %v", sp.Name, err)
+			what := "database"
+			if sp.machine() {
+				what = "virtual machine"
+			}
+			d.Log.Printf("Not backing up %s this time, as its %s couldn't be copied: %v", sp.Name, what, err)
 			failures = append(failures, ServiceFailure{Service: sp.Name, Err: err})
 		}
 		return err != nil
 	})
+	defer deleteMachineCopies(plan, d.Log)
 	if ctx.Err() != nil {
 		return nil, fmt.Errorf("copying the services' databases: %w", ctx.Err())
 	}
@@ -363,6 +373,14 @@ func Run(ctx context.Context, d JobDeps, r Reporter) (summary *Summary, err erro
 // prepare makes consistent copies of a service's databases.
 func (d JobDeps) prepare(ctx context.Context, sp ServicePlan) error {
 	for _, step := range sp.Prepare {
+		if step.Type == generate.StepMachine {
+			d.Log.Step("Copying %s's virtual machine", sp.Name)
+			d.Log.Printf("%s → %s", step.Source, step.Target)
+			if err := machine.Backup(ctx, step.Source, d.Log.Printf); err != nil {
+				return err
+			}
+			continue
+		}
 		d.Log.Step("Saving a consistent copy of %s's %s database", sp.Name, step.Type)
 		d.Log.Printf("%s → %s", cmp.Or(step.Container, step.Source), step.Target)
 		if err := d.Preparer.Run(ctx, step); errors.Is(err, ErrDumpKept) {
@@ -372,6 +390,26 @@ func (d JobDeps) prepare(ctx context.Context, sp ServicePlan) error {
 		}
 	}
 	return nil
+}
+
+// machine says whether what's prepared is a virtual machine's disk.
+func (sp ServicePlan) machine() bool {
+	return slices.ContainsFunc(sp.Prepare, func(s generate.PrepareStep) bool { return s.Type == generate.StepMachine })
+}
+
+// deleteMachineCopies deletes the copies of virtual machines' disks once
+// they've been backed up, as each takes as much space as the disk.
+func deleteMachineCopies(plan Plan, log *activity.Log) {
+	for _, sp := range plan.Services {
+		for _, step := range sp.Prepare {
+			if step.Type != generate.StepMachine {
+				continue
+			}
+			if err := machine.DeleteCopy(step.Source); err != nil {
+				log.Printf("Couldn't delete the copy of %s's virtual machine: %v", sp.Name, err)
+			}
+		}
+	}
 }
 
 // reachTimeout limits opening a repository: restic keeps retrying one it

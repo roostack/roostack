@@ -50,6 +50,7 @@ import (
 type fakeManager struct {
 	fakeCatalog
 	fakeExisting
+	fakeMachine
 	fakeServers
 	fakeBackupPlan
 	fakeStorage
@@ -263,7 +264,12 @@ func (f *fakeCatalog) Package(name string) (*pkgspec.Package, error) {
 	return p, err
 }
 
-func (f *fakeCatalog) ServicePackage(name string) (*pkgspec.Package, error) { return f.Package(name) }
+func (f *fakeCatalog) ServicePackage(name string) (*pkgspec.Package, error) {
+	if name == homeAssistant { // built in
+		return pkgspec.HomeAssistant(), nil
+	}
+	return f.Package(name)
+}
 
 func (f *fakeCatalog) ServiceFiles(name string) (*manager.ServiceFiles, error) {
 	return &manager.ServiceFiles{QuadletDir: "/var/lib/roostack/home/.config/containers/systemd", CaddySitesDir: "/var/lib/roostack/caddy/sites",
@@ -992,6 +998,9 @@ type fakePublic struct {
 func (f *fakePublic) Access(name string) ([]manager.RouteAccess, error) {
 	if name == "existing-nas" { // fakeExisting's
 		return []manager.RouteAccess{{Route: "web", Host: "nas.lab.example.com"}}, nil
+	}
+	if name == homeAssistant { // fakeMachine's
+		return []manager.RouteAccess{{Route: "web", Host: "home.example.com"}}, nil
 	}
 	if name != "vaultwarden" {
 		return nil, manager.ErrNotFound

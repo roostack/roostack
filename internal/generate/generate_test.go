@@ -46,11 +46,17 @@ func TestGolden(t *testing.T) {
 		// Something already running at home (SPEC.md §8.6): a forwarder in
 		// place of a container, HTTPS, and behind the lab's sign-in.
 		{"existing-nas", pkgspec.ExistingName, "existing-nas.instance.yaml"},
+		// Home Assistant (SPEC.md §8.7): its machine's supervisor, a USB
+		// device whose serial number has to be quoted, and no visitors'
+		// addresses until it trusts Roostack.
+		{"home-assistant", pkgspec.HomeAssistantName, "home-assistant.instance.yaml"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			p := pkgspec.Existing()
-			if tc.pkg != pkgspec.ExistingName {
+			if tc.pkg == pkgspec.HomeAssistantName {
+				p = pkgspec.HomeAssistant()
+			} else if tc.pkg != pkgspec.ExistingName {
 				var err error
 				if p, err = pkgspec.Load(pkgtest.File(tc.pkg)); err != nil {
 					t.Fatal(err)

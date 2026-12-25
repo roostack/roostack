@@ -192,6 +192,9 @@ func (g *gen) parts() ([]Part, []string, error) {
 			}
 		}
 	}
+	if m := g.inst.Machine; m != nil {
+		parts = append(parts, Part{Name: pkgspec.MachineStorage, Memory: int64(m.MemoryMB) << 20})
+	}
 	for _, name := range slices.Sorted(maps.Keys(p.Databases)) {
 		d := p.Databases[name]
 		if d.Type == pkgspec.DBSQLite {

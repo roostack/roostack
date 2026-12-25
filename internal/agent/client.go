@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"roostack.cloud/roostack/internal/fsutil"
+	"roostack.cloud/roostack/internal/usb"
 )
 
 // Client calls roostack-agent from the unprivileged roostack service.
@@ -357,4 +358,35 @@ func (c *Client) SaveWireGuardKeys(ctx context.Context) error {
 	}
 	data, _ := json.Marshal(keys)
 	return fsutil.WritePrivate(c.KeysFile, data)
+}
+
+// MachineStatus says whether Home Assistant's virtual machine is running
+// (machine.go).
+func (c *Client) MachineStatus(ctx context.Context) (MachineStatus, error) {
+	var st MachineStatus
+	err := c.call(ctx, "GET", "/v1/machine", nil, &st)
+	return st, err
+}
+
+// InstallMachine installs what runs a virtual machine, which can take
+// minutes.
+func (c *Client) InstallMachine(ctx context.Context) error {
+	return c.call(ctx, "POST", "/v1/machine/install", nil, nil)
+}
+
+// StartMachine starts the virtual machine.
+func (c *Client) StartMachine(ctx context.Context, m Machine) error {
+	return c.call(ctx, "PUT", "/v1/machine", m, nil)
+}
+
+// StopMachine stops it at once: shut its system down first.
+func (c *Client) StopMachine(ctx context.Context) error {
+	return c.call(ctx, "DELETE", "/v1/machine", nil, nil)
+}
+
+// GiveUSB hands a USB device to the virtual machine, and returns its file.
+func (c *Client) GiveUSB(ctx context.Context, d usb.Device) (string, error) {
+	var n USBNode
+	err := c.call(ctx, "POST", "/v1/machine/usb", d, &n)
+	return n.Path, err
 }

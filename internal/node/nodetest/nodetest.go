@@ -59,3 +59,4 @@ func (Base) Photos() node.Photos         { return nil }
 func (Base) LabDNS() node.LabDNS         { return nil }
 func (Base) Replica() node.ReplicaKeeper { return nil }
 func (Base) Existing() node.Existing     { return nil }
+func (Base) Machine() node.Machine       { return nil }

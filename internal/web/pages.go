@@ -15,6 +15,7 @@ import (
 	"roostack.cloud/roostack/internal/attention"
 	"roostack.cloud/roostack/internal/auth"
 	"roostack.cloud/roostack/internal/manager"
+	"roostack.cloud/roostack/internal/pkgspec"
 	"roostack.cloud/roostack/internal/store"
 )
 
@@ -107,7 +108,7 @@ func (n nav) Section() *crumb {
 // (TestNavTabs checks every template).
 func navTab(page string) string {
 	if tab, ok := map[string]string{
-		"home": "home", "pause": "home", "pause-close": "home", "catalog": "services", "existing": "services", "home-assistant": "services", "local-add": "services", "local-editor": "services", "install": "services", "remove": "services", "move": "services", "visitors": "services",
+		"home": "home", "pause": "home", "pause-close": "home", "catalog": "services", "existing": "services", "home-assistant": "services", "machine": "services", "local-add": "services", "local-editor": "services", "install": "services", "remove": "services", "move": "services", "visitors": "services",
 		"import": "services", "import-folders": "services",
 		"restore": "backups", "recovery-key": "settings", "users": "settings", "dns-takeover": "settings",
 		"twofactor": "settings", "account-appearance": "account",
@@ -185,6 +186,9 @@ func (s *Server) withIcons(services []ServiceView, logos bool) {
 		services[i].DrawnIcon = categoryIcon(it.Categories)
 		if services[i].Existing {
 			services[i].DrawnIcon = "server"
+		}
+		if services[i].Package == pkgspec.HomeAssistantName {
+			services[i].DrawnIcon = "home"
 		}
 		if logos && it.Icon {
 			services[i].IconURL = "/install/" + it.Name + "/icon.png"

@@ -250,7 +250,7 @@ func (b BackupPlan) KeptDirs() []string {
 
 // PrepareStep is one backup prepare action.
 type PrepareStep struct {
-	Type string // pkgspec.DBSQLite, DBPostgres, DBMySQL or DBMariaDB
+	Type string // pkgspec.DBSQLite, DBPostgres, DBMySQL, DBMariaDB, or StepMachine
 	// Container is the unit/container to run a dump in (the servers).
 	Container string
 	User      string
@@ -313,8 +313,8 @@ func newGen(lab config.Lab, p *pkgspec.Package, in *instance.Instance, upstream 
 	return &gen{
 		lab: lab, pkg: p, inst: in, ctx: buildContext(lab, p, in), upstream: upstream,
 		name: in.ID(), title: cmp.Or(in.Title, p.Title), out: &Output{Service: in.ID()},
-		// An existing service's route has no container.
-		included: map[string]bool{"": p.IsExisting()}, waf: !in.NoWAF, sso: SSOOn(lab, p, in), ssoReach: SSOReaches(lab, p, in),
+		// A built-in package's route has no container.
+		included: map[string]bool{"": !p.Contained()}, waf: !in.NoWAF, sso: SSOOn(lab, p, in), ssoReach: SSOReaches(lab, p, in),
 		paused:  Paused(lab, p, in),
 		refused: lab.Public.Refused[in.ID()] != "",
 		direct:  lab.ServesDirect(in.Host),
@@ -376,11 +376,13 @@ func (g *gen) run() error {
 	}
 
 	if p.IsExisting() {
-		if err := g.existing(); err != nil {
+		if err := g.forwarder(g.inst.Existing.HostPort()); err != nil {
 			return err
 		}
-	} else if err := g.network(); err != nil {
-		return err
+	} else if p.Contained() {
+		if err := g.network(); err != nil {
+			return err
+		}
 	}
 	if err := g.ssoSecretEnv(); err != nil {
 		return err
@@ -408,6 +410,9 @@ func (g *gen) run() error {
 	g.ssoSecrets()
 	g.mailSecrets()
 	g.storage()
+	if p.IsMachine() {
+		return g.machine()
+	}
 	return nil
 }
 
@@ -891,6 +896,7 @@ func (g *gen) caddySite() error {
 			ClientIPHeader: r.ClientIPHeader,
 			SelfSigned:     g.selfSigned(r),
 			KeepHost:       g.inst.Existing != nil,
+			HideVisitors:   g.inst.Machine != nil && !g.inst.Machine.TrustsProxy,
 			UploadPaths:    r.UploadPaths,
 			Wall:           g.ssoWall(name),
 			Off:            g.inst.Off != nil,

@@ -161,7 +161,7 @@ A second trial, on 2026-12-25, for what the first left open: Home Assistant OS 1
 ## Stages
 
 1. **Guided set-up for your own device.** Home Assistant appears under **Add a service** with **On a device of its own** and **I already have it**. Check will send `X-Forwarded-For`, recognise Home Assistant, and show the exact address to trust. The help will say how to choose a device and turn on its backups. The website can then say what works.
-2. **The virtual machine,** on x86-64 servers with a cable: set-up, address, USB radios, nightly backups, and restore. It shouldn't ship without backups. The prototype on a dev VM is done (above). Before it ships, it needs trying on a real mini PC with a real Zigbee stick.
+2. **The virtual machine,** on x86-64 servers with a cable: set-up, address, USB radios, nightly backups, and restore. It shouldn't ship without backups. Built 2026-12-25 (SPEC §8.7; tried on a dev VM, ASSUMPTIONS ES5). Before it ships, it needs trying on a real mini PC with a real Zigbee stick.
 3. **Rounding it out:** reaching services on the same server, showing Home Assistant's version and warning when a public one is out of date, moving to another server, and ARM.
 
 ## Mock-ups
@@ -169,6 +169,19 @@ A second trial, on 2026-12-25, for what the first left open: Home Assistant OS 1
 They cover choosing where (and the same page on Wi-Fi), setting up, what to do once it's ready, its page, making it public, and connecting one on its own device.
 
 One choice in them needs explaining. While Home Assistant is private, Roostack will leave `X-Forwarded-For` out, so it works with nothing to set. Home Assistant will then take everyone for someone at home, which is true while it's private. Before it can be made public, the person will have to turn on the trusted proxy setting, and Roostack will check it. Otherwise, people Home Assistant only lets in at home could sign in from anywhere.
+
+## Stage 2's build (2026-12-25)
+
+How the virtual machine fits into Roostack's code, and where that differs from the options above.
+
+- **A built-in package, `home-assistant`,** like the one behind existing services (SPEC §8.6). It has one storage folder, `machine`, and one web address, so installing, turning off, removing, backing up, restoring, and kept copies are the code every service uses. There's one in a lab at most.
+- **A supervisor in the `roostack` user's own systemd,** `roostack-home-assistant-machine.service` (`roostack machine run`, `internal/machine`). It downloads Home Assistant OS (its version and SHA-256 are fixed in Roostack), has the agent install QEMU, asks the agent to start the machine, and shuts Home Assistant down through the guest agent when it's stopped. It also hands USB devices over, and again after they've been unplugged. *Considered:* the agent doing all this, which would put downloads, timers, and QEMU's control socket in the process that runs as root.
+- **The machine itself is a system unit,** `roostack-home-assistant.service`, which the agent starts as the user `roostack-vm`, with the sandbox from the prototype. The agent writes QEMU's whole command line: the `roostack` user chooses only the memory, the processors, the network card's address, and the folder, each checked.
+- **Four agent calls:** install QEMU and its firmware (two fixed package names), start the machine with its network device, stop it and remove the device, and hand a USB device to `roostack-vm`. That last one changes the device's owner each time it's plugged in, so no udev rule is needed.
+- **Files belong to the `roostack` user** and are writable by anyone, in a folder only the `roostack` user can get to (`/srv/roostack` is 0750). The machine's unit sees that one folder and nothing else in `/srv`, and refuses to start if the folder isn't the `roostack` user's. So a restore needs no changes of owner, and a program that broke out of the virtual machine would reach the machine's own files only.
+- **Web visitors** go from Caddy to the address's port, then through the same forwarder existing services use, to `127.0.0.1:18123`, which QEMU passes to Home Assistant.
+- **Backups:** QEMU writes a copy of the disk as qcow2, so it can go straight back as the disk, without `qemu-utils`. It's made after the guest agent has paused writing for a moment, and deleted once it has been uploaded.
+- **Left for stage 3:** Home Assistant reaching services on its own server (the prototype's extra network device), moving it to another server, and ARM.
 
 ## Decisions
 

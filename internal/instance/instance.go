@@ -143,6 +143,10 @@ type Instance struct {
 	// network (SPEC.md §8.6), for the built-in package behind those
 	// (pkgspec.ExistingName) and no other.
 	Existing *Existing `yaml:"existing,omitempty"`
+	// Machine is what's chosen for Home Assistant's virtual machine
+	// (SPEC.md §8.7), for its built-in package
+	// (pkgspec.HomeAssistantName) and no other.
+	Machine *Machine `yaml:"machine,omitempty"`
 }
 
 // EnvVar is an extra environment variable (Instance.Env).
@@ -448,6 +452,16 @@ func (in *Instance) Validate(p *pkgspec.Package) error {
 		}
 	case in.Existing != nil:
 		add("existing: only for an existing service (package %s)", pkgspec.ExistingName)
+	}
+	switch {
+	case p.IsMachine() && in.Machine == nil:
+		add("machine: say how much memory it has")
+	case p.IsMachine():
+		if err := in.Machine.Check(); err != nil {
+			add("machine: %v", err)
+		}
+	case in.Machine != nil:
+		add("machine: only for Home Assistant (package %s)", pkgspec.HomeAssistantName)
 	}
 	if len(in.Env) > MaxEnv {
 		add("env: at most %d variables", MaxEnv)
