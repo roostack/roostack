@@ -222,6 +222,7 @@ Packages go to the registry (`roostack/services`), each checked with `roostack v
   - [x] Stage 1: guided set-up for one on a device of its own, and a check that it trusts the server (SPEC §8.6). Built 2026-12-25
   - [x] Stage 2: Home Assistant OS in a virtual machine Roostack sets up and backs up (SPEC §8.7). Built 2026-12-25, and tried on a dev VM (ASSUMPTIONS ES5)
   - [ ] Before it ships: try it on a real mini PC with a real Zigbee stick, a phone's app, and a network with several access points
+  - [ ] In that trial, measure what each night's backup adds over a few weeks, an update included, then decide whether to back up only its data (the plan, "Whole disk or only the data")
   - [ ] Stage 3: reaching services on the same server, a warning when a public one is out of date, moving it to another server, and ARM
 - [ ] **Monitoring** (design locked 2026-10-19, built the same day, SPEC §6.15): Roostack's own checks every minute from the controller, history in SQLite, alerts through "needs attention" and the notifier, a public status page Roostack writes. Gatus was tried on VM3 and set aside (SPEC)
   - [ ] Wording: the Owner doesn't like it yet (the status page's subtitle, the uptime card); revisit with them before or while building the pages

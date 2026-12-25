@@ -195,6 +195,15 @@ The maintainer chose the recommendation for all seven on 2026-12-25.
 6. **On a roost.ac name, can it be public?** Existing services can't be today, so stage 1 on a roost.ac name will be private, with the lab's VPN for use away from home. *Chosen:* leave that for stage 1, and decide for the virtual machine with Roostack Cloud's own design.
 7. **What's the smallest server to offer it on?** *Chosen:* 8 GB of memory, with 4 GB for Home Assistant by default and 2 GB as a choice.
 
+## Whole disk or only the data (2026-12-25)
+
+The maintainer chose to keep backing up the whole disk for now, and to be ready to change it.
+
+- **The alternative:** each night, Roostack has Home Assistant make its own backup (settings, history, and its apps' data) and saves that. A restore sets up a new virtual machine and gives it the backup, and Home Assistant installs its apps again. Moving the files into place ourselves isn't an option: Home Assistant's records of its apps, their versions, and their data have to match.
+- **For it:** it's how other services are backed up (their data, not their images), the backups are smaller, and a restore from an off-site backup probably downloads less: about 1.5 GB for a new one, plus its apps and data, against 2 to 3 GB or more for the disk.
+- **Against it:** a restore depends on the internet, on the old versions still being available, and on Home Assistant's restore working with nobody there. The whole disk needs none of these from a drive at home (51 seconds, ASSUMPTIONS ES5), and an older backup brings back a system that worked.
+- **What will decide it:** in the trial on a real mini PC, how much each night adds over a few weeks, with a Home Assistant update among them, against the size of Home Assistant's own backup. Check too that it can make one unencrypted and uncompressed, or restic would store most of each one again.
+
 ## Sources
 
 Home Assistant's documentation: [how it runs](https://www.home-assistant.io/installation/how-home-assistant-runs/), [on Linux](https://www.home-assistant.io/installation/linux/), [HTTP](https://www.home-assistant.io/integrations/http/), [backups](https://www.home-assistant.io/common-tasks/general/backups/), [updating](https://www.home-assistant.io/common-tasks/general/updating/), [Matter](https://www.home-assistant.io/integrations/matter/), [HomeKit](https://www.home-assistant.io/integrations/homekit/), [Bluetooth](https://www.home-assistant.io/integrations/bluetooth/), [Z-Wave](https://www.home-assistant.io/integrations/zwave_js/), [Zeroconf](https://www.home-assistant.io/integrations/zeroconf/) (multicast and macvtap). Also its [December security update](https://www.home-assistant.io/blog/2026/12/11/critical-security-update-in-home-assistant-2026-12-2/), [installation figures](https://analytics.home-assistant.io/), and [work on automatic updates](https://github.com/OpenHomeFoundation/roadmap/issues/168). The Green's price: [LazyAdmin](https://lazyadmin.nl/smart-home/home-assistant-hardware/). Wi-Fi: [Debian's wiki](https://wiki.debian.org/BridgeNetworkConnections).
