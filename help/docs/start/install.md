@@ -177,7 +177,7 @@ rest of the system.
         # change both together, or dpkg asks about this file on a fresh install.
         Types: deb
         URIs: https://apt.roostack.cloud
-        Suites: 0.2
+        Suites: 0.3
         Components: main
         Architectures: amd64 arm64
         Signed-By: /usr/share/keyrings/roostack-archive-keyring.gpg

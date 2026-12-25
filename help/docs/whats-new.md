@@ -30,13 +30,32 @@ What's new:
 - **Home Assistant.** Roostack can now
   [run it on your server](services/home-assistant.md), in a virtual machine
   that it will set up and back up every night. If yours is on a device of its
-  own, you can give it an address in your lab instead.
+  own, you can give it an address in your lab instead. Roostack's
+  virtual machine hasn't been tried yet on many kinds of computer or with
+  many USB sticks, so keep Home Assistant's own backups too.
+- **Safer moves and restores.** A service will stay stopped until its data
+  is whole, even if the server restarts partway, and Roostack will put the
+  earlier data back if the work was cut short.
+- **One service's problem stays its own.** If one service's database can't be
+  copied, the others will still be backed up, and one that won't start no
+  longer holds up changes to the rest.
+- **Update anyway.** When the backup before an update didn't work, you can
+  now choose to [update without one](services/settings.md).
+- **Newer protection for public services.** CrowdSec now knows 24 more
+  attacks on known weaknesses, and has fixes for two ways round its checks.
 
 What will change when you update:
 
+- **Old backups will be removed.** Roostack keeps a backup of each service
+  for the last 7 days, 4 weeks, and 6 months, but a fault kept every older
+  one too. The first Sunday after you update, it will remove those, which
+  may be many and can take a while. If you want to keep an older one,
+  [restore it](backups/restore.md) or copy it elsewhere first.
 - **Several servers:** update them all. A server on an older release can't
   pass visitors on to an existing service, take an old service's keys, or run
-  Home Assistant.
+  Home Assistant, and a direct move needs this release on both servers.
+- **"Sign in" instead of "log in".** Roostack's pages now say the same
+  everywhere. Your password and two-factor codes haven't changed.
 
 ## Roostack 0.2 { #roostack-0.2 }
 
