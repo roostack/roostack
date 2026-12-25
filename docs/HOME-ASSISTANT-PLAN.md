@@ -161,7 +161,7 @@ A second trial, on 2026-12-25, for what the first left open: Home Assistant OS 1
 ## Stages
 
 1. **Guided set-up for your own device.** Home Assistant appears under **Add a service** with **On a device of its own** and **I already have it**. Check will send `X-Forwarded-For`, recognise Home Assistant, and show the exact address to trust. The help will say how to choose a device and turn on its backups. The website can then say what works.
-2. **The virtual machine,** on x86-64 servers with a cable: set-up, address, USB radios, nightly backups, and restore. It shouldn't ship without backups. Built 2026-12-25 (SPEC §8.7; tried on a dev VM, ASSUMPTIONS ES5). Before it ships, it needs trying on a real mini PC with a real Zigbee stick.
+2. **The virtual machine,** on x86-64 servers with a cable: set-up, address, USB radios, nightly backups, and restore. It shouldn't ship without backups. Built 2026-12-25 (SPEC §8.7; tried on a dev VM, ASSUMPTIONS ES5). It still needs trying on a real mini PC with a real Zigbee stick, but 0.3.0 won't wait for that (the maintainer, 2026-12-25).
 3. **Rounding it out:** reaching services on the same server, showing Home Assistant's version and warning when a public one is out of date, moving to another server, and ARM.
 
 ## Mock-ups
