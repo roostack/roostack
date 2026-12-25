@@ -164,6 +164,9 @@ func (c *conn) callFor(ctx context.Context, limit time.Duration, command string,
 // guestRun runs a program in the machine through its guest agent and
 // returns what it printed.
 func guestRun(ctx context.Context, c *conn, path string, args ...string) ([]byte, error) {
+	if args == nil {
+		args = []string{} // it refuses null
+	}
 	var started struct{ PID int }
 	if err := c.call(ctx, "guest-exec", map[string]any{"path": path, "arg": args, "capture-output": true}, &started); err != nil {
 		return nil, err

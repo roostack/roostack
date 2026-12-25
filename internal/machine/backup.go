@@ -200,19 +200,59 @@ func liveCopy(ctx context.Context, dir string, logf func(string, ...any)) (err e
 	return nil
 }
 
+// How long Home Assistant is asked to pause, and how often. It refuses
+// while it's starting, as after an update of its own. Replaced by tests.
+var (
+	freezeFor   = 2 * time.Minute
+	freezeEvery = 5 * time.Second
+)
+
 // freeze has the system in the machine finish writing and pause, so the
 // copy is of files that are whole. The function it returns has it write
-// again, and must be called whatever happens. If it can't be asked, such
-// as while it's starting, the copy is as after a power cut, which its file
-// system and databases are made for, and the log says so.
+// again, and must be called whatever happens. If it won't pause within
+// freezeFor, it's asked only to save what it has written, and the copy is
+// as after a power cut then, which its file system and databases are made
+// for: without that, files written in the last seconds would be empty in
+// the copy, and Home Assistant might not start from it (ASSUMPTIONS ES5).
+// The log says so.
 func freeze(ctx context.Context, dir string, logf func(string, ...any)) (thaw func()) {
 	socket := filepath.Join(dir, agent.MachineGuest)
-	g, err := dialGuest(ctx, socket)
-	if err == nil {
-		err = g.callFor(ctx, time.Minute, "guest-fsfreeze-freeze", nil, nil)
+	var g *conn
+	var err error
+	for end, asked := time.Now().Add(freezeFor), false; ; asked = true {
+		if g, err = dialGuest(ctx, socket); err == nil {
+			if err = g.callFor(ctx, time.Minute, "guest-fsfreeze-freeze", nil, nil); err == nil {
+				break
+			}
+		}
+		if ctx.Err() != nil || time.Now().Add(freezeEvery).After(end) {
+			break
+		}
+		if !asked {
+			logf("Home Assistant isn't ready to pause writing, so it's being asked again for up to %v", freezeFor)
+		}
+		if g != nil {
+			// It may have paused in part, and is asked afresh.
+			g.callFor(ctx, time.Minute, "guest-fsfreeze-thaw", nil, nil)
+			g.Close()
+			g = nil
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(freezeEvery):
+		}
 	}
 	if err != nil {
-		logf("Home Assistant couldn't be asked to pause writing, so this copy is as if its power had been cut: %v", err)
+		saved := false
+		if g != nil {
+			_, serr := guestRun(ctx, g, "/usr/bin/sync")
+			saved = serr == nil
+		}
+		if saved {
+			logf("Home Assistant couldn't be asked to pause writing, so it saved what it had written, and this copy is as if its power had been cut then: %v", err)
+		} else {
+			logf("Home Assistant couldn't be asked to pause writing, so this copy is as if its power had been cut: %v", err)
+		}
 	}
 	if g == nil {
 		return func() {}

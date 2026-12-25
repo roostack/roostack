@@ -38,8 +38,11 @@ type fakeVM struct {
 	// frozenAt is whether it was frozen when the copy started.
 	frozenAt  bool
 	thawFails int
-	plugged   map[string]string
-	noGuest   bool
+	// freezeFails is how many times it refuses to pause.
+	freezeFails int
+	plugged     map[string]string
+	noGuest     bool
+	ran         string // the last program run in it
 	// gone is roostack-agent having stopped, as it does early in the
 	// server's own shutdown.
 	gone bool
@@ -165,6 +168,10 @@ func (f *fakeVM) guest(cmd string, args map[string]any) (any, string) {
 	case "guest-sync":
 		return args["id"], ""
 	case "guest-fsfreeze-freeze":
+		if f.freezeFails > 0 {
+			f.freezeFails--
+			return nil, "Home Assistant is starting"
+		}
 		f.frozen = true
 		return 3, ""
 	case "guest-fsfreeze-thaw":
@@ -176,8 +183,17 @@ func (f *fakeVM) guest(cmd string, args map[string]any) (any, string) {
 		return 3, ""
 	case "guest-fsfreeze-status":
 		return map[bool]string{true: "frozen", false: "thawed"}[f.frozen], ""
+	case "guest-exec":
+		if _, ok := args["arg"].([]any); !ok {
+			return nil, "Invalid parameter type for 'arg', expected: array"
+		}
+		f.ran, _ = args["path"].(string)
+		if f.ran == "/usr/bin/sync" {
+			f.note("save")
+		}
+		return map[string]any{"pid": 7}, ""
 	case "guest-exec-status":
-		return map[string]any{"exited": true, "exitcode": 1}, ""
+		return map[string]any{"exited": true, "exitcode": map[bool]int{false: 1}[f.ran == "/usr/bin/sync"]}, ""
 	case "guest-shutdown":
 		f.note("shut down")
 		f.down()
@@ -417,6 +433,7 @@ func TestBackupStopped(t *testing.T) {
 // Without the guest agent, the copy is made all the same, and the log says
 // what it's worth.
 func TestBackupUnpaused(t *testing.T) {
+	quickFreeze(t)
 	s, f := newVM(t)
 	f.noGuest = true
 	start(t, s)
@@ -427,6 +444,43 @@ func TestBackupUnpaused(t *testing.T) {
 	}
 	if !strings.Contains(said, "as if its power had been cut") {
 		t.Errorf("the log says %q", said)
+	}
+}
+
+// quickFreeze has a backup ask to pause for a moment only.
+func quickFreeze(t *testing.T) {
+	wait, every := freezeFor, freezeEvery
+	freezeFor, freezeEvery = 300*time.Millisecond, 10*time.Millisecond
+	t.Cleanup(func() { freezeFor, freezeEvery = wait, every })
+}
+
+// Home Assistant refuses to pause while it's starting, so it's asked again.
+// If it never does, it saves what it has written before the copy starts.
+func TestBackupWhileStarting(t *testing.T) {
+	quickFreeze(t)
+	for _, c := range []struct {
+		name   string
+		fails  int
+		paused bool
+	}{{"soon ready", 2, true}, {"never ready", 1 << 20, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			s, f := newVM(t)
+			f.freezeFails = c.fails
+			start(t, s)
+			waitFor(t, "it to run", f.stage(Running))
+			if err := Backup(context.Background(), f.dir, t.Logf); err != nil {
+				t.Fatal(err)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.frozenAt != c.paused || f.frozen {
+				t.Errorf("paused when the copy started: %v; still paused: %v", f.frozenAt, f.frozen)
+			}
+			save, copied := slices.Index(f.calls, "save"), slices.Index(f.calls, "copy")
+			if saved := save >= 0 && save < copied; saved == c.paused {
+				t.Errorf("saved before the copy: %v (%v)", saved, f.calls)
+			}
+		})
 	}
 }
 
