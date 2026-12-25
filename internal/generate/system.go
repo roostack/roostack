@@ -48,15 +48,15 @@ type SystemOutput struct {
 // CrowdSec (SPEC.md §6.10, §6.11): its image, pinned like every other
 // (SPEC.md §8.1), and names.
 const (
-	CrowdSecImage = "docker.io/crowdsecurity/crowdsec:v1.8.1@sha256:0f2523fa61ef507f15d953045cface490cc880670c62f2755ced17524107f71a"
+	CrowdSecImage = "docker.io/crowdsecurity/crowdsec:v1.8.3@sha256:37c8e8120838a18e1e27e1cd175764018143121972f3934ae801129fcc3c3c42"
 	// CrowdSecHub is the commit of CrowdSec's Hub (github.com/crowdsecurity/hub,
-	// master on 2026-10-19) that its parsers, scenarios and AppSec rules
+	// master on 2026-12-25) that its parsers, scenarios and AppSec rules
 	// come from, pinned like the image: cscli downloads the Hub's index
 	// from that commit and checks every item against the sha256 the index
 	// gives it (SPEC.md §6.10 item 4). To update: the Hub's latest commit
 	// on master, then check on a VM that CrowdSec starts and blocks
 	// (docs/ASSUMPTIONS.md P10).
-	CrowdSecHub = "3f61143127559cb501b273219909837a67f361a6"
+	CrowdSecHub = "80f270b473ac02a8e1e96e021a44fa4aa8cb33a2"
 	// CrowdSecCollections are what CrowdSec installs from the Hub: Caddy's
 	// log parsers and HTTP attack scenarios, and AppSec's virtual patches
 	// (rules for exploits of known vulnerabilities in popular apps) and
