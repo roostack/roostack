@@ -686,8 +686,9 @@ func killedCheck(t *testing.T, r *Repo) {
 		t.Fatal(err)
 	}
 	testwait.For(t, 30*time.Second, func() bool {
+		// restic writes a lock as <name>-tmp-<number>, then renames it.
 		entries, _ := os.ReadDir(filepath.Join(r.URL, "locks"))
-		return len(entries) > 0
+		return slices.ContainsFunc(entries, func(e os.DirEntry) bool { return !strings.Contains(e.Name(), "-tmp-") })
 	})
 	cmd.Process.Kill()
 	cmd.Wait()

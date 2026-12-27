@@ -71,7 +71,8 @@ func waitHeld(t *testing.T, m *Manager, held bool) *instance.Instance {
 	testwait.For(t, 5*time.Second, func() bool {
 		var err error
 		in, err = instance.Load(state.InstanceFile(m.Lab, "forgejo"))
-		return err == nil && (in.Held != nil) == held
+		// The work that changed it lets the service go just after.
+		return err == nil && (in.Held != nil) == held && m.Busy("forgejo") == ""
 	})
 	return in
 }
