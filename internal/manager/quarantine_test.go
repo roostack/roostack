@@ -76,10 +76,12 @@ func TestJunkJob(t *testing.T) {
 		}
 		return name
 	}
-	lock, index := plant("locks"), plant("index")
+	index := plant("index")
 	if err := m.PruneJob().Run(ctx, nil); err == nil {
 		t.Fatal("the prune works with junk in the repository")
 	}
+	// After the prune: restic tries a lock it can't read for 36 seconds.
+	lock := plant("locks")
 	if err := m.JunkJob(nil).Run(ctx, nil); err != nil {
 		t.Fatal(err)
 	}

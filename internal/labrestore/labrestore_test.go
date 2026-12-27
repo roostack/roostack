@@ -22,6 +22,12 @@ import (
 	"roostack.cloud/roostack/internal/nodeid"
 )
 
+// recoveryKey is the lab's, as its file has it.
+const recoveryKey = "the lab's recovery key\n"
+
+// TestMain removes restictest's template repository after the tests.
+func TestMain(m *testing.M) { os.Exit(restictest.Run(m)) }
+
 func write(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -52,7 +58,7 @@ func TestFindAndRestoreALab(t *testing.T) {
 	service := filepath.Join(paths.ServicesDir, "vaultwarden")
 	keys := t.TempDir()
 	key := filepath.Join(keys, "recovery-key")
-	write(t, key, "the lab's recovery key\n")
+	write(t, key, recoveryKey)
 	wrong := filepath.Join(keys, "wrong-key")
 	write(t, wrong, "another lab's key\n")
 
@@ -91,6 +97,8 @@ func TestFindAndRestoreALab(t *testing.T) {
 	photos := filepath.Join(paths.ServicesDir, "photos")
 	write(t, filepath.Join(photos, "old.jpg"), "from before it moved")
 	for _, r := range []*backup.Repo{old, other, forged} {
+		// Not restictest.Init: copies would have the same ID and key, and
+		// these have to be told apart.
 		if err := r.Init(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -309,7 +317,7 @@ func TestRestoreOnlyRoostacksPlaces(t *testing.T) {
 	paths := config.Paths{StateDir: filepath.Join(root, "state"), ServicesDir: filepath.Join(root, "services"),
 		MediaDir: filepath.Join(root, "media"), HomeDir: filepath.Join(root, "home")}
 	key := filepath.Join(t.TempDir(), "recovery-key")
-	write(t, key, "the lab's recovery key\n")
+	write(t, key, recoveryKey)
 	write(t, backup.StateDumpFile(paths), "the lab's database")
 	write(t, filepath.Join(paths.InstancesDir(), "vaultwarden.yaml"), "package: vaultwarden\n")
 	id := nodeid.Identity{ID: "n-0123456789", Name: "nuc"}
@@ -338,9 +346,7 @@ func TestRestoreOnlyRoostacksPlaces(t *testing.T) {
 		}()
 		dir := filepath.Join(t.TempDir(), "roostack", "lab-1", id.ID)
 		r := &backup.Repo{Bin: bin, URL: dir, PasswordFile: key, CacheDir: filepath.Join(root, "cache")}
-		if err := r.Init(ctx); err != nil {
-			t.Fatal(err)
-		}
+		restictest.Init(t, dir, recoveryKey)
 		if _, err := r.Backup(ctx, backup.BackupOptions{Paths: server, Excludes: []string{backup.SecretsDir(paths)},
 			Tags: []string{backup.TagRoostack, backup.TagServer}}); err != nil {
 			t.Fatal(err)
@@ -444,7 +450,7 @@ func TestSealedFolder(t *testing.T) {
 	ctx := context.Background()
 	keys := t.TempDir()
 	key := filepath.Join(keys, "recovery-key")
-	write(t, key, "the lab's recovery key\n")
+	write(t, key, recoveryKey)
 	disk := t.TempDir()
 	id := nodeid.Identity{ID: "n-2222222222", Name: "nuc-2025"} // carrying on in nuc's folder
 	for _, c := range []struct {
@@ -482,9 +488,7 @@ func TestSealedFolder(t *testing.T) {
 		}
 		dir := filepath.Join(disk, c.name, "roostack", "lab-1", c.folder)
 		r := &backup.Repo{Bin: bin, URL: dir, PasswordFile: key, CacheDir: filepath.Join(keys, "cache")}
-		if err := r.Init(ctx); err != nil {
-			t.Fatal(err)
-		}
+		restictest.Init(t, dir, recoveryKey)
 		if _, err := r.Backup(ctx, backup.BackupOptions{Paths: []string{paths.StateDir}, Tags: []string{backup.TagRoostack, backup.TagServer}}); err != nil {
 			t.Fatal(err)
 		}

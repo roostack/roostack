@@ -150,22 +150,6 @@ warning: not json
 	}
 }
 
-func TestAddKey(t *testing.T) {
-	t.Parallel()
-	r := testRepo(t)
-	ctx := context.Background()
-	if _, err := r.AddKey(ctx, "server key", "n-0000000002"); err != nil {
-		t.Fatal(err)
-	}
-	// The server opens the repository with its own key.
-	other := *r
-	other.PasswordFile = filepath.Join(t.TempDir(), "server")
-	os.WriteFile(other.PasswordFile, []byte("server key\n"), 0o600)
-	if _, err := other.Snapshots(ctx); err != nil {
-		t.Errorf("server key: %v", err)
-	}
-}
-
 // Replacing a key (a recovery key change, SPEC.md §6.9): add the new one,
 // remove the old one with it; the old one no longer opens the repository.
 func TestReplaceKey(t *testing.T) {
@@ -197,10 +181,11 @@ func TestReplaceKey(t *testing.T) {
 	}
 }
 
-// The new key's file is next to the key file, not in /tmp: restic for a
-// drive runs outside Roostack's sandbox, which has a private /tmp (found
-// on VM1: "…/tmp/roostack-key-… does not exist").
-func TestAddKeyFileVisibleOutsideSandbox(t *testing.T) {
+// A server opens the repository with the key added for it. The new key's
+// file is next to the key file, not in /tmp: restic for a drive runs
+// outside Roostack's sandbox, which has a private /tmp (found on VM1:
+// "…/tmp/roostack-key-… does not exist").
+func TestAddKey(t *testing.T) {
 	t.Parallel()
 	r := testRepo(t)
 	ctx := context.Background()
@@ -213,7 +198,7 @@ func TestAddKeyFileVisibleOutsideSandbox(t *testing.T) {
 		}
 		return DirectLaunch(ctx, env, name, args...)
 	}
-	if _, err := r.AddKey(ctx, "another key", "recovery"); err != nil {
+	if _, err := r.AddKey(ctx, "server key", "n-0000000002"); err != nil {
 		t.Fatal(err)
 	}
 	if filepath.Dir(keyArg) != filepath.Dir(r.PasswordFile) {
@@ -221,6 +206,12 @@ func TestAddKeyFileVisibleOutsideSandbox(t *testing.T) {
 	}
 	if _, err := os.Stat(keyArg); !os.IsNotExist(err) {
 		t.Error("the new key's file should be removed afterwards")
+	}
+	other := *r
+	other.PasswordFile = filepath.Join(t.TempDir(), "server")
+	os.WriteFile(other.PasswordFile, []byte("server key\n"), 0o600)
+	if _, err := other.Snapshots(ctx); err != nil {
+		t.Errorf("server key: %v", err)
 	}
 }
 

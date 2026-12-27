@@ -43,9 +43,7 @@ func TestKeyChange(t *testing.T) {
 	st.SetBackupTarget(ctx, store.BackupTarget{ServerID: m.Lab.NodeID, Provider: "setup", Repository: main})
 	st.SetBackupCopy(ctx, store.BackupTarget{ServerID: m.Lab.NodeID, Provider: "drive:usb", Repository: drive})
 	for _, url := range []string{main, drive} {
-		if err := m.OpenRepo(url, nil).Init(ctx); err != nil {
-			t.Fatal(err)
-		}
+		restictest.Init(t, url, "the old recovery key\n")
 	}
 	opens := func(url, key string) bool {
 		f := filepath.Join(t.TempDir(), "k")

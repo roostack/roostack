@@ -414,11 +414,9 @@ func setUpBackupMove(t *testing.T) (*Manager, *movingServer, *movingServer) {
 
 	dir := t.TempDir()
 	recovery := filepath.Join(dir, "recovery")
-	os.WriteFile(recovery, []byte("the recovery key\n"), 0o600)
+	os.WriteFile(recovery, []byte(recoveryKey), 0o600)
 	repo := &backup.Repo{Bin: bin, URL: filepath.Join(dir, "repo"), PasswordFile: recovery, CacheDir: filepath.Join(dir, "cache")}
-	if err := repo.Init(ctx); err != nil {
-		t.Fatal(err)
-	}
+	restictest.Init(t, repo.URL, recoveryKey)
 	a.backups = &realBackups{repo: repo, dir: svcDir}
 	st := storetest.Open(t)
 	m.BackupStore, m.Settings = st, st

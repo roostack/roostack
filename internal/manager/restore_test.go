@@ -71,15 +71,13 @@ func backedUpForgejo(t *testing.T, m *Manager, bin string) *store.Store {
 		"roostack-forgejo-2-db-main-password": []byte("another copy's")})
 	os.MkdirAll(backup.SecretsDir(paths), 0o700)
 	os.WriteFile(backup.SecretsFile(paths, "forgejo"), secrets, 0o600)
-	os.WriteFile(backup.KeyFile(paths), []byte("the recovery key\n"), 0o600)
+	os.WriteFile(backup.KeyFile(paths), []byte(recoveryKey), 0o600)
 	dir := t.TempDir()
 	open := func(url string, _ []string) *backup.Repo {
 		return &backup.Repo{Bin: bin, URL: url, PasswordFile: backup.KeyFile(paths), CacheDir: filepath.Join(dir, "cache")}
 	}
 	repo := open(filepath.Join(dir, "repo"), nil)
-	if err := repo.Init(ctx); err != nil {
-		t.Fatal(err)
-	}
+	restictest.Init(t, repo.URL, recoveryKey)
 	if _, err := repo.Backup(ctx, backup.BackupOptions{Paths: []string{svcDir, backup.SecretsFile(paths, "forgejo")},
 		Tags: []string{backup.TagRoostack, backup.ServiceTag("forgejo")}}); err != nil {
 		t.Fatal(err)
@@ -397,10 +395,8 @@ func TestRestoreUsesTheLabsPackages(t *testing.T) {
 	// The lab's backup, as its plan says (the folders that exist here).
 	repo := &backup.Repo{Bin: bin, URL: filepath.Join(t.TempDir(), "repo"), PasswordFile: filepath.Join(t.TempDir(), "key"),
 		CacheDir: filepath.Join(t.TempDir(), "cache")}
-	os.WriteFile(repo.PasswordFile, []byte("the key\n"), 0o600)
-	if err := repo.Init(ctx); err != nil {
-		t.Fatal(err)
-	}
+	os.WriteFile(repo.PasswordFile, []byte(recoveryKey), 0o600)
+	restictest.Init(t, repo.URL, recoveryKey)
 	plan := backup.LabPlan(m.Lab.Paths, nil)
 	var paths []string
 	for _, p := range plan.Paths {

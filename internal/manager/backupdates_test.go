@@ -32,13 +32,11 @@ func TestWrongDatesKeepOldBackups(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	key, file, url := filepath.Join(dir, "key"), filepath.Join(dir, "file"), filepath.Join(dir, "repo")
-	os.WriteFile(key, []byte("a key"), 0o600)
+	os.WriteFile(key, []byte(recoveryKey), 0o600)
 	os.WriteFile(file, []byte("data"), 0o600)
 	repo := &backup.Repo{Bin: bin, URL: url, PasswordFile: key, CacheDir: filepath.Join(dir, "cache")}
 	m.OpenRepo = func(string, []string) *backup.Repo { return repo }
-	if err := repo.Init(ctx); err != nil {
-		t.Fatal(err)
-	}
+	restictest.Init(t, url, recoveryKey)
 	if err := st.SetBackupTarget(ctx, store.BackupTarget{ServerID: m.Lab.NodeID, Provider: "local:" + url, Repository: url, Created: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
