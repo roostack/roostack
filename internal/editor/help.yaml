@@ -38,6 +38,11 @@ version:
   help: The app's own version, then -roostack. and the package's revision, starting at 1. A better package for the same app version is a new revision, in a new file.
   example: 2.4.1-roostack.1
   link: packages/write#name-and-version
+versioning:
+  label: How its versions are made
+  help: Choose date if the app's versions are dates, such as 26.12.0 or 261223, so that Roostack will treat a new year as a feature release and not as a new major version. Leave it out for any other version.
+  example: date
+  link: packages/write#name-and-version
 
 about:
   label: The project

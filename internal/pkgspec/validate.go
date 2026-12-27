@@ -66,6 +66,13 @@ func (p *Package) Validate() error {
 	} else if !ValidVersion(p.Version) {
 		v.addf("version: %q must be letters, digits, dots, dashes, underscores, and plus signs, starting with a letter or digit", p.Version)
 	}
+	if p.Versioning != "" {
+		if !slices.Contains(Versionings, p.Versioning) {
+			v.addf("versioning: %q must be %s, or left out", p.Versioning, strings.Join(Versionings, ", "))
+		} else if !dateVersionRe.MatchString(Upstream(p.Version)) {
+			v.addf("versioning: date is for versions that are dates, such as 26.12.0 or 261223, and %q isn't one", Upstream(p.Version))
+		}
+	}
 	if p.IsExisting() {
 		p.validateExisting(v)
 	} else if p.IsMachine() {

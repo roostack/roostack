@@ -102,6 +102,23 @@ routes:
     `1.34.3-roostack.1`. It names the lab's copy of the file, so it's
     letters, digits, dots, dashes, underscores, and plus signs.
 
+    Roostack reads the app's version as major, minor, and patch numbers to
+    say what kind of update a newer one is: `2.0.0` after `1.9.4` is a new
+    major version, `1.10.0` a feature release, and `1.9.5` a fix release. A
+    fourth number counts as a fix release too, and a leading zero makes no
+    difference (`26.09` is `26.9`).
+
+`versioning`
+:   `date`, for an app whose versions are dates, such as `26.12.0`,
+    `2027.01.1`, or `261223`. A new year or month is then a feature release
+    and not a new major version, and a later number in the same month is a
+    fix release. A version that's one number is always a feature release,
+    as it can't say which it is. A date doesn't warn anyone of a breaking
+    change either, so give each one an entry in `upgrade_notes`: Roostack
+    will then wait for a person to update. Leave `versioning` out for any
+    other app. It needs a Roostack newer than 0.3.0, so set
+    `requires.roostack` to the first release after it.
+
 `about`
 :   Facts about the project the package runs, shown in the catalog and on
     roostack.cloud/services, and checked when the package is reviewed:

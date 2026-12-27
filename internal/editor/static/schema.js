@@ -26,6 +26,10 @@
     "type": "string"
    },
    {
+    "name": "versioning",
+    "type": "string"
+   },
+   {
     "name": "about",
     "type": "object",
     "fields": [
@@ -926,6 +930,7 @@
   "builtWith": "^[a-z][a-z0-9-]{0,31}$",
   "clientIPHeader": "^[Xx]-[A-Za-z0-9-]+$",
   "configPath": "^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*$",
+  "dateVersion": "^v?(?:[0-9]{6}|[0-9]{8}|(?:20)?[0-9]{2}\\.(?:0?[1-9]|1[0-2])(?:\\.[0-9]+){0,2})$",
   "envName": "^[A-Za-z_][A-Za-z0-9_]*$",
   "icon": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.png$",
   "memory": "^([0-9]+(?:\\.[0-9]+)?) ?(MB|GB)$",
@@ -1022,6 +1027,9 @@
    "username",
    "username_or_email",
    "separate"
+  ],
+  "versionings": [
+   "date"
   ]
  },
  "categories": [
@@ -2400,6 +2408,12 @@
    "label": "Version",
    "help": "The app's own version, then -roostack. and the package's revision, starting at 1. A better package for the same app version is a new revision, in a new file.",
    "example": "2.4.1-roostack.1",
+   "link": "packages/write#name-and-version"
+  },
+  "versioning": {
+   "label": "How its versions are made",
+   "help": "Choose date if the app's versions are dates, such as 26.12.0 or 261223, so that Roostack will treat a new year as a feature release and not as a new major version. Leave it out for any other version.",
+   "example": "date",
    "link": "packages/write#name-and-version"
   }
  },

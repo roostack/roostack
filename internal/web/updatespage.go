@@ -109,7 +109,7 @@ func (s *Server) updateRows(r *http.Request, services []ServiceView) []updateRow
 		if u == nil && su != nil {
 			// Its version has switched, but its update is still being
 			// checked: it stays listed until it's done.
-			u = &manager.Update{Service: sv.Name, Title: sv.Title, From: su.From, To: su.To, Kind: pkgspec.UpdateKind(su.From, su.To)}
+			u = &manager.Update{Service: sv.Name, Title: sv.Title, From: su.From, To: su.To, Kind: su.Kind}
 		}
 		if u == nil {
 			continue

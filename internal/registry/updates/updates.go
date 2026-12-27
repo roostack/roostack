@@ -10,7 +10,7 @@
 //     deleted what the package pins), as the next revision of the same
 //     version.
 //
-// The kind of update is pkgspec.UpdateKind's, which labs use too, so what
+// The kind of update is pkgspec's Package.UpdateKind, which labs use too, so what
 // the registry's CI calls a patch is what labs' update policies call one.
 // It only finds and writes: opening pull requests, testing them and
 // merging them is the registry's workflow's (docs/REGISTRY-UPDATES.md).
@@ -118,7 +118,7 @@ type Update struct {
 	Tier    string `json:"tier"`
 	From    string `json:"from"`
 	To      string `json:"to"`
-	// Kind is pkgspec.UpdateKind(From, To): patch, minor, major or other
+	// Kind is Package.UpdateKind(From, To): patch, minor, major or other
 	// for a new app version, revision for a rebuild.
 	Kind   string        `json:"kind"`
 	Images []ImageChange `json:"images"`
@@ -261,7 +261,7 @@ func checkPackage(dir, name string, rule Rule, regs Registries, now time.Time) (
 	u := &Update{Package: name, Title: p.Title, Tier: tier, From: p.Version, source: p.About.Source}
 
 	// A new app version, for the containers whose tags carry it.
-	newApp, changes, err := newVersion(images, app, rule, regs)
+	newApp, changes, err := newVersion(images, appVersion{app, p.UpdateKind, true}, rule, regs)
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +299,7 @@ func checkPackage(dir, name string, rule Rule, regs Registries, now time.Time) (
 		}
 		u.To = app + "-roostack." + strconv.Itoa(rev+1)
 	}
-	u.Kind = pkgspec.UpdateKind(u.From, u.To)
+	u.Kind = p.UpdateKind(u.From, u.To)
 	u.Images = changes
 	if u.data, err = rewrite(data, p.Version, u.To, changes, now); err != nil {
 		return nil, err
@@ -319,10 +319,22 @@ func addImage(images *[]image, name, raw string) error {
 	return nil
 }
 
+// appVersion is the version newVersion looks for newer ones of.
+type appVersion struct {
+	version string
+	// kind is what kind of update going from one version to another is
+	// (Package.UpdateKind).
+	kind func(from, to string) string
+	// loose: a two-number version may follow a three-number one, and the
+	// other way round (tagPattern).
+	loose bool
+}
+
 // newVersion finds the newest app version the rule allows that every app
 // container has a tag for, and the containers' new references; "" when
 // there's none newer.
-func newVersion(images []image, app string, rule Rule, regs Registries) (string, []ImageChange, error) {
+func newVersion(images []image, now appVersion, rule Rule, regs Registries) (string, []ImageChange, error) {
+	app := now.version
 	type appImage struct {
 		image
 		pattern *regexp.Regexp
@@ -338,7 +350,7 @@ func newVersion(images []image, app string, rule Rule, regs Registries) (string,
 			}
 			tmpl = img.ref.Tag[:i] + pkgspec.ReleasesPlaceholder + img.ref.Tag[i+len(app):]
 		}
-		apps = append(apps, appImage{image: img, pattern: tagPattern(tmpl, app)})
+		apps = append(apps, appImage{image: img, pattern: tagPattern(tmpl, app, now.loose)})
 	}
 	if len(apps) == 0 {
 		return "", nil, errors.New("no image's tag carries the app's version, so new versions can't be found (updates.yaml's tags can say how)")
@@ -359,12 +371,15 @@ func newVersion(images []image, app string, rule Rule, regs Registries) (string,
 				}
 			}
 		}
+		if now.loose {
+			dropMoving(apps[i].tags)
+		}
 	}
 	// The newest version newer than app, allowed by the rule, that every
 	// app image has.
 	best := ""
 	for v := range apps[0].tags {
-		if pkgspec.CompareVersions(v, app) <= 0 || slices.Contains(rule.Ignore, v) || !tracks(rule.Track, app, v) {
+		if pkgspec.CompareVersions(v, app) <= 0 || slices.Contains(rule.Ignore, v) || sameNumbers(v, app) || !tracks(rule.Track, now.kind(app, v)) {
 			continue
 		}
 		if slices.ContainsFunc(apps[1:], func(a appImage) bool { _, ok := a.tags[v]; return !ok }) {
@@ -397,28 +412,48 @@ func newVersion(images []image, app string, rule Rule, regs Registries) (string,
 // tagPattern matches tags made from tmpl (* is anything but a hyphen),
 // capturing the version: numbers
 // joined by dots, as many as app has, so a pre-release ("3.4.0-rc.1") or
-// another variant ("3.4.0-cuda") never matches the app's own pattern. A
+// another variant ("3.4.0-cuda") never matches the app's own pattern. With
+// loose, two and three count as the same, as some projects leave the last one out of a
+// month's or a line's first release (BookStack's 26.12, then 26.12.1). A
 // version that's one number is a date (PhotoPrism's 261007), so it needs
 // as many digits: PhotoPrism's old tags (20220121) are older, not newer.
-func tagPattern(tmpl, app string) *regexp.Regexp {
+func tagPattern(tmpl, app string, loose bool) *regexp.Regexp {
 	before, after, _ := strings.Cut(tmpl, pkgspec.ReleasesPlaceholder)
 	quote := func(s string) string { return strings.ReplaceAll(regexp.QuoteMeta(s), `\*`, `[^-]*`) }
 	parts := strings.Count(app, ".") + 1
 	version := `(\d+` + strings.Repeat(`\.\d+`, parts-1) + `)`
-	if parts == 1 {
+	switch {
+	case parts == 1:
 		version = `(\d{` + strconv.Itoa(len(app)) + `})`
+	case loose && (parts == 2 || parts == 3):
+		version = `(\d+\.\d+(?:\.\d+)?)`
 	}
 	return regexp.MustCompile("^" + quote(before) + version + quote(after) + "$")
 }
 
-// tracks says whether going from app to v is within the rule's track.
-func tracks(track, app, v string) bool {
+// dropMoving takes out the two-number versions that are a tag moving along
+// a line of releases (1.36, pointing to 1.36.0 and then 1.36.1) and not a
+// release of their own: those with a three-number version in the same line.
+func dropMoving(tags map[string]string) {
+	for v := range tags {
+		if i := strings.LastIndex(v, "."); strings.Count(v, ".") == 2 {
+			delete(tags, v[:i])
+		}
+	}
+}
+
+// sameNumbers says whether two versions differ only by a last .0.
+func sameNumbers(a, b string) bool {
+	return a == b || a == b+".0" || b == a+".0"
+}
+
+// tracks says whether a kind of update is within the rule's track.
+func tracks(track, kind string) bool {
 	switch track {
 	case "minor":
-		k := pkgspec.UpdateKind(app, v)
-		return k == pkgspec.UpdatePatch || k == pkgspec.UpdateMinor
+		return kind == pkgspec.UpdatePatch || kind == pkgspec.UpdateMinor
 	case "patch":
-		return pkgspec.UpdateKind(app, v) == pkgspec.UpdatePatch
+		return kind == pkgspec.UpdatePatch
 	}
 	return true
 }

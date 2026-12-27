@@ -21,13 +21,16 @@ const SchemaV1Alpha1 = "roostack/v1alpha1"
 // Package is one version of a package (catalog/<name>/<version>.yaml, as
 // in the registry: SPEC.md §8.3.3).
 type Package struct {
-	Schema      string   `yaml:"schema"`
-	Name        string   `yaml:"name"`
-	Title       string   `yaml:"title"`
-	Description string   `yaml:"description"`
-	Version     string   `yaml:"version"`
-	About       About    `yaml:"about"`
-	Requires    Requires `yaml:"requires"`
+	Schema      string `yaml:"schema"`
+	Name        string `yaml:"name"`
+	Title       string `yaml:"title"`
+	Description string `yaml:"description"`
+	Version     string `yaml:"version"`
+	// Versioning says how to read the app's versions, when they aren't
+	// major.minor.patch: VersioningDate, or "" (version.go, SPEC.md §8.3.5).
+	Versioning string   `yaml:"versioning"`
+	About      About    `yaml:"about"`
+	Requires   Requires `yaml:"requires"`
 	// BuiltWith names what the app is built on (PHP, Laravel, Log4j), as
 	// short names from the list the service registry keeps (SPEC.md
 	// §6.16): what pausing public access by what services are built with

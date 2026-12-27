@@ -80,6 +80,7 @@ func Describe() Description {
 			"envName":        envNameRe.String(),
 			"subdomain":      subdomainRe.String(),
 			"version":        versionRe.String(),
+			"dateVersion":    dateVersionRe.String(),
 			"path":           pathRe.String(),
 			"uploadPath":     uploadPathRe.String(),
 			"clientIPHeader": clientIPHeaderRe.String(),
@@ -113,6 +114,7 @@ func Describe() Description {
 			"deprecatedLicences": deprecatedLicences,
 			"configFormats":      ConfigFormats,
 			"blockFormats":       BlockFormats,
+			"versionings":        Versionings,
 		},
 		Categories: Categories,
 		Limits: map[string]int64{

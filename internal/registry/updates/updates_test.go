@@ -254,24 +254,72 @@ func TestPlatforms(t *testing.T) {
 func TestTagPattern(t *testing.T) {
 	for _, c := range []struct {
 		tmpl, app, tag, want string
+		loose                bool
 	}{
-		{"v{version}", "2.1.0", "v2.1.1", "2.1.1"},
-		{"v{version}", "2.1.0", "v2.1.1-cuda", ""},
-		{"{version}-rootless", "15.0.9", "15.0.10-rootless", "15.0.10"},
-		{"{version}-rootless", "15.0.9", "15.1-rootless", ""},
-		{"{version}-*", "1.43.4.10903", "1.43.5.11001-abc1234", "1.43.5.11001"},
-		{"{version}-*", "1.43.4.10903", "1.43.5.11001-abc1234-arm64", ""},
-		{"{version}", "261007", "261020", "261020"},
-		{"{version}", "261007", "latest", ""},
-		{"{version}", "261007", "20220121", ""},
+		{"v{version}", "2.1.0", "v2.1.1", "2.1.1", false},
+		{"v{version}", "2.1.0", "v2.1.1-cuda", "", false},
+		{"{version}-rootless", "15.0.9", "15.0.10-rootless", "15.0.10", false},
+		{"{version}-rootless", "15.0.9", "15.1-rootless", "", false},
+		{"{version}-rootless", "15.0.9", "15.1-rootless", "15.1", true},
+		{"v{version}-ls*", "26.09.3", "v26.12-ls305", "26.12", true},
+		{"{version}", "12.4", "12.4.1", "12.4.1", true},
+		{"{version}", "12.4", "12.4.1", "", false},
+		{"{version}", "12.4.1", "13", "", true},
+		{"{version}", "12.4", "12.4.1.2", "", true},
+		{"{version}", "12.4", "12.4.1-rc1", "", true},
+		{"{version}-*", "1.43.4.10903", "1.43.5.11001-abc1234", "1.43.5.11001", false},
+		{"{version}-*", "1.43.4.10903", "1.43.5.11001-abc1234-arm64", "", false},
+		{"{version}", "261007", "261020", "261020", false},
+		{"{version}", "261007", "latest", "", false},
+		{"{version}", "261007", "20220121", "", false},
 	} {
-		m := tagPattern(c.tmpl, c.app).FindStringSubmatch(c.tag)
+		m := tagPattern(c.tmpl, c.app, c.loose).FindStringSubmatch(c.tag)
 		got := ""
 		if m != nil {
 			got = m[1]
 		}
 		if got != c.want {
 			t.Errorf("%s for %s: %q, want %q", c.tmpl, c.tag, got, c.want)
+		}
+	}
+}
+
+// A version with two numbers may follow one with three, and the other way
+// round, but a tag that moves along a line of releases (1.35, beside
+// 1.35.0) is never a version, nor is the same version with a .0.
+func TestTwoAndThreeNumbers(t *testing.T) {
+	for _, c := range []struct {
+		name, rules string
+		tags        []string
+		to          string
+	}{
+		{"a line's first release", "", []string{"1.34.3", "1.35"}, "1.35-roostack.1"},
+		{"its next one", "", []string{"1.34.3", "1.35", "1.35.1"}, "1.35.1-roostack.1"},
+		{"a moving tag", "packages: {vaultwarden: {ignore: [1.35.0]}}", []string{"1.34.3", "1.34", "1.35", "1.35.0"}, ""},
+	} {
+		digests := map[string]string{}
+		for _, tag := range c.tags {
+			digests[vwRepo+":"+tag] = digest("a")
+		}
+		digests[vwRepo+":1.34.3"] = vwPinned
+		rep, err := Check(Options{Repo: repo(t, c.rules, "vaultwarden")}, fakeRegs{tags: map[string][]string{vwRepo: c.tags}, digests: digests})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if len(rep.Updates) == 1 {
+			got = rep.Updates[0].To
+		}
+		if got != c.to || len(rep.Skipped) != 0 {
+			t.Errorf("%s: %q, want %q (%+v)", c.name, got, c.to, rep)
+		}
+	}
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{{"12.4", "12.4.0", true}, {"12.4.0", "12.4", true}, {"12.4", "12.4.1", false}, {"12.4", "12.40", false}} {
+		if got := sameNumbers(c.a, c.b); got != c.want {
+			t.Errorf("sameNumbers(%s, %s) = %v", c.a, c.b, got)
 		}
 	}
 }
