@@ -243,6 +243,7 @@ var special = map[string][]string{
 	"about.maker":               {strings.Repeat("x", 101), strings.Repeat("é", 51), strings.Repeat("é", 50)},
 	"requires.roostack":         {`"0.6"`, `"0.6.1"`, `"1"`, `v0.6`, `"0.06"`, `"10.0.0"`},
 	"version":                   {`1.0`, `"1.0-roostack.1"`, `"-x"`, `"a b"`, `"1+2"`},
+	"versioning":                {`date`, `semver`},
 	"name":                      {`Bad`, strings.Repeat("a", 32), `db-x`, `a-`},
 	"schema":                    {`roostack/v1alpha2`},
 	"containers.*.memory":       {`300 MB`, `1.5 GB`, `0.5 MB`, `2000 GB`, `300MB`, `300 mb`, `1000 GB`, `1 MB`, `"1000.0001 GB"`},
@@ -436,6 +437,11 @@ func structural(first map[string]string) [][]edit {
 		`{forward_auth: {route: ` + r + `}, secret_env: {` + c + `: {A: "{{ .SSO.ClientSecret }}"}}}`, `{secret_env: {` + c + `: bogus}}`,
 	} {
 		add(set(v, "sso"))
+	}
+
+	// Versions that are dates.
+	for _, v := range []string{"26.12.0-roostack.1", "v26.09-roostack.2", "2027.01.0", "261223-roostack.1", "26.13.0-roostack.1", "2612-roostack.1", "26.12-rc1-roostack.1"} {
+		add(append(set(`date`, "versioning"), set(`"`+v+`"`, "version")...))
 	}
 
 	// Upgrade notes.

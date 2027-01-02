@@ -443,7 +443,7 @@
   // The parts, in Write a package's order; each lists its fields, those
   // after "more" behind More options.
   const parts = [
-    { id: "name", title: "Name and version", fields: [["title"], ["name"], ["description"], ["version"]] },
+    { id: "name", title: "Name and version", fields: [["title"], ["name"], ["description"], ["version"]], more: [["versioning"]] },
     { id: "about", title: "The project", fields: [["about", "maker"], ["about", "source"], ["about", "website"], ["about", "licence"], "logo", ["about", "categories"],
       ["about", "keywords"], ["built_with"], ["about", "releases"], ["about", "support"], ["requires", "roostack"]] },
     { id: "containers", title: "Containers", map: ["containers"], add: "Add a container",
@@ -471,7 +471,7 @@
     "settings[].type": S.lists.settingTypes, "hooks[].inputs[].type": ["string", "secret"], "storage.*.class": S.lists.classes,
     "storage.*.location": S.lists.locations, "databases.*.type": S.lists.databaseTypes, "routes.*.exposure": S.lists.exposures,
     "ports.*.exposure": S.lists.exposures, "ports.*.protocol": ["tcp", "udp"], "hooks[].on": S.lists.hookEvents, "hooks[].every": S.lists.everies, "containers.*.devices[].gpu": S.lists.gpuKinds,
-    "sso.oidc.existing_accounts": S.lists.ssoExisting,
+    "sso.oidc.existing_accounts": S.lists.ssoExisting, "versioning": S.lists.versionings,
   };
   // The value a field has when it's left out, shown beside its choice.
   const defaults = { "storage.*.location": "service", "ports.*.protocol": "tcp" };

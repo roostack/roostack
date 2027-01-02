@@ -73,6 +73,11 @@ new revision (`2.4.1-roostack.2`), in a new file; a published version is
 never changed. In the registry, the file is named after its version:
 `packages/myapp/2.4.1-roostack.1.yaml`.
 
+If the app's versions are dates, such as `26.12.0` or `261223`, add
+`versioning: date`, so that Roostack will treat a new year as a feature
+release and not as a new major version
+([Package format](../reference/packages.md#the-parts)).
+
 ## The project
 
 ```yaml

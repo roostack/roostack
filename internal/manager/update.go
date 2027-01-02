@@ -75,7 +75,7 @@ type Update struct {
 	// From and To are package versions; the app's own are
 	// pkgspec.Upstream of them.
 	From, To string
-	// Kind is pkgspec.UpdateKind.
+	// Kind is pkgspec's Package.UpdateKind.
 	Kind string
 	// Notes are the upgrade notes to read first (oldest first).
 	Notes []pkgspec.UpgradeNote
@@ -184,6 +184,8 @@ func AppVersion(v string, other ...string) string {
 // ServiceUpdate is an update queued or in progress, for the service page.
 type ServiceUpdate struct {
 	From, To string
+	// Kind is the update's (Update.Kind).
+	Kind string
 	// Progress has the steps, as an install's do.
 	Progress *node.InstallProgress
 	// Waiting says what it waits for before its first step.
@@ -222,7 +224,7 @@ func (m *Manager) AvailableUpdates(ctx context.Context) map[string]*Update {
 			continue
 		}
 		u := &Update{Service: s.Name(), Title: s.Title(), Package: in.Package, From: in.Version, To: p.Version,
-			Kind: pkgspec.UpdateKind(in.Version, p.Version), Notes: p.NotesSince(in.Version), Policy: in.Updates,
+			Kind: p.UpdateKind(in.Version, p.Version), Notes: p.NotesSince(in.Version), Policy: in.Updates,
 			Local: in.Local, Host: in.HostOr(m.Lab.NodeID)}
 		if u.Kind != pkgspec.UpdateRevision {
 			u.WhatsNew = p.About.ReleasesURL(pkgspec.Upstream(p.Version))
@@ -595,7 +597,7 @@ func queuedUpdate(u *Update, backup bool, waiting string) *ServiceUpdate {
 	}
 	steps = append(steps, node.InstallStep{Key: "switch", Title: "Switching to " + u.ToApp()},
 		node.InstallStep{Key: "check", Title: "Checking it works"})
-	return &ServiceUpdate{From: u.From, To: u.To, Progress: &node.InstallProgress{Steps: steps, Log: activity.ServiceUpdate},
+	return &ServiceUpdate{From: u.From, To: u.To, Kind: u.Kind, Progress: &node.InstallProgress{Steps: steps, Log: activity.ServiceUpdate},
 		Waiting: waiting}
 }
 

@@ -76,7 +76,7 @@ func TestUpdatesPage(t *testing.T) {
 		t.Error("no change: no reload")
 	}
 	// Switched to the new version but still being checked: still listed.
-	fm.updating["gokapi"] = &manager.ServiceUpdate{From: "2.2.4-roostack.2", To: "2.2.4-roostack.3", Progress: &node.InstallProgress{}}
+	fm.updating["gokapi"] = &manager.ServiceUpdate{From: "2.2.4-roostack.2", To: "2.2.4-roostack.3", Kind: pkgspec.UpdateRevision, Progress: &node.InstallProgress{}}
 	h.server.Services = func(context.Context) ([]ServiceView, error) {
 		return []ServiceView{{Name: "gokapi", Title: "Gokapi", Status: "updating"}, {Name: "vaultwarden", Title: "Vaultwarden", Status: "running", Update: "1.36.1"}}, nil
 	}

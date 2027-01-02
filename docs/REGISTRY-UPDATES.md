@@ -45,7 +45,12 @@ For each package's newest version:
   repository that fits the template, with the same number of
   dot-separated numbers as the app's version (so `3.4.0-rc.1` and
   `3.4.0-cuda` never count), newer by `pkgspec.CompareVersions`, allowed
-  by the package's rule, and present for every app container. A version
+  by the package's rule, and present for every app container. Two and three
+  numbers count as the same (2026-12-27): BookStack's `v26.12` follows
+  `v26.09.3`, and was missed until `v26.12.1` came nine days later. A
+  two-number tag beside a three-number one of the same line (`1.36` beside
+  `1.36.0`) moves along the line's releases, so it's never a version.
+  Roostack's own pins (`CheckPins`) still need the same number. A version
   that's one number is a date (PhotoPrism's `261007`), so it needs as many
   digits: PhotoPrism's old tags (`20220121`) would otherwise look newer.
   It becomes `<version>-roostack.1`.
@@ -61,9 +66,13 @@ For each package's newest version:
   images, and the date in a "digests looked up" comment changed, so its
   comments stay; it must parse as a package (`pkgspec.Parse`) before it's
   written.
-- **The kind** is `pkgspec.UpdateKind(from, to)`, as labs read it: patch,
-  minor, major, `other` (versions that aren't semantic versioning, such as
-  Plex's four numbers or PhotoPrism's dates), or `revision` for a rebuild.
+- **The kind** is `Package.UpdateKind(from, to)`, as labs read it: patch,
+  minor, major, `other` (versions that aren't numbers), or `revision` for a
+  rebuild. Since 2026-12-27 a fourth number (Plex's) is part of the patch, a
+  leading zero (BookStack's and Pi-hole's months) is read as the number, and
+  a package with `versioning: date` has no majors between dates (SPEC.md
+  §8.3.5). A new revision keeps the field, as it's written from the newest
+  file.
 
 A package it can't decide about (no image carries the app's version, a
 registry error, a lost processor) is listed with why, not proposed.

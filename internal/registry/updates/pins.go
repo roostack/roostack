@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"roostack.cloud/roostack/internal/imagecheck"
+	"roostack.cloud/roostack/internal/pkgspec"
 )
 
 // Pin is an image Roostack itself pins: a default database's or a system
@@ -55,7 +56,7 @@ func checkPin(p Pin, regs Registries) (string, error) {
 	}
 	img := image{p.Name, ref, p.Ref}
 	if p.Track != "" {
-		_, changes, err := newVersion([]image{img}, pinVersion.FindString(ref.Tag), Rule{Track: p.Track}, regs)
+		_, changes, err := newVersion([]image{img}, appVersion{version: pinVersion.FindString(ref.Tag), kind: pkgspec.UpdateKind}, Rule{Track: p.Track}, regs)
 		if err != nil {
 			return "", err
 		}

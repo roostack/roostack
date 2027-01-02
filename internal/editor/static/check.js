@@ -397,6 +397,12 @@
     if (p.title === "") add("title: required");
     if (p.version === "") add("version: required");
     else if (!re.version.test(p.version)) add(`version: ${goQuote(p.version)} must be letters, digits, dots, dashes, underscores, and plus signs, starting with a letter or digit`);
+    if (!isNil(p.versioning) && p.versioning !== "") {
+      const i = p.version.lastIndexOf("-roostack.");
+      const app = i >= 0 ? p.version.slice(0, i) : p.version;
+      if (!S.lists.versionings.includes(p.versioning)) add(`versioning: ${goQuote(p.versioning)} must be ${S.lists.versionings.join(", ")}, or left out`);
+      else if (!re.dateVersion.test(app)) add(`versioning: date is for versions that are dates, such as 26.12.0 or 261223, and ${goQuote(app)} isn't one`);
+    }
     if (Object.keys(p.containers || {}).length === 0) add("containers: at least one container is required");
 
     validateAbout(p, add);

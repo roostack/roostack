@@ -1,6 +1,7 @@
 package pkgspec
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,8 +71,8 @@ const (
 	UpdatePatch    = "patch"
 	UpdateMinor    = "minor"
 	UpdateMajor    = "major"
-	// UpdateOther is an app version that doesn't look like semantic
-	// versioning (or goes backwards), so no policy but "all" takes it.
+	// UpdateOther is an app version that isn't numbers joined by dots (or
+	// goes backwards), so no policy but "all" takes it.
 	UpdateOther = "other"
 )
 
@@ -89,48 +90,82 @@ func Upstream(version string) string {
 }
 
 // UpdateKind says what kind of update going from one package version to a
-// newer one is, from the upstream parts: the same is a revision; one, two
-// or three numbers (an optional leading v) compare as major.minor.patch,
-// missing ones as 0; anything else is UpdateOther.
+// newer one is, from the upstream parts: the same is a revision; one to
+// four numbers (an optional leading v) compare as major.minor.patch, with
+// missing ones as 0 and a fourth (Plex's 1.43.6.11212) as part of the
+// patch; anything else is UpdateOther. A package whose versions are dates
+// reads them its own way: Package.UpdateKind.
 func UpdateKind(from, to string) string {
 	a, b := Upstream(from), Upstream(to)
 	if a == b {
 		return UpdateRevision
 	}
-	x, ok1 := semver(a)
-	y, ok2 := semver(b)
-	switch {
-	case !ok1 || !ok2:
+	x, ok1 := versionNumbers(a)
+	y, ok2 := versionNumbers(b)
+	if !ok1 || !ok2 {
 		return UpdateOther
-	case y[0] > x[0]:
-		return UpdateMajor
-	case y[0] < x[0]:
-		return UpdateOther
-	case y[1] > x[1]:
-		return UpdateMinor
-	case y[1] < x[1]:
-		return UpdateOther
-	case y[2] > x[2]:
-		return UpdatePatch
 	}
-	return UpdateOther
+	kinds := [4]string{UpdateMajor, UpdateMinor, UpdatePatch, UpdatePatch}
+	for i := range x {
+		if y[i] != x[i] {
+			if y[i] < x[i] {
+				return UpdateOther
+			}
+			return kinds[i]
+		}
+	}
+	return UpdateOther // the same numbers, written another way
 }
 
-// semver reads "1", "1.2" or "1.2.3" (optionally "v1.2.3").
-func semver(v string) ([3]int, bool) {
-	var out [3]int
+// versionNumbers reads one to four numbers joined by dots (optionally
+// after a v). A leading zero is only how it's written: BookStack's 26.09.3
+// is month 9.
+func versionNumbers(v string) ([4]int, bool) {
+	var out [4]int
 	parts := strings.Split(strings.TrimPrefix(v, "v"), ".")
-	if len(parts) > 3 {
+	if len(parts) > len(out) {
 		return out, false
 	}
 	for i, p := range parts {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 0 || p == "" || (len(p) > 1 && p[0] == '0') {
+		n, err := strconv.ParseUint(p, 10, 31)
+		if err != nil {
 			return out, false
 		}
-		out[i] = n
+		out[i] = int(n)
 	}
 	return out, true
+}
+
+// VersioningDate is the versioning of an app whose versions are dates
+// (Package.Versioning).
+const VersioningDate = "date"
+
+// Versionings are the values of versioning:.
+var Versionings = []string{VersioningDate}
+
+// dateVersionRe is an app version that's a date: year.month, with up to two
+// more numbers (26.12.0, 2026.09.1), or the whole date as one number
+// (261223, 20261223).
+var dateVersionRe = regexp.MustCompile(`^v?(?:[0-9]{6}|[0-9]{8}|(?:20)?[0-9]{2}\.(?:0?[1-9]|1[0-2])(?:\.[0-9]+){0,2})$`)
+
+// UpdateKind is the kind of update between two versions of this package.
+// With versioning: date, a new year or month is a feature release and not a
+// major version, as it says when and not how much; a later number of the
+// same month is a fix release. A whole date as one number can't say which
+// it is, so it's a feature release. Versions that aren't both dates written
+// the same way (Memos going from 0.31.0 to 26.10.0) are read as any others.
+func (p *Package) UpdateKind(from, to string) string {
+	kind := UpdateKind(from, to)
+	a, b := Upstream(from), Upstream(to)
+	if p.Versioning != VersioningDate || kind != UpdateMajor || !dateVersionRe.MatchString(a) || !dateVersionRe.MatchString(b) {
+		return kind
+	}
+	x, _, _ := strings.Cut(strings.TrimPrefix(a, "v"), ".")
+	y, _, _ := strings.Cut(strings.TrimPrefix(b, "v"), ".")
+	if len(x) != len(y) {
+		return kind
+	}
+	return UpdateMinor
 }
 
 // NotesSince are the package's upgrade notes for versions newer than
